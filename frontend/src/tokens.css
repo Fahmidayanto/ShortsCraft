@@ -1,0 +1,67 @@
+/* Nordic Glacier Palette (Bang & Olufsen Azure & Ice Mist)
+ * Design reference: dashboard-preview.html & clip-generator-preview.html
+ */
+
+:root {
+  --bg: #F8FAFC;
+  --paper: rgba(255, 255, 255, 0.84);
+  --paper-solid: #ffffff;
+  --paper-hover: rgba(255, 255, 255, 0.96);
+  --ink: #0f172a;
+  --ink-heading: #020617;
+  --muted: #64748b;
+  --line: rgba(15, 23, 42, 0.08);
+  --line-strong: rgba(2, 132, 199, 0.25);
+  --green: #0284c7;
+  --green-dark: #0369a1;
+  --green-light: rgba(2, 132, 199, 0.1);
+  --nordic-ice: #7dd3fc;
+  --nordic-glow: rgba(2, 132, 199, 0.35);
+  --amber: #d97706;
+  --side: 240px;
+  --radius: 14px;
+
+  /* RGB triples for Tailwind alpha modifiers (Nordic Glacier) */
+  --palette-paper: 248 250 252;
+  --palette-paper-2: 255 255 255;
+  --palette-paper-3: 241 245 249;
+  --palette-ink: 2 6 23;
+  --palette-ink-2: 15 23 42;
+  --palette-muted: 100 116 139;
+  --palette-accent: 2 132 199;
+  --palette-accent-ink: 255 255 255;
+  --palette-accent-2: 3 105 161;
+  --palette-ok: 16 185 129;
+  --palette-warn: 217 119 6;
+  --palette-danger: 239 68 68;
+
+  /* Legacy & Tailwind mappings */
+  --color-paper: var(--bg);
+  --color-paper-2: var(--paper-solid);
+  --color-paper-3: var(--paper-hover);
+  --color-paper-emit: rgba(2, 132, 199, 0.04);
+  --color-ink: var(--ink-heading);
+  --color-ink-2: var(--ink);
+  --color-muted: var(--muted);
+  --color-rule: var(--line);
+  --color-rule-2: var(--line-strong);
+  --color-accent: var(--green);
+  --color-accent-ink: #ffffff;
+  --color-accent-2: var(--green-dark);
+  --color-glow: var(--nordic-glow);
+  --color-focus: var(--green);
+  --color-ok: #10b981;
+  --color-danger: #ef4444;
+  --color-warn: var(--amber);
+
+  /* Fonts */
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-body: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+
+  /* Geometry & Motion */
+  --radius-card: 14px;
+  --radius-input: 8px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-short: 200ms;
+}

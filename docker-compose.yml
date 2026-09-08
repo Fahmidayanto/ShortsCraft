@@ -1,0 +1,47 @@
+services:
+  backend:
+    build: ./backend
+    container_name: shortscraft-web-backend
+    env_file:
+      - ./backend/.env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - /app/__pycache__
+      - ./backend/output:/app/output
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      target: dev
+    container_name: shortscraft-web-frontend
+    environment:
+      VITE_PROXY_TARGET: http://backend:8000
+      VITE_RENDER_TARGET: http://renderer:3100
+    ports:
+      - "5175:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    restart: unless-stopped
+    depends_on:
+      - backend
+
+  renderer:
+    build:
+      context: .
+      dockerfile: render-service/Dockerfile
+    container_name: shortscraft-web-renderer
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./backend/output:/output
+    environment:
+      - REMOTION_BUNDLE_PATH=/app/remotion
+      - OUTPUT_DIR=/output
+      - PORT=3100
+    restart: unless-stopped
+    depends_on:
+      - backend

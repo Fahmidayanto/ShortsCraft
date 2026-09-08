@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ShortsCraft Studio — Direction 01: Atelier Linear</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Geist:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Geist', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['Geist Mono', 'monospace'],
+          },
+          colors: {
+            canvas: '#0B0C0E',
+            surface: '#111317',
+            surfaceHover: '#171A20',
+            surfaceElevated: '#1D2027',
+            borderSubtle: 'rgba(255, 255, 255, 0.08)',
+            borderStrong: 'rgba(255, 255, 255, 0.16)',
+            accentAmber: '#F59E0B',
+            accentAmberHover: '#D97706',
+            inkPrimary: '#F4F4F6',
+            inkSecondary: '#9CA3AF',
+            inkMuted: '#6B7280',
+            statusOk: '#10B981',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Emil Kowalski Motion Laws */
+    :root {
+      --ease-snappy: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    body {
+      background-color: #0B0C0E;
+      color: #F4F4F6;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+      -webkit-font-smoothing: antialiased;
+    }
+    .btn-snappy {
+      transition: transform 160ms var(--ease-snappy), background-color 160ms var(--ease-snappy), border-color 160ms var(--ease-snappy), opacity 160ms var(--ease-snappy);
+    }
+    .btn-snappy:active {
+      transform: scale(0.97);
+    }
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Subtle dot blueprint grid */
+    .bg-grid-pattern {
+      background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0B0C0E; }
+    ::-webkit-scrollbar-thumb { background: #1F242D; border-radius: 3px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans selection:bg-accentAmber/20 selection:text-accentAmber">
+
+  <!-- TOP HEADER / QUOTA HUD -->
+  <header class="h-14 border-b border-borderSubtle bg-surface/90 backdrop-blur sticky top-0 z-40 px-6 flex items-center justify-between">
+    <!-- Left Logo & Session -->
+    <div class="flex items-center space-x-6">
+      <div class="flex items-center space-x-2.5">
+        <div class="w-6 h-6 rounded bg-accentAmber flex items-center justify-center text-canvas font-mono font-bold text-xs">
+          OS
+        </div>
+        <span class="font-medium text-sm tracking-tight text-inkPrimary font-mono">shortscraft<span class="text-accentAmber">.id</span></span>
+        <span class="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-surfaceElevated border border-borderSubtle text-inkSecondary">v2.4 saas</span>
+      </div>
+
+      <!-- Separator -->
+      <div class="h-4 w-px bg-borderSubtle"></div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex items-center space-x-1">
+        <button onclick="switchTab('clips')" id="tab-clips" class="btn-snappy px-3 py-1.5 rounded-md text-xs font-medium text-inkPrimary bg-surfaceElevated border border-borderStrong flex items-center space-x-2">
+          <svg class="w-3.5 h-3.5 text-accentAmber" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+          <span>01 · clip generator</span>
+        </button>
+        <button onclick="switchTab('ugc')" id="tab-ugc" class="btn-snappy px-3 py-1.5 rounded-md text-xs font-medium text-inkSecondary hover:text-inkPrimary hover:bg-surfaceHover flex items-center space-x-2">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 100-6 3 3 0 000 6z"/></svg>
+          <span>02 · ugc ai shorts</span>
+        </button>
+        <button onclick="switchTab('youtube')" id="tab-youtube" class="btn-snappy px-3 py-1.5 rounded-md text-xs font-medium text-inkSecondary hover:text-inkPrimary hover:bg-surfaceHover flex items-center space-x-2">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"/></svg>
+          <span>03 · youtube studio</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Right: Quota HUD & Account -->
+    <div class="flex items-center space-x-4">
+      <!-- Quota Meter Widget -->
+      <div class="flex items-center space-x-3 bg-surfaceElevated border border-borderSubtle rounded-lg px-3 py-1.5">
+        <div class="text-right">
+          <div class="text-[10px] font-mono uppercase tracking-wider text-inkMuted">kuota sumber</div>
+          <div class="text-xs font-mono font-medium text-inkPrimary tabular"><span id="hud-used">32</span> / <span id="hud-total">90</span> min</div>
+        </div>
+        <div class="w-16 bg-surfaceHover h-1.5 rounded-full overflow-hidden">
+          <div id="hud-bar" class="bg-accentAmber h-full rounded-full transition-all duration-300" style="width: 35.5%"></div>
+        </div>
+      </div>
+
+      <!-- AI Credit Badge -->
+      <div class="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-surface border border-borderSubtle text-xs font-mono">
+        <span class="w-2 h-2 rounded-full bg-statusOk"></span>
+        <span class="text-inkSecondary">ai credit:</span>
+        <span class="text-inkPrimary font-medium tabular" id="hud-credit">480</span>
+      </div>
+
+      <!-- Upgrade / Billing CTA -->
+      <button onclick="openBillingModal()" class="btn-snappy bg-surfaceHover hover:bg-surfaceElevated border border-borderStrong text-inkPrimary text-xs px-3 py-1.5 rounded-md font-mono flex items-center space-x-1.5">
+        <span class="text-accentAmber">creator</span>
+        <span class="text-inkMuted">·</span>
+        <span>kelola</span>
+      </button>
+
+      <!-- User Avatar -->
+      <div class="w-7 h-7 rounded-full bg-surfaceElevated border border-borderStrong flex items-center justify-center text-xs font-mono font-medium text-inkPrimary">
+        FD
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE LAYOUT -->
+  <main class="flex-1 flex overflow-hidden">
+    
+    <!-- LEFT CONTROL PANEL (CONFIG & INPUT) -->
+    <aside class="w-[420px] border-r border-borderSubtle bg-surface flex flex-col justify-between shrink-0 overflow-y-auto">
+      <div class="p-6 space-y-6">
+        
+        <!-- Workflow Eyebrow -->
+        <div>
+          <div class="text-[11px] font-mono uppercase tracking-widest text-accentAmber mb-1">01 · alur input sumber</div>
+          <h1 class="text-lg font-semibold text-inkPrimary tracking-tight">reframe video otomatis</h1>
+          <p class="text-xs text-inkSecondary mt-1 leading-relaxed">Ekstrak klip viral 9:16 dari rekaman panjang dengan pelacakan wajah bertenaga MediaPipe & YOLO.</p>
+        </div>
+
+        <!-- Input Source Tabs -->
+        <div class="space-y-3">
+          <label class="text-xs font-mono uppercase tracking-wider text-inkMuted block">sumber media</label>
+          <div class="grid grid-cols-2 gap-2 bg-surfaceElevated p-1 rounded-lg border border-borderSubtle">
+            <button class="btn-snappy py-1.5 text-xs font-medium rounded text-inkPrimary bg-surface border border-borderStrong text-center">
+              upload file lokal
+            </button>
+            <button class="btn-snappy py-1.5 text-xs font-medium rounded text-inkSecondary hover:text-inkPrimary text-center">
+              url youtube / link
+            </button>
+          </div>
+
+          <!-- Dropzone -->
+          <div class="border border-dashed border-borderStrong hover:border-accentAmber/60 bg-surfaceElevated/50 rounded-xl p-6 text-center transition-colors cursor-pointer group">
+            <svg class="w-8 h-8 text-inkMuted group-hover:text-accentAmber mx-auto mb-2 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+            <div class="text-xs font-medium text-inkPrimary">Tarik video ke sini atau <span class="text-accentAmber underline">pilih dari disk</span></div>
+            <div class="text-[10px] font-mono text-inkMuted mt-1">MP4, MOV, MKV hingga 2GB · Maks. 60 menit</div>
+          </div>
+        </div>
+
+        <!-- Video Duration & Quota Estimation Simulator -->
+        <div class="space-y-3 bg-surfaceElevated/70 border border-borderSubtle rounded-xl p-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono uppercase tracking-wider text-inkMuted">durasi video terdeteksi</span>
+            <span class="text-xs font-mono font-medium text-inkPrimary tabular" id="duration-val">14m 30s</span>
+          </div>
+
+          <input type="range" id="duration-slider" min="1" max="45" value="15" class="w-full accent-accentAmber cursor-pointer h-1.5 bg-surfaceHover rounded-lg" oninput="updateEstimate(this.value)">
+
+          <div class="pt-2 border-t border-borderSubtle flex items-center justify-between text-xs font-mono">
+            <span class="text-inkSecondary">estimasi potong kuota:</span>
+            <span class="text-accentAmber font-medium tabular" id="debit-estimate">15 menit</span>
+          </div>
+          <div class="flex items-center justify-between text-[11px] font-mono text-inkMuted">
+            <span>sisa kuota pasca-proses:</span>
+            <span class="text-inkPrimary tabular" id="post-balance">43 menit</span>
+          </div>
+        </div>
+
+        <!-- Reframing Mode Options -->
+        <div class="space-y-2">
+          <label class="text-xs font-mono uppercase tracking-wider text-inkMuted block">mode reframing vertikal</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button class="btn-snappy p-3 rounded-lg bg-surfaceElevated border border-accentAmber text-left group">
+              <div class="text-xs font-medium text-inkPrimary group-hover:text-accentAmber">Active Speaker</div>
+              <div class="text-[10px] text-inkMuted mt-0.5">Fokus otomatis pada wajah yang berbicara</div>
+            </button>
+            <button class="btn-snappy p-3 rounded-lg bg-surfaceElevated border border-borderSubtle hover:border-borderStrong text-left group">
+              <div class="text-xs font-medium text-inkPrimary">Split Screen</div>
+              <div class="text-[10px] text-inkMuted mt-0.5">Dua pembicara atas & bawah</div>
+            </button>
+            <button class="btn-snappy p-3 rounded-lg bg-surfaceElevated border border-borderSubtle hover:border-borderStrong text-left group">
+              <div class="text-xs font-medium text-inkPrimary">Screencast Inset</div>
+              <div class="text-[10px] text-inkMuted mt-0.5">Layar presentasi + kamera sudut</div>
+            </button>
+            <button class="btn-snappy p-3 rounded-lg bg-surfaceElevated border border-borderSubtle hover:border-borderStrong text-left group">
+              <div class="text-xs font-medium text-inkPrimary">Punch-In Hook</div>
+              <div class="text-[10px] text-inkMuted mt-0.5">Zoom dinamis pada punchline</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Subtitle Styling -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-mono uppercase tracking-wider text-inkMuted">subtitle preset indonesia</label>
+            <span class="text-[10px] font-mono text-accentAmber">auto whisper</span>
+          </div>
+          <select class="w-full bg-surfaceElevated border border-borderStrong rounded-lg px-3 py-2 text-xs text-inkPrimary font-mono focus:outline-none focus:border-accentAmber">
+            <option>Hormozi Punchy (Kuning / Hitam Stroke)</option>
+            <option>Beast Kinetic (Merah / Putih Bouncing)</option>
+            <option>Ali Abdaal Clean (Minimalis Putih Box)</option>
+            <option>Tanpa Subtitle (Visual Murni)</option>
+          </select>
+        </div>
+
+      </div>
+
+      <!-- Action Footer -->
+      <div class="p-6 border-t border-borderSubtle bg-surface">
+        <button onclick="triggerProcessSim()" id="btn-submit" class="btn-snappy w-full py-3 px-4 rounded-lg bg-accentAmber hover:bg-accentAmberHover text-canvas font-semibold text-xs font-mono uppercase tracking-wider flex items-center justify-center space-x-2 shadow-lg shadow-accentAmber/10">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <span>proses video (reserve 15 min)</span>
+        </button>
+        <div class="text-[10px] font-mono text-center text-inkMuted mt-2">
+          Xendit Protected · Kuota dikembalikan otomatis jika render gagal
+        </div>
+      </div>
+    </aside>
+
+    <!-- RIGHT STUDIO CANVAS (9:16 PREVIEW & TIMELINE) -->
+    <section class="flex-1 bg-canvas bg-grid-pattern flex flex-col justify-between overflow-hidden relative">
+      
+      <!-- Canvas Header Bar -->
+      <div class="h-12 border-b border-borderSubtle bg-surface/50 backdrop-blur px-6 flex items-center justify-between">
+        <div class="flex items-center space-x-3">
+          <span class="w-2 h-2 rounded-full bg-accentAmber animate-pulse"></span>
+          <span class="text-xs font-mono text-inkSecondary uppercase tracking-wider">kanvas pratinjau studio</span>
+          <span class="text-xs text-inkMuted">·</span>
+          <span class="text-xs font-mono text-inkPrimary">podcast_ep42_final_export.mp4</span>
+        </div>
+        <div class="flex items-center space-x-3 text-xs font-mono">
+          <span class="text-inkMuted">resolusi: <strong class="text-inkPrimary">1080x1920 (9:16)</strong></span>
+          <span class="text-inkMuted">fps: <strong class="text-inkPrimary">60.0</strong></span>
+        </div>
+      </div>
+
+      <!-- Center Video Frame (9:16) -->
+      <div class="flex-1 flex items-center justify-center p-8 relative">
+        <!-- 9:16 Smartphone Mockup -->
+        <div class="w-[300px] h-[533px] bg-black rounded-2xl border-2 border-borderStrong shadow-2xl relative overflow-hidden flex flex-col justify-between p-4 group">
+          
+          <!-- Background Mock Video Footage -->
+          <div class="absolute inset-0 bg-gradient-to-b from-neutral-900 via-neutral-800 to-black flex items-center justify-center">
+            <div class="text-center opacity-40">
+              <svg class="w-16 h-16 mx-auto mb-2 text-inkMuted" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+              <div class="text-[11px] font-mono">video stream aktif</div>
+            </div>
+          </div>
+
+          <!-- Face-tracking YOLO Bounding Box Overlay -->
+          <div class="absolute top-20 left-12 w-44 h-48 border border-accentAmber/80 rounded bg-accentAmber/5 flex flex-col justify-between p-1.5 pointer-events-none">
+            <div class="flex items-center justify-between text-[8px] font-mono text-accentAmber font-semibold">
+              <span>FACE #01</span>
+              <span>CONF 98.4%</span>
+            </div>
+            <div class="text-[8px] font-mono text-accentAmber text-right">SPEAKER: ACTIVE</div>
+          </div>
+
+          <!-- Top Video Overlay HUD -->
+          <div class="relative z-10 flex items-center justify-between text-[10px] font-mono text-white/80 bg-black/40 backdrop-blur px-2.5 py-1 rounded-full border border-white/10">
+            <span>00:14.28</span>
+            <span class="text-accentAmber">KLIP #03 / 08</span>
+          </div>
+
+          <!-- Middle Kinetic Caption Mockup -->
+          <div class="relative z-10 text-center px-2">
+            <span class="bg-black/80 text-white font-extrabold text-sm px-2 py-1 rounded shadow-lg uppercase tracking-tight inline-block">
+              strategi rahasia <span class="text-accentAmber">omzet naik 10x</span>
+            </span>
+          </div>
+
+          <!-- Bottom Meta Controls -->
+          <div class="relative z-10 flex items-center justify-between text-[10px] font-mono text-white/60">
+            <span>auto-reframed by yolo</span>
+            <span class="text-statusOk">audio normalized</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Timeline & Generated Clips Strip -->
+      <div class="h-44 border-t border-borderSubtle bg-surface/90 backdrop-blur p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center space-x-2">
+            <span class="text-xs font-mono uppercase tracking-wider text-inkPrimary font-medium">hasil 5 klip terbaik yang terdeteksi</span>
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surfaceElevated border border-borderSubtle text-accentAmber">gemini analyzed</span>
+          </div>
+          <div class="text-xs font-mono text-inkMuted">Pilih klip untuk melihat pratinjau render</div>
+        </div>
+
+        <!-- Clips Carousel -->
+        <div class="grid grid-cols-5 gap-3 h-28">
+          <!-- Clip Card 1 -->
+          <div class="btn-snappy border border-accentAmber bg-surfaceElevated rounded-lg p-2 flex flex-col justify-between cursor-pointer group">
+            <div class="flex items-center justify-between text-[9px] font-mono">
+              <span class="text-accentAmber font-bold">#01 HIGHEST VIRAL</span>
+              <span class="text-inkMuted">00:38s</span>
+            </div>
+            <div class="text-[11px] font-medium text-inkPrimary line-clamp-2">"Jangan pernah mulai bisnis tanpa validasi pasar ini..."</div>
+            <div class="flex items-center justify-between text-[9px] font-mono text-inkMuted">
+              <span>skor viral: 94</span>
+              <span class="text-accentAmber">unduh ↓</span>
+            </div>
+          </div>
+
+          <!-- Clip Card 2 -->
+          <div class="btn-snappy border border-borderSubtle hover:border-borderStrong bg-surface rounded-lg p-2 flex flex-col justify-between cursor-pointer group">
+            <div class="flex items-center justify-between text-[9px] font-mono">
+              <span class="text-inkSecondary">#02 HOOK KUAT</span>
+              <span class="text-inkMuted">00:45s</span>
+            </div>
+            <div class="text-[11px] font-medium text-inkSecondary group-hover:text-inkPrimary line-clamp-2">"Kesalahan fatal freelancer yang sering merugi di awal..."</div>
+            <div class="flex items-center justify-between text-[9px] font-mono text-inkMuted">
+              <span>skor viral: 89</span>
+              <span>unduh ↓</span>
+            </div>
+          </div>
+
+          <!-- Clip Card 3 -->
+          <div class="btn-snappy border border-borderSubtle hover:border-borderStrong bg-surface rounded-lg p-2 flex flex-col justify-between cursor-pointer group">
+            <div class="flex items-center justify-between text-[9px] font-mono">
+              <span class="text-inkSecondary">#03 EDUKASI</span>
+              <span class="text-inkMuted">00:52s</span>
+            </div>
+            <div class="text-[11px] font-medium text-inkSecondary group-hover:text-inkPrimary line-clamp-2">"Langkah praktis setup tools automasi video AI 2026..."</div>
+            <div class="flex items-center justify-between text-[9px] font-mono text-inkMuted">
+              <span>skor viral: 85</span>
+              <span>unduh ↓</span>
+            </div>
+          </div>
+
+          <!-- Clip Card 4 -->
+          <div class="btn-snappy border border-borderSubtle hover:border-borderStrong bg-surface rounded-lg p-2 flex flex-col justify-between cursor-pointer group">
+            <div class="flex items-center justify-between text-[9px] font-mono">
+              <span class="text-inkSecondary">#04 STORYTELLING</span>
+              <span class="text-inkMuted">00:30s</span>
+            </div>
+            <div class="text-[11px] font-medium text-inkSecondary group-hover:text-inkPrimary line-clamp-2">"Cerita kegagalan pertama yang akhirnya membuka jalan..."</div>
+            <div class="flex items-center justify-between text-[9px] font-mono text-inkMuted">
+              <span>skor viral: 82</span>
+              <span>unduh ↓</span>
+            </div>
+          </div>
+
+          <!-- Clip Card 5 -->
+          <div class="btn-snappy border border-borderSubtle hover:border-borderStrong bg-surface rounded-lg p-2 flex flex-col justify-between cursor-pointer group">
+            <div class="flex items-center justify-between text-[9px] font-mono">
+              <span class="text-inkSecondary">#05 PUNCHLINE</span>
+              <span class="text-inkMuted">00:28s</span>
+            </div>
+            <div class="text-[11px] font-medium text-inkSecondary group-hover:text-inkPrimary line-clamp-2">"Satu prinsip yang bikin saya hemat ratusan jam kerja..."</div>
+            <div class="flex items-center justify-between text-[9px] font-mono text-inkMuted">
+              <span>skor viral: 79</span>
+              <span>unduh ↓</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- MODAL CHECKOUT XENDIT / PRICING IDR (INTERACTIVE) -->
+  <div id="billing-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 opacity-0 pointer-events-none transition-opacity duration-200">
+    <div class="w-full max-w-2xl bg-surface border border-borderStrong rounded-2xl p-6 shadow-2xl space-y-6 transform scale-95 transition-transform duration-200" id="billing-content">
+      <div class="flex items-center justify-between pb-4 border-b border-borderSubtle">
+        <div>
+          <div class="text-[10px] font-mono uppercase tracking-widest text-accentAmber">xendit subscriptions gateway</div>
+          <h2 class="text-lg font-semibold text-inkPrimary mt-0.5">Paket Berlangganan ShortsCraft Indonesia</h2>
+        </div>
+        <button onclick="closeBillingModal()" class="btn-snappy text-inkMuted hover:text-inkPrimary p-1 rounded">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Pricing Cards Grid -->
+      <div class="grid grid-cols-3 gap-4">
+        <!-- Starter Plan -->
+        <div class="border border-borderSubtle rounded-xl p-4 bg-surfaceElevated/50 flex flex-col justify-between">
+          <div>
+            <div class="text-xs font-mono text-inkMuted uppercase">starter</div>
+            <div class="text-xl font-semibold text-inkPrimary mt-1 tabular">Rp99.000<span class="text-xs text-inkMuted font-normal">/bln</span></div>
+            <ul class="text-xs text-inkSecondary mt-4 space-y-2 font-mono">
+              <li>✓ 30 menit video sumber</li>
+              <li>✓ 1 antrean render aktif</li>
+              <li>✓ Tanpa watermark</li>
+            </ul>
+          </div>
+          <button class="btn-snappy w-full mt-6 py-2 bg-surfaceHover hover:bg-surface border border-borderStrong text-xs font-mono text-inkPrimary rounded-lg">Pilih Starter</button>
+        </div>
+
+        <!-- Creator Plan (Recommended) -->
+        <div class="border-2 border-accentAmber rounded-xl p-4 bg-surfaceElevated flex flex-col justify-between relative">
+          <span class="absolute -top-2.5 right-3 bg-accentAmber text-canvas text-[9px] font-mono font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">populer</span>
+          <div>
+            <div class="text-xs font-mono text-accentAmber uppercase">creator</div>
+            <div class="text-xl font-semibold text-inkPrimary mt-1 tabular">Rp199.000<span class="text-xs text-inkMuted font-normal">/bln</span></div>
+            <ul class="text-xs text-inkSecondary mt-4 space-y-2 font-mono">
+              <li>✓ 90 menit video sumber</li>
+              <li>✓ 2 antrean bersamaan</li>
+              <li>✓ YouTube Studio Helper</li>
+              <li>✓ Social Auto-Publisher</li>
+            </ul>
+          </div>
+          <button class="btn-snappy w-full mt-6 py-2 bg-accentAmber hover:bg-accentAmberHover text-canvas text-xs font-mono font-semibold rounded-lg">Langganan Aktif</button>
+        </div>
+
+        <!-- Pro Plan -->
+        <div class="border border-borderSubtle rounded-xl p-4 bg-surfaceElevated/50 flex flex-col justify-between">
+          <div>
+            <div class="text-xs font-mono text-inkMuted uppercase">pro editor</div>
+            <div class="text-xl font-semibold text-inkPrimary mt-1 tabular">Rp399.000<span class="text-xs text-inkMuted font-normal">/bln</span></div>
+            <ul class="text-xs text-inkSecondary mt-4 space-y-2 font-mono">
+              <li>✓ 240 menit video sumber</li>
+              <li>✓ 3 antrean prioritas</li>
+              <li>✓ Export 4K 60fps</li>
+              <li>✓ Prioritas antrean GPU</li>
+            </ul>
+          </div>
+          <button class="btn-snappy w-full mt-6 py-2 bg-surfaceHover hover:bg-surface border border-borderStrong text-xs font-mono text-inkPrimary rounded-lg">Pilih Pro</button>
+        </div>
+      </div>
+
+      <div class="text-[11px] font-mono text-inkMuted bg-surfaceElevated p-3 rounded-lg border border-borderSubtle flex items-center justify-between">
+        <span>Payment Method: QRIS, BCA, Mandiri, BRI, Kartu Kredit (Xendit Recurring)</span>
+        <span class="text-statusOk">✓ IDR Resmi</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- INTERACTION SCRIPT -->
+  <script>
+    function updateEstimate(val) {
+      document.getElementById('duration-val').innerText = val + 'm 00s';
+      document.getElementById('debit-estimate').innerText = val + ' menit';
+      const post = 90 - 32 - parseInt(val);
+      document.getElementById('post-balance').innerText = Math.max(0, post) + ' menit';
+      document.getElementById('btn-submit').innerHTML = `
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span>proses video (reserve ${val} min)</span>
+      `;
+    }
+
+    function switchTab(name) {
+      ['clips', 'ugc', 'youtube'].forEach(t => {
+        const el = document.getElementById('tab-' + t);
+        if (t === name) {
+          el.className = "btn-snappy px-3 py-1.5 rounded-md text-xs font-medium text-inkPrimary bg-surfaceElevated border border-borderStrong flex items-center space-x-2";
+        } else {
+          el.className = "btn-snappy px-3 py-1.5 rounded-md text-xs font-medium text-inkSecondary hover:text-inkPrimary hover:bg-surfaceHover flex items-center space-x-2";
+        }
+      });
+    }
+
+    function openBillingModal() {
+      const m = document.getElementById('billing-modal');
+      const c = document.getElementById('billing-content');
+      m.classList.remove('opacity-0', 'pointer-events-none');
+      c.classList.remove('scale-95');
+      c.classList.add('scale-100');
+    }
+
+    function closeBillingModal() {
+      const m = document.getElementById('billing-modal');
+      const c = document.getElementById('billing-content');
+      m.classList.add('opacity-0', 'pointer-events-none');
+      c.classList.add('scale-95');
+      c.classList.remove('scale-100');
+    }
+
+    function triggerProcessSim() {
+      const btn = document.getElementById('btn-submit');
+      const orig = btn.innerHTML;
+      btn.innerHTML = `<span class="animate-spin mr-2">◌</span> Memvalidasi & Memesan Kuota...`;
+      setTimeout(() => {
+        alert("Simulasi berhasil! Job terdaftar dengan status RESERVED pada antrean ShortsCraft core internal.");
+        btn.innerHTML = orig;
+      }, 700);
+    }
+  </script>
+</body>
+</html>
+

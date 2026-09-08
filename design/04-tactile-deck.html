@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ShortsCraft Tactile Deck — Hardware Synthesizer Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Space Grotesk"', 'sans-serif'],
+            mono: ['"Share Tech Mono"', 'monospace'],
+          },
+          colors: {
+            deckChassis: '#18191D',
+            deckSurface: '#1F2128',
+            deckWell: '#0F1013',
+            deckBorder: '#2E313B',
+            ledAmber: '#FF9900',
+            ledGreen: '#00FF66',
+            deckCream: '#E6E6DC',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #111215;
+      color: #E6E6DC;
+      -webkit-font-smoothing: antialiased;
+    }
+    .tactile-key {
+      background: linear-gradient(180deg, #2A2D36 0%, #1F2128 100%);
+      box-shadow: 0 4px 0 0 #0D0E11, 0 5px 10px rgba(0,0,0,0.5);
+      border: 1px solid #383C47;
+      transition: all 80ms ease;
+    }
+    .tactile-key:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 0 #0D0E11;
+    }
+    .rotary-dial {
+      background: radial-gradient(circle, #2A2D36 40%, #17181D 100%);
+      border: 2px solid #383C47;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.6);
+    }
+    .led-display {
+      background: #0A0A0C;
+      border: 1px solid #252830;
+      box-shadow: inset 0 2px 6px rgba(0,0,0,0.8);
+      font-family: 'Share Tech Mono', monospace;
+    }
+  </style>
+</head>
+<body class="min-h-screen p-8 flex items-center justify-center font-sans">
+
+  <!-- THE CHASSIS CONSOLE -->
+  <div class="w-full max-w-6xl bg-deckChassis rounded-3xl p-8 border-2 border-deckBorder shadow-2xl space-y-6">
+    
+    <!-- TOP INSTRUMENT STATUS BAR -->
+    <div class="flex items-center justify-between pb-4 border-b border-deckBorder">
+      <div class="flex items-center space-x-4">
+        <div class="flex space-x-1">
+          <span class="w-3 h-3 rounded-full bg-red-500 shadow-md shadow-red-500/50"></span>
+          <span class="w-3 h-3 rounded-full bg-ledAmber shadow-md shadow-ledAmber/50"></span>
+          <span class="w-3 h-3 rounded-full bg-ledGreen shadow-md shadow-ledGreen/50"></span>
+        </div>
+        <span class="font-mono text-xs uppercase tracking-widest text-white/50">SHORTSCRAFT // HW-CONSOLE V3</span>
+      </div>
+
+      <!-- LED Digital Displays -->
+      <div class="flex items-center space-x-6">
+        <div class="led-display px-4 py-1.5 rounded flex items-center space-x-3 text-ledAmber">
+          <span class="text-[10px] text-white/40">TIMECODE:</span>
+          <span class="text-sm font-bold tracking-widest">00:14:28:12</span>
+        </div>
+        <div class="led-display px-4 py-1.5 rounded flex items-center space-x-3 text-ledGreen">
+          <span class="text-[10px] text-white/40">QUOTA IDR:</span>
+          <span class="text-sm font-bold tracking-widest">075 / 120 MIN</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAIN CONSOLE GRID -->
+    <div class="grid grid-cols-12 gap-6">
+      
+      <!-- LEFT MODULE: ROTARY CONTROLS & MECHANICAL SELECTORS (4 COLS) -->
+      <div class="col-span-4 bg-deckSurface p-6 rounded-2xl border border-deckBorder space-y-6">
+        <div>
+          <div class="text-[10px] font-mono text-ledAmber uppercase tracking-wider">// CAMERA PAN CONTROLLER</div>
+          <h2 class="text-sm font-bold uppercase mt-1">Framing & Subtitle Pitch</h2>
+        </div>
+
+        <!-- Rotary Knobs -->
+        <div class="grid grid-cols-2 gap-4 text-center">
+          <div class="space-y-2">
+            <div class="w-16 h-16 rounded-full rotary-dial mx-auto relative flex items-center justify-center cursor-pointer">
+              <div class="w-1 h-4 bg-ledAmber absolute -top-1 rounded-full"></div>
+            </div>
+            <div class="text-[10px] font-mono text-white/60">PAN X (WAJAH)</div>
+          </div>
+          <div class="space-y-2">
+            <div class="w-16 h-16 rounded-full rotary-dial mx-auto relative flex items-center justify-center cursor-pointer">
+              <div class="w-1 h-4 bg-ledGreen absolute -top-1 rounded-full"></div>
+            </div>
+            <div class="text-[10px] font-mono text-white/60">ZOOM CROP</div>
+          </div>
+        </div>
+
+        <!-- Hardware Push Keys -->
+        <div class="space-y-2">
+          <div class="text-[10px] font-mono text-white/40 uppercase">REPAIR MODE SELECT</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button class="tactile-key py-3 rounded-lg text-xs font-mono font-bold text-ledAmber">
+              ACTIVE FACE
+            </button>
+            <button class="tactile-key py-3 rounded-lg text-xs font-mono text-white/60">
+              DUAL SPLIT
+            </button>
+          </div>
+        </div>
+
+        <!-- Big Trigger Key -->
+        <button onclick="alert('Engine Hardware Dijalankan')" class="tactile-key w-full py-4 rounded-xl bg-gradient-to-b from-amber-600 to-amber-700 text-black font-bold font-mono text-xs uppercase tracking-wider border-amber-500">
+          [ EXECUTE RENDER ENGINE ]
+        </button>
+      </div>
+
+      <!-- CENTER & RIGHT: MONITOR SCREEN & WAVEFORM BANKS (8 COLS) -->
+      <div class="col-span-8 bg-deckSurface p-6 rounded-2xl border border-deckBorder flex flex-col justify-between">
+        
+        <div class="flex items-center justify-between font-mono text-xs text-white/40 pb-3 border-b border-deckBorder">
+          <span class="text-ledAmber">// REAL-TIME 9:16 CATHODE MONITOR</span>
+          <span>FPS: 60.0 [LOCKED]</span>
+        </div>
+
+        <!-- Cathode Screen Simulation -->
+        <div class="my-4 flex items-center justify-center">
+          <div class="w-[280px] h-[460px] led-display rounded-2xl p-4 flex flex-col justify-between relative overflow-hidden border-2 border-deckBorder">
+            <div class="flex justify-between text-[9px] text-ledGreen">
+              <span>REC [ACTIVE]</span>
+              <span>CONF: 99.2%</span>
+            </div>
+
+            <!-- Tracker Box -->
+            <div class="absolute inset-x-10 top-20 h-40 border-2 border-dashed border-ledAmber/70 p-1 flex justify-between">
+              <span class="text-[8px] text-ledAmber">FACE #01</span>
+            </div>
+
+            <div class="text-center font-bold text-sm bg-black/90 p-2.5 border border-deckBorder text-white">
+              "KONTEN YANG BAIK DIMULAI DARI EKSEKUSI YANG TEPAT"
+            </div>
+
+            <div class="flex justify-between text-[9px] text-white/40 border-t border-deckBorder pt-1.5">
+              <span>00:14 / 00:45</span>
+              <span class="text-ledAmber">9:16 CROP</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hardware Clip Bank Buttons -->
+        <div class="space-y-2 pt-3 border-t border-deckBorder">
+          <div class="text-[10px] font-mono text-white/40 uppercase">PILIH SALURAN KLIP (PRESET BANK):</div>
+          <div class="grid grid-cols-5 gap-2">
+            <button class="tactile-key p-2.5 rounded-lg text-center font-mono text-xs text-ledAmber font-bold">
+              BANK 01
+            </button>
+            <button class="tactile-key p-2.5 rounded-lg text-center font-mono text-xs text-white/60">
+              BANK 02
+            </button>
+            <button class="tactile-key p-2.5 rounded-lg text-center font-mono text-xs text-white/60">
+              BANK 03
+            </button>
+            <button class="tactile-key p-2.5 rounded-lg text-center font-mono text-xs text-white/60">
+              BANK 04
+            </button>
+            <button class="tactile-key p-2.5 rounded-lg text-center font-mono text-xs text-white/60">
+              BANK 05
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+</body>
+</html>
+

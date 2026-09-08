@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ShortsCraft — Haute-Couture Light Canvases (Emil Design Engineering)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', '-apple-system', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+      -webkit-font-smoothing: antialiased;
+    }
+    
+    /* Tactile Micro-Grain Shader (Removes digital banding, creates cotton-fine paper feel) */
+    .noise-overlay {
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.04'/%3E%3C/svg%3E");
+    }
+
+    /* Haute-Couture Double-Specular Bevel Card */
+    .luxe-glass-card {
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 
+        inset 0 1px 1px 0 rgba(255, 255, 255, 1),
+        inset 0 -1px 1px 0 rgba(0, 0, 0, 0.02),
+        0 1px 3px 0 rgba(0, 0, 0, 0.03),
+        0 10px 30px -5px rgba(15, 23, 42, 0.05);
+      transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 180ms ease, border-color 180ms ease;
+    }
+    .luxe-glass-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 
+        inset 0 1px 1px 0 rgba(255, 255, 255, 1),
+        0 4px 12px 0 rgba(0, 0, 0, 0.04),
+        0 16px 40px -6px rgba(15, 23, 42, 0.09);
+    }
+    .luxe-glass-card.active {
+      border-color: #0284c7;
+      box-shadow: 
+        inset 0 1px 2px 0 rgba(255, 255, 255, 1),
+        0 0 0 2px #0284c7,
+        0 16px 44px -8px rgba(2, 132, 199, 0.25);
+    }
+
+    /* Micro-responsive Buttons (Emil Principle) */
+    button {
+      transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms ease, box-shadow 140ms ease;
+    }
+    button:active {
+      transform: scale(0.97) !important;
+    }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #F8FAFC; }
+    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-100/60 text-slate-900 font-sans selection:bg-sky-500/20 selection:text-sky-900">
+
+  <!-- TOP BAR -->
+  <header class="border-b border-slate-200/90 bg-white/90 backdrop-blur-xl sticky top-0 z-50 px-6 py-3.5">
+    <div class="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div class="flex items-center space-x-3.5">
+        <div class="w-9 h-9 rounded-xl bg-sky-600 flex items-center justify-center text-white font-bold shadow-md shadow-sky-600/20">
+          <svg class="w-5 h-5 text-sky-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+        </div>
+        <div>
+          <h1 class="text-sm font-extrabold tracking-tight text-slate-900 flex items-center gap-2">
+            <span>Haute-Couture Light Canvases</span>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200 font-bold">CRAFTED / EMIL SPEC</span>
+          </h1>
+          <p class="text-xs text-slate-500">Multi-point optical dispersion, tactile micro-grain, dan double-specular crystal bevel.</p>
+        </div>
+      </div>
+
+      <!-- Controls: Grain Toggle & Active Palette Pill -->
+      <div class="flex items-center space-x-3">
+        <!-- Texture Grain Toggle -->
+        <button onclick="toggleGrain()" id="btn-grain" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-slate-700 hover:text-slate-900 text-xs font-mono flex items-center space-x-2 shadow-xs">
+          <svg class="w-3.5 h-3.5 text-sky-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+          <span id="grain-label">Micro-Grain: ON</span>
+        </button>
+
+        <span id="active-palette-name" class="font-bold text-slate-900 bg-white px-3 py-1.5 rounded-xl border border-slate-300/80 font-mono text-xs shadow-xs hidden sm:inline-block">
+          #04 · Nordic Glaciar
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <main class="max-w-7xl mx-auto p-6 md:p-8 space-y-10">
+
+    <!-- ============================================================== -->
+    <!-- SECTION 1: LIVE HAUTE-COUTURE CANVAS PREVIEW -->
+    <!-- ============================================================== -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-xs font-mono uppercase tracking-wider text-slate-500 font-bold">1. Live Haute-Couture Workspace Canvas</h2>
+          <p class="text-xs text-slate-600">Perhatikan bagaimana cahaya berpendar dari multi-sudut alami tanpa garis diagonal kaku.</p>
+        </div>
+        <button onclick="copyCurrentCSS()" class="px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-mono text-xs flex items-center space-x-2 shadow-md shadow-sky-600/20">
+          <svg class="w-3.5 h-3.5 text-sky-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" stroke-width="2"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+          <span>Salin CSS Optical Mesh</span>
+        </button>
+      </div>
+
+      <!-- Live Mockup Board with Dynamic Light Mesh -->
+      <div id="preview-canvas-container" class="rounded-3xl border border-slate-300/90 shadow-2xl relative overflow-hidden transition-all duration-700 p-7 md:p-10">
+        
+        <!-- Tactile Micro-Grain Layer -->
+        <div id="grain-layer" class="noise-overlay absolute inset-0 pointer-events-none z-10"></div>
+
+        <!-- Specular Highlight Sheen (Simulates physical glass reflection) -->
+        <div class="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-white/60 to-transparent pointer-events-none z-10"></div>
+
+        <!-- Mockup Content inside Canvas -->
+        <div class="max-w-5xl mx-auto space-y-8 relative z-20">
+          <!-- Mockup Topbar -->
+          <div class="flex items-center justify-between pb-5 border-b border-slate-900/10">
+            <div class="flex items-center space-x-3.5">
+              <div class="w-8 h-8 rounded-xl bg-sky-600 text-white flex items-center justify-center font-mono font-bold text-xs shadow-md shadow-sky-600/20">
+                OS
+              </div>
+              <div>
+                <span class="font-extrabold text-sm text-slate-900 font-mono tracking-tight">shortscraft<span class="text-sky-600">.studio</span></span>
+                <span class="ml-2 text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 font-bold">NORDIC-GLACIER</span>
+              </div>
+            </div>
+            <div class="flex items-center space-x-3 text-xs font-mono">
+              <div class="luxe-glass-card px-3 py-1.5 rounded-xl text-slate-700">
+                Sisa Kuota: <strong class="text-sky-700 font-bold">204 / 300m</strong>
+              </div>
+              <div class="luxe-glass-card px-3 py-1.5 rounded-xl text-slate-700">
+                AI Credit: <strong class="text-amber-800 font-bold">850 cr</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Mockup Hero Statement -->
+          <div class="space-y-2 max-w-2xl">
+            <div class="text-[11px] font-mono font-bold text-slate-700 uppercase tracking-widest flex items-center gap-2">
+              <span class="w-1.5 h-1.5 rounded-full bg-sky-600"></span>
+              <span>Ruang Kerja Sinematik Presisi</span>
+            </div>
+            <h3 class="text-3xl md:text-4xl font-extrabold text-slate-950 tracking-tight leading-tight">
+              Selamat Datang Kembali, Fahmi
+            </h3>
+            <p class="text-xs md:text-sm text-slate-700 leading-relaxed font-normal">
+              Atmosfer kanvas ini direkayasa menggunakan prinsip dispersi cahaya fotorealistis. Warna aksen menyala kaya di tepian tanpa pernah merusak keterbacaan teks utama.
+            </p>
+          </div>
+
+          <!-- Mockup 3 Optical Glass Action Cards -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <!-- Card 1 -->
+            <div class="luxe-glass-card p-6 rounded-2xl cursor-pointer group">
+              <div class="flex items-center justify-between">
+                <span class="text-sky-700 font-bold text-xs font-mono tracking-wider uppercase">01 · Clip Studio</span>
+                <div class="w-8 h-8 rounded-lg bg-sky-500/10 text-sky-700 flex items-center justify-center group-hover:bg-sky-600 group-hover:text-white transition-colors">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </div>
+              </div>
+              <div class="text-base font-bold text-slate-950 mt-4">Long-to-Short Auto Reframing</div>
+              <div class="text-xs text-slate-600 mt-1.5 leading-relaxed">Ekstraksi highlight 9:16 vertikal dengan MediaPipe face-tracking & YOLO speaker lock.</div>
+            </div>
+
+            <!-- Card 2 -->
+            <div class="luxe-glass-card p-6 rounded-2xl cursor-pointer group">
+              <div class="flex items-center justify-between">
+                <span class="text-amber-800 font-bold text-xs font-mono tracking-wider uppercase">02 · UGC Generator</span>
+                <div class="w-8 h-8 rounded-lg bg-amber-700/10 text-amber-800 flex items-center justify-center group-hover:bg-amber-700 group-hover:text-white transition-colors">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                </div>
+              </div>
+              <div class="text-base font-bold text-slate-950 mt-4">AI Shorts Commercial</div>
+              <div class="text-xs text-slate-600 mt-1.5 leading-relaxed">Naskah copywriting hipnotik & avatar sintetis untuk iklan produk TikTok & Reels.</div>
+            </div>
+
+            <!-- Card 3 -->
+            <div class="luxe-glass-card p-6 rounded-2xl cursor-pointer group">
+              <div class="flex items-center justify-between">
+                <span class="text-indigo-800 font-bold text-xs font-mono tracking-wider uppercase">03 · Studio Intelligence</span>
+                <div class="w-8 h-8 rounded-lg bg-indigo-700/10 text-indigo-800 flex items-center justify-center group-hover:bg-indigo-700 group-hover:text-white transition-colors">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                </div>
+              </div>
+              <div class="text-base font-bold text-slate-950 mt-4">YouTube Title & Thumbnail Hook</div>
+              <div class="text-xs text-slate-600 mt-1.5 leading-relaxed">Audit retensi detik ke-3, segmentasi chapter otomatis, dan keyword ranking.</div>
+            </div>
+          </div>
+
+          <!-- Code Snippet Bar -->
+          <div class="p-3.5 rounded-2xl bg-white/90 text-slate-800 flex items-center justify-between font-mono text-xs shadow-lg border border-sky-200/80 backdrop-blur-xl">
+            <div class="flex items-center space-x-2 truncate mr-4">
+              <span class="text-sky-700 font-bold">CSS:</span>
+              <span id="current-css-display" class="truncate text-sky-950 font-medium">
+                background: radial-gradient(at 10% 10%, rgba(255, 255, 255, 1) 0px, transparent 45%), radial-gradient(at 90% 90%, rgba(2, 132, 199, 0.4) 0px, transparent 55%), radial-gradient(at 85% 20%, rgba(125, 211, 252, 0.35) 0px, transparent 50%), radial-gradient(at 20% 85%, rgba(224, 242, 254, 0.75) 0px, transparent 60%), #F8FAFC;
+              </span>
+            </div>
+            <button onclick="copyCurrentCSS()" class="text-sky-700 hover:text-sky-900 hover:bg-sky-100 px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 whitespace-nowrap text-xs font-bold transition-colors">
+              Salin Formula
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- SECTION 2: 10 HAUTE-COUTURE OPTICAL DISPERSION PALETTES -->
+    <!-- ============================================================== -->
+    <section class="space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-3">
+        <div>
+          <h2 class="text-xs font-mono uppercase tracking-wider text-slate-500 font-bold">2. Koleksi 10 Formula Optical Dispersion (Haute-Luxe)</h2>
+          <p class="text-xs text-slate-600">Setiap palet menggunakan 3 hingga 4 sumber cahaya radial untuk menciptakan kedalaman 3D sejati.</p>
+        </div>
+        <div class="text-xs font-mono text-slate-500">
+          Tekstur: <strong class="text-sky-700 font-bold">Cotton Matte Grain Active</strong>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5" id="palette-grid">
+        <!-- Javascript populates the cards -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="fixed bottom-6 right-6 bg-white text-slate-900 text-xs font-mono px-4 py-3 rounded-2xl shadow-2xl border border-sky-300 hidden z-50 transition-all flex items-center space-x-2.5">
+    <svg class="w-4 h-4 text-sky-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+    <span id="toast-text">Formula CSS Berhasil Disalin!</span>
+  </div>
+
+  <!-- DATA & LOGIC -->
+  <script>
+    let activeId = 4;
+    let grainActive = true;
+
+    const hautePalettes = [
+      {
+        id: 1,
+        name: "Atelier Alabaster",
+        provenance: "Apple Vision Pro & Aesop Studio",
+        psychology: "Putih porselen murni dengan bias cahaya hangat di kiri atas (sunlight beam) dan ambient kabut sejuk di kanan bawah. Sangat bersih, menenangkan, dan berwibawa.",
+        bestFor: "Workspace utama, project index, video transcription deck.",
+        css: "radial-gradient(at 0% 0%, rgba(254, 243, 199, 0.7) 0px, transparent 55%), radial-gradient(at 100% 0%, rgba(224, 242, 254, 0.75) 0px, transparent 50%), radial-gradient(at 100% 100%, rgba(226, 232, 240, 0.9) 0px, transparent 55%), #FFFFFF",
+        swatches: ["#FEF3C7", "#E0F2FE", "#E2E8F0", "#FFFFFF"]
+      },
+      {
+        id: 2,
+        name: "Emerald Solitaire",
+        provenance: "Cartier & Patek Philippe Green Dial",
+        psychology: "Kemewahan perhiasan kelas tinggi. Kristal putih cemerlang dengan pendaran zamrud pekat yang terdispersi halus dari sudut kanan bawah.",
+        bestFor: "Dashboard ShortsCraft signature, video export win-state.",
+        css: "radial-gradient(at 10% 10%, rgba(255, 255, 255, 1) 0px, transparent 40%), radial-gradient(at 90% 90%, rgba(5, 150, 105, 0.45) 0px, transparent 55%), radial-gradient(at 90% 15%, rgba(52, 211, 153, 0.35) 0px, transparent 50%), radial-gradient(at 20% 80%, rgba(209, 250, 229, 0.7) 0px, transparent 60%), #FFFFFF",
+        swatches: ["#FFFFFF", "#D1FAE5", "#34D399", "#059669"]
+      },
+      {
+        id: 3,
+        name: "Champagne Moët",
+        provenance: "Haute Horlogerie & Private Salon",
+        psychology: "Sutra kasmir hangat dengan pendaran emas sampanye 18 karat. Sugesti nilai mahal tak terbantahkan.",
+        bestFor: "Pricing page, invoice pro, paywall checkout, agency subscription.",
+        css: "radial-gradient(at 85% 15%, rgba(245, 158, 11, 0.35) 0px, transparent 50%), radial-gradient(at 15% 85%, rgba(217, 119, 6, 0.28) 0px, transparent 55%), radial-gradient(at 50% 50%, rgba(254, 243, 199, 0.7) 0px, transparent 60%), radial-gradient(at 0% 0%, rgba(255, 255, 255, 1) 0px, transparent 50%), #FAF9F6",
+        swatches: ["#FFFFFF", "#FEF3C7", "#F59E0B", "#B45309"]
+      },
+      {
+        id: 4,
+        name: "Nordic Glaciar",
+        provenance: "Bang & Olufsen Aluminum & Ice Mist",
+        psychology: "Presisi dingin rekayasa akustik Skandinavia. Menghilangkan keletihan mata saat menatap timeline pengeditan klip berjam-jam.",
+        bestFor: "Mastering video editor, subtitle sync trimmer, audit log.",
+        css: "radial-gradient(at 10% 10%, rgba(255, 255, 255, 1) 0px, transparent 45%), radial-gradient(at 90% 90%, rgba(2, 132, 199, 0.4) 0px, transparent 55%), radial-gradient(at 85% 20%, rgba(125, 211, 252, 0.35) 0px, transparent 50%), radial-gradient(at 20% 85%, rgba(224, 242, 254, 0.75) 0px, transparent 60%), #F8FAFC",
+        swatches: ["#FFFFFF", "#E0F2FE", "#7DD3FC", "#0284C7"]
+      },
+      {
+        id: 5,
+        name: "Ceramic Studio",
+        provenance: "Teenage Engineering OP-1 & Braun",
+        psychology: "Matte white ceramic bertekstur dengan sentuhan neon cyan dan warm solar diffuse. Rasa hardware audio ikonik.",
+        bestFor: "AI Audio enhancer, neural voiceover, prompt playground.",
+        css: "radial-gradient(at 95% 5%, rgba(6, 182, 212, 0.35) 0px, transparent 45%), radial-gradient(at 95% 95%, rgba(249, 115, 22, 0.28) 0px, transparent 50%), radial-gradient(at 0% 50%, rgba(255, 255, 255, 1) 0px, transparent 50%), #F8FAFC",
+        swatches: ["#FFFFFF", "#CFFAFE", "#06B6D4", "#F97316"]
+      },
+      {
+        id: 6,
+        name: "Prism Liquid Quartz",
+        provenance: "Linear Luxe & Vercel Ship Keynote",
+        psychology: "Pembiasan prisma multi-dimensi yang sangat memikat mata (novelty magnetik). Pendaran warna spektrum di balik kaca kristal tebal.",
+        bestFor: "Hero showcase, feature announcements, welcome empty state.",
+        css: "radial-gradient(at 90% 10%, rgba(244, 114, 182, 0.35) 0px, transparent 50%), radial-gradient(at 10% 90%, rgba(56, 189, 248, 0.38) 0px, transparent 50%), radial-gradient(at 85% 85%, rgba(52, 211, 153, 0.32) 0px, transparent 50%), radial-gradient(at 20% 20%, rgba(253, 224, 71, 0.3) 0px, transparent 40%), #FFFFFF",
+        swatches: ["#FDE047", "#F472B6", "#38BDF8", "#34D399"]
+      },
+      {
+        id: 7,
+        name: "Imperial Orchid",
+        provenance: "Cannes Film & Royal Velvet",
+        psychology: "Kewibawaan sinematik bangsawan. Imajinasi artistik tanpa batas yang memberikan sugesti studio produksi film kaliber tinggi.",
+        bestFor: "YouTube Studio optimization, thumbnail visual director.",
+        css: "radial-gradient(at 85% 85%, rgba(126, 34, 206, 0.38) 0px, transparent 55%), radial-gradient(at 90% 15%, rgba(192, 132, 252, 0.3) 0px, transparent 50%), radial-gradient(at 15% 85%, rgba(243, 232, 255, 0.75) 0px, transparent 50%), #FFFFFF",
+        swatches: ["#FFFFFF", "#F3E8FF", "#C084FC", "#7E22CE"]
+      },
+      {
+        id: 8,
+        name: "Rouge Velours",
+        provenance: "Hermès Red & Grand Palais",
+        psychology: "Gairah, keberanian, dan konversi klik tertinggi. Warna mawar tua berpadu sutra putih yang magnetik.",
+        bestFor: "AI Shorts UGC sales, promo flash deal banner, checkout button.",
+        css: "radial-gradient(at 85% 85%, rgba(190, 18, 60, 0.35) 0px, transparent 55%), radial-gradient(at 85% 15%, rgba(251, 113, 133, 0.3) 0px, transparent 50%), radial-gradient(at 15% 85%, rgba(255, 228, 230, 0.7) 0px, transparent 60%), #FFFFFF",
+        swatches: ["#FFFFFF", "#FFE4E6", "#FB7185", "#BE123C"]
+      },
+      {
+        id: 9,
+        name: "Kyoto Matcha",
+        provenance: "Wabi-Sabi Luxury & Aman Tokyo",
+        psychology: "Keseimbangan alami dan ketenangan produktivitas. Menghadirkan rasa hening dan fokus saat rendering antrean klip berlangsung.",
+        bestFor: "Batch video queue monitor, system health status.",
+        css: "radial-gradient(at 85% 85%, rgba(101, 163, 13, 0.38) 0px, transparent 55%), radial-gradient(at 85% 15%, rgba(163, 230, 53, 0.3) 0px, transparent 50%), radial-gradient(at 15% 85%, rgba(236, 252, 203, 0.7) 0px, transparent 50%), #FCFDF7",
+        swatches: ["#FFFFFF", "#ECFCCB", "#A3E635", "#65A30D"]
+      },
+      {
+        id: 10,
+        name: "Titanium Monolith",
+        provenance: "Stripe Press & Dieter Rams Atelier",
+        psychology: "Integritas arsitektur monolitik yang solid dan andal. Menggaransi rasa aman operasional dan privasi data enterprise.",
+        bestFor: "Security audit ledger, API key vault, billing telemetry.",
+        css: "radial-gradient(at 85% 85%, rgba(30, 41, 59, 0.38) 0px, transparent 55%), radial-gradient(at 15% 15%, rgba(255, 255, 255, 1) 0px, transparent 45%), radial-gradient(at 85% 15%, rgba(148, 163, 184, 0.4) 0px, transparent 50%), #F8FAFC",
+        swatches: ["#FFFFFF", "#E2E8F0", "#94A3B8", "#1E293B"]
+      }
+    ];
+
+    function renderCards() {
+      const container = document.getElementById("palette-grid");
+      container.innerHTML = hautePalettes.map(g => `
+        <div onclick="selectPalette(${g.id})" class="luxe-glass-card p-6 rounded-3xl ${g.id === activeId ? 'active' : ''} cursor-pointer space-y-4">
+          <!-- Top Row -->
+          <div class="flex items-start justify-between">
+            <div>
+              <span class="text-[11px] font-mono font-bold text-slate-400">#${String(g.id).padStart(2, '0')}</span>
+              <h3 class="text-base font-extrabold text-slate-950">${g.name}</h3>
+              <p class="text-xs text-slate-500 font-medium">${g.provenance}</p>
+            </div>
+            <button onclick="copyCSS(event, '${g.css.replace(/'/g, "\\'")}')" class="px-3 py-1.5 text-xs font-mono rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-200 transition-colors font-bold">
+              Salin CSS
+            </button>
+          </div>
+
+          <!-- Color Swatch Strip with Optical Dispersion Preview -->
+          <div class="h-20 rounded-2xl border border-slate-300/80 shadow-inner flex items-center justify-between p-3.5 relative overflow-hidden" style="background: ${g.css}">
+            ${grainActive ? '<div class="noise-overlay absolute inset-0 pointer-events-none"></div>' : ''}
+            <div class="flex gap-2 bg-white/90 backdrop-blur px-3 py-1.5 rounded-xl border border-white/80 shadow-xs relative z-10">
+              ${g.swatches.map(hex => `<span class="inline-block w-4 h-4 rounded-full border border-slate-300/90 shadow-xs" style="background: ${hex}" title="${hex}"></span>`).join('')}
+            </div>
+            <span class="text-[10px] font-mono text-slate-800 bg-white/90 px-2.5 py-1 rounded-lg font-bold border border-white/80 relative z-10 shadow-xs">
+              Optical Dispersion
+            </span>
+          </div>
+
+          <!-- Psychology Description -->
+          <div class="space-y-1.5 text-xs">
+            <div class="text-slate-700 leading-relaxed"><strong class="text-slate-950 font-bold">Psikologi:</strong> ${g.psychology}</div>
+            <div class="text-slate-500 font-mono text-[11px]"><strong class="text-slate-700">Paling Pas:</strong> ${g.bestFor}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function selectPalette(id) {
+      activeId = id;
+      const g = hautePalettes.find(item => item.id === id);
+      if (!g) return;
+
+      const canvas = document.getElementById("preview-canvas-container");
+      canvas.style.background = g.css;
+      document.getElementById("active-palette-name").textContent = `#${String(g.id).padStart(2, '0')} · ${g.name}`;
+      document.getElementById("current-css-display").textContent = `background: ${g.css};`;
+
+      renderCards();
+      showToast(`Menerapkan #${g.id} · ${g.name}`);
+    }
+
+    function toggleGrain() {
+      grainActive = !grainActive;
+      const grainLayer = document.getElementById("grain-layer");
+      const grainLabel = document.getElementById("grain-label");
+      const btn = document.getElementById("btn-grain");
+
+      if (grainActive) {
+        grainLayer.classList.remove("hidden");
+        grainLabel.textContent = "Micro-Grain: ON";
+        btn.classList.add("border-slate-300", "bg-white");
+        btn.classList.remove("bg-slate-200");
+      } else {
+        grainLayer.classList.add("hidden");
+        grainLabel.textContent = "Micro-Grain: OFF";
+        btn.classList.remove("bg-white");
+        btn.classList.add("bg-slate-200");
+      }
+      renderCards();
+      showToast(`Micro-Grain Shader: ${grainActive ? 'Aktif' : 'Nonaktif'}`);
+    }
+
+    function copyCSS(e, cssString) {
+      e.stopPropagation();
+      navigator.clipboard.writeText(`background: ${cssString};`);
+      showToast("Formula CSS disalin ke clipboard!");
+    }
+
+    function copyCurrentCSS() {
+      const g = hautePalettes.find(item => item.id === activeId);
+      if (g) {
+        navigator.clipboard.writeText(`background: ${g.css};`);
+        showToast(`CSS ${g.name} disalin ke clipboard!`);
+      }
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById("toast");
+      document.getElementById("toast-text").textContent = msg;
+      toast.classList.remove("hidden");
+      clearTimeout(window.toastTimer);
+      window.toastTimer = setTimeout(() => toast.classList.add("hidden"), 3000);
+    }
+
+    // Interactive mouse subtle tilt / light response on canvas container
+    const canvasContainer = document.getElementById("preview-canvas-container");
+    canvasContainer.addEventListener("mousemove", (e) => {
+      const rect = canvasContainer.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * 100;
+      const y = ((e.clientY - rect.top) / rect.height) * 100;
+      // subtly position sheen
+      canvasContainer.style.setProperty('--mouse-x', `${x}%`);
+      canvasContainer.style.setProperty('--mouse-y', `${y}%`);
+    });
+
+    // Initial Palette
+    document.getElementById("preview-canvas-container").style.background = hautePalettes[3].css;
+    renderCards();
+  </script>
+</body>
+</html>

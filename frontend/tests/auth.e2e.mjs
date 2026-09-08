@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { mkdir, writeFile } from 'node:fs/promises';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const base = process.env.AUTH_BASE_URL || 'http://localhost:5175';
+const output = new URL('../test-results/', import.meta.url);
+await mkdir(output, { recursive: true });
+const browser = await chromium.launch({ headless: true });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+const page = await context.newPage();
+const errors = [];
+page.on('pageerror', e => errors.push(e.message));
+try {
+  await page.goto(`${base}/#/sign-in`);
+  await page.getByRole('button', { name: 'Sign in to your studio' }).waitFor();
+  await page.waitForFunction(() => !document.querySelector('.auth-submit').disabled);
+  await page.screenshot({ path: fileURLToPath(new URL('sign-in-desktop.png', output)), fullPage: true });
+  await page.getByRole('button', { name: 'Sign up', exact: true }).click();
+  await page.getByLabel('Your name', { exact: true }).fill('Creator');
+  await page.getByLabel('Email address', { exact: true }).fill('creator@example.com');
+  await page.getByLabel('Password', { exact: true }).fill('short');
+  assert.equal(await page.locator('input[name=password]').evaluate(e => e.validity.tooShort), true);
+  await page.getByRole('button', { name: 'Show password', exact: true }).click();
+  assert.equal(await page.locator('input[name=password]').getAttribute('type'), 'text');
+  await page.getByRole('button', { name: 'Hide password', exact: true }).click();
+  await page.getByLabel('Password', { exact: true }).fill('A long creative passphrase');
+  await page.screenshot({ path: fileURLToPath(new URL('sign-up-desktop.png', output)), fullPage: true });
+  for (const width of [360, 390, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `overflow at ${width}px`);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: fileURLToPath(new URL('sign-up-mobile.png', output)), fullPage: true });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(await page.locator('.auth-film').evaluate(e => getComputedStyle(e).animationName), 'none');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).first().click();
+  assert.equal(await page.locator('input[name=password]').inputValue(), '');
+  await page.getByLabel('Email address', { exact: true }).fill('nobody-auth-test@example.com');
+  await page.getByLabel('Password', { exact: true }).fill('incorrect-but-long-password');
+  await page.getByRole('button', { name: 'Sign in to your studio' }).click();
+  await page.getByRole('alert').waitFor();
+  assert.match(await page.getByRole('alert').textContent(), /Email or password is incorrect/);
+  await page.screenshot({ path: fileURLToPath(new URL('sign-in-error-mobile.png', output)), fullPage: true });
+  // Offline/server-error state must stay on the form with an actionable error.
+  await page.route('**/api/auth/sign-in', route => route.abort());
+  await page.getByRole('button', { name: 'Sign in to your studio' }).click();
+  await page.getByText('Could not connect to your account. Please try again.').waitFor();
+  await page.unroute('**/api/auth/sign-in');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`${base}/#app`);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('dialog').waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Sign in', exact: true }).evaluate(e => document.activeElement === e), true);
+  await page.goto(`${base}/#/auth/verify?ml=invalid-test-link`);
+  await page.getByText('This sign-in link is invalid or expired. Please sign in again.').waitFor();
+  assert.ok(page.url().endsWith('/#/sign-in'));
+  assert.deepEqual(errors, []);
+  await writeFile(new URL('auth-ui-report.json', output), JSON.stringify({ status: 'passed', checks: ['desktop + mobile layouts', 'password visibility', 'native validation', 'mode switch clears password', 'reduced motion', 'real API error', 'network failure', 'dialog Escape + focus restore', 'no runtime errors'] }, null, 2));
+  console.log('PASS: auth UI, responsive layouts, reduced motion, real API errors, dialog focus.');
+} finally { await browser.close(); }

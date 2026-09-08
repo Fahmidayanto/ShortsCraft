@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ShortsCraft Studio — Workspace Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            canvas: '#080A10',
+            sidebar: '#0B0E17',
+            surface: 'rgba(17, 24, 39, 0.5)',
+            surfaceHover: 'rgba(255, 255, 255, 0.05)',
+            surfaceActive: 'rgba(16, 185, 129, 0.12)',
+            borderSubtle: 'rgba(255, 255, 255, 0.07)',
+            borderFocus: 'rgba(16, 185, 129, 0.4)',
+            brandEmerald: '#10B981',
+            brandAmber: '#F59E0B',
+            brandIndigo: '#6366F1',
+            inkPrimary: '#F8FAFC',
+            inkSecondary: '#94A3B8',
+            inkMuted: '#64748B',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --ease-snappy: cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    body {
+      background-color: #080A10;
+      color: #F8FAFC;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+      -webkit-font-smoothing: antialiased;
+    }
+    .btn-snappy {
+      transition: transform 160ms var(--ease-snappy), background-color 160ms var(--ease-snappy), border-color 160ms var(--ease-snappy), color 160ms var(--ease-snappy);
+    }
+    .btn-snappy:active {
+      transform: scale(0.98);
+    }
+
+    /* Atmospheric Patterns (21st.dev inspired) */
+    .bg-dot-matrix {
+      background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1.2px, transparent 1.2px);
+      background-size: 24px 24px;
+    }
+    .bg-ledger-lines {
+      background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+      background-size: 100% 42px;
+    }
+    .bg-blueprint {
+      background-image: 
+        linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+
+    /* Glass Panels */
+    .glass-panel {
+      background: rgba(14, 18, 28, 0.65);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #080A10; }
+    ::-webkit-scrollbar-thumb { background: #1E293B; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+  </style>
+</head>
+<body class="min-h-screen flex font-sans selection:bg-brandEmerald/20 selection:text-brandEmerald overflow-hidden">
+
+  <!-- DYNAMIC BACKGROUND ATMOSPHERE (Changes per page) -->
+  <div id="ambient-container" class="fixed inset-0 pointer-events-none z-0">
+    <!-- Focal Light Spot -->
+    <div id="ambient-glow" class="absolute inset-0 bg-[radial-gradient(ellipse_75%_50%_at_60%_-15%,rgba(16,185,129,0.18),transparent_70%)] transition-all duration-700"></div>
+    <!-- Pattern Matrix -->
+    <div id="ambient-pattern" class="absolute inset-0 bg-dot-matrix opacity-70 transition-all duration-700"></div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- PERMANENT WORKSPACE SIDEBAR (LEFT) -->
+  <!-- ============================================================== -->
+  <aside class="w-64 border-r border-borderSubtle bg-sidebar/95 backdrop-blur-2xl flex flex-col justify-between p-3.5 z-30 flex-shrink-0 relative">
+    <div class="space-y-6">
+      <!-- 1. Brand & Workspace Switcher -->
+      <div class="space-y-3">
+        <!-- Logo (Pure SVG Monogram) -->
+        <a href="#" onclick="navigateTo('dashboard')" class="flex items-center space-x-2.5 px-2 py-1 group">
+          <div class="w-7 h-7 rounded-lg bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center text-canvas shadow-lg shadow-emerald-500/25">
+            <svg class="w-4 h-4 text-gray-950 fill-current" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          </div>
+          <span class="font-bold text-sm tracking-tight text-white flex items-center font-mono">
+            ShortsCraft<span class="text-brandEmerald">.id</span>
+          </span>
+        </a>
+
+        <!-- Workspace Selector Badge -->
+        <div class="px-2.5 py-2 rounded-lg bg-white/[0.03] border border-borderSubtle flex items-center justify-between">
+          <div class="flex items-center space-x-2.5 overflow-hidden">
+            <div class="w-6 h-6 rounded bg-brandEmerald/15 text-brandEmerald flex items-center justify-center font-bold text-[11px] font-mono">
+              FS
+            </div>
+            <div class="truncate">
+              <div class="text-xs font-semibold text-white truncate">Fahmi's Studio</div>
+              <div class="text-[10px] text-brandEmerald font-mono">Paket Creator · Aktif</div>
+            </div>
+          </div>
+          <span class="text-[10px] text-inkMuted font-mono">IDR</span>
+        </div>
+      </div>
+
+      <!-- 2. Primary Navigation (Collapsible Feature Tree on Dashboard) -->
+      <nav class="space-y-1">
+        <div class="px-2.5 pb-1 text-[10px] font-mono font-bold text-inkMuted uppercase tracking-wider">Studio Workspace</div>
+
+        <!-- 01 Dashboard Parent Button -->
+        <button onclick="toggleDashboardSubmenu()" id="nav-dashboard" class="btn-snappy w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-brandEmerald bg-surfaceActive border border-brandEmerald/30">
+          <div class="flex items-center space-x-2.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5" stroke-width="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.5" stroke-width="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.5" stroke-width="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.5" stroke-width="1.8"/></svg>
+            <span>Dashboard</span>
+          </div>
+          <svg id="dashboard-chevron" class="w-3.5 h-3.5 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </button>
+
+        <!-- Sub-menu: Features Tree with SVG Icons -->
+        <div id="dashboard-subfeatures" class="pl-3 pr-1 py-1 space-y-0.5 border-l border-borderSubtle ml-3.5 my-1">
+          <!-- Subfeature 1: Clip Generator -->
+          <button onclick="navigateTo('studio')" class="btn-snappy w-full flex items-center space-x-2 px-2.5 py-1.5 rounded text-[11px] font-medium text-inkSecondary hover:text-white hover:bg-surfaceHover">
+            <svg class="w-3.5 h-3.5 text-brandEmerald" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3" stroke-width="1.8"/><circle cx="6" cy="18" r="3" stroke-width="1.8"/><line x1="20" y1="4" x2="8.12" y2="15.88" stroke-width="1.8" stroke-linecap="round"/><line x1="14.47" y1="14.48" x2="20" y2="20" stroke-width="1.8" stroke-linecap="round"/><line x1="8.12" y1="8.12" x2="12" y2="12" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <span>Clip Generator (9:16)</span>
+          </button>
+
+          <!-- Subfeature 2: AI Shorts UGC -->
+          <button onclick="alert('Membuka konfigurasi AI Shorts UGC')" class="btn-snappy w-full flex items-center space-x-2 px-2.5 py-1.5 rounded text-[11px] font-medium text-inkSecondary hover:text-white hover:bg-surfaceHover">
+            <svg class="w-3.5 h-3.5 text-brandAmber" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 3v3m0 12v3m9-9h-3M6 12H3m15.364-6.364l-2.121 2.121M7.757 16.243l-2.121 2.121m12.728 0l-2.121-2.121M7.757 7.757L5.636 5.636"/></svg>
+            <span>AI Shorts UGC</span>
+          </button>
+
+          <!-- Subfeature 3: YouTube Studio -->
+          <button onclick="alert('Membuka YouTube Studio Helper')" class="btn-snappy w-full flex items-center space-x-2 px-2.5 py-1.5 rounded text-[11px] font-medium text-inkSecondary hover:text-white hover:bg-surfaceHover">
+            <svg class="w-3.5 h-3.5 text-brandIndigo" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3" stroke-width="1.8"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor"/></svg>
+            <span>YouTube Studio</span>
+          </button>
+
+          <!-- Subfeature 4: Subtitle Styler -->
+          <button onclick="navigateTo('editor')" class="btn-snappy w-full flex items-center space-x-2 px-2.5 py-1.5 rounded text-[11px] font-medium text-inkSecondary hover:text-white hover:bg-surfaceHover">
+            <svg class="w-3.5 h-3.5 text-inkMuted" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>
+            <span>Subtitle Styler</span>
+          </button>
+
+          <!-- Subfeature 5: Face Tracker -->
+          <button onclick="navigateTo('editor')" class="btn-snappy w-full flex items-center space-x-2 px-2.5 py-1.5 rounded text-[11px] font-medium text-inkSecondary hover:text-white hover:bg-surfaceHover">
+            <svg class="w-3.5 h-3.5 text-inkMuted" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7V5a2 2 0 0 1 2-2h2m12 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2m-12 0H5a2 2 0 0 1-2-2v-2M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>
+            <span>Face Reframe</span>
+          </button>
+        </div>
+
+        <!-- 02 Video Editor Result (Direct Access) -->
+        <button onclick="navigateTo('editor')" id="nav-editor" class="btn-snappy w-full flex items-center space-x-2.5 px-3 py-2 rounded-lg text-xs font-medium text-inkSecondary hover:text-white hover:bg-surfaceHover border border-transparent">
+          <svg class="w-4 h-4 text-brandIndigo" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" stroke-width="1.8"/><line x1="8" y1="21" x2="16" y2="21" stroke-width="1.8"/><line x1="12" y1="17" x2="12" y2="21" stroke-width="1.8"/></svg>
+          <span>Mastering Editor</span>
+        </button>
+
+        <!-- 03 Projects Archive -->
+        <button onclick="navigateTo('projects')" id="nav-projects" class="btn-snappy w-full flex items-center space-x-2.5 px-3 py-2 rounded-lg text-xs font-medium text-inkSecondary hover:text-white hover:bg-surfaceHover border border-transparent">
+          <svg class="w-4 h-4 text-inkMuted" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+          <span>Project Saya</span>
+          <span class="ml-auto font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/5 text-inkMuted">3</span>
+        </button>
+      </nav>
+
+      <!-- 3. Account Navigation -->
+      <nav class="space-y-1">
+        <div class="px-2.5 pb-1 text-[10px] font-mono font-bold text-inkMuted uppercase tracking-wider">Langganan & Akun</div>
+
+        <!-- Billing -->
+        <button onclick="navigateTo('billing')" id="nav-billing" class="btn-snappy w-full flex items-center space-x-2.5 px-3 py-2 rounded-lg text-xs font-medium text-inkSecondary hover:text-white hover:bg-surfaceHover border border-transparent">
+          <svg class="w-4 h-4 text-brandEmerald" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2" stroke-width="1.8"/><line x1="2" y1="10" x2="22" y2="10" stroke-width="1.8"/></svg>
+          <span>Paket & Tagihan</span>
+        </button>
+
+        <!-- Settings -->
+        <button onclick="alert('Pengaturan preferensi akun dan koneksi')" class="btn-snappy w-full flex items-center space-x-2.5 px-3 py-2 rounded-lg text-xs font-medium text-inkSecondary hover:text-white hover:bg-surfaceHover border border-transparent">
+          <svg class="w-4 h-4 text-inkMuted" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" stroke-width="1.8"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Pengaturan</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Bottom Quota Widget -->
+    <div class="p-3 rounded-xl bg-white/[0.02] border border-borderSubtle space-y-2 font-mono">
+      <div class="flex items-center justify-between text-[11px]">
+        <span class="text-inkSecondary">Sisa Menit:</span>
+        <span class="text-brandEmerald font-bold">204 / 300m</span>
+      </div>
+      <div class="w-full bg-white/5 h-1.5 rounded-full overflow-hidden">
+        <div class="bg-gradient-to-r from-emerald-600 to-teal-400 h-full rounded-full" style="width: 68%"></div>
+      </div>
+      <div class="flex justify-between items-center text-[10px] text-inkMuted pt-0.5">
+        <span>AI Credit: <strong class="text-brandAmber font-bold">850</strong></span>
+        <span>68%</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============================================================== -->
+  <!-- MAIN WORKSPACE VIEWPORT (RIGHT) -->
+  <!-- ============================================================== -->
+  <div class="flex-1 flex flex-col min-w-0 z-10 relative overflow-hidden">
+
+    <!-- TOP TELEMETRY BAR -->
+    <header class="h-14 border-b border-borderSubtle bg-canvas/60 backdrop-blur-xl px-6 flex items-center justify-between flex-shrink-0">
+      <div class="flex items-center space-x-3 text-xs">
+        <span class="text-inkMuted">Workspace</span>
+        <span class="text-borderSubtle">/</span>
+        <span id="breadcrumb-current" class="text-white font-semibold">Dashboard Utama</span>
+      </div>
+
+      <!-- Quick Status Indicators -->
+      <div class="flex items-center space-x-4">
+        <!-- Live Worker Indicator with SVG Pulse -->
+        <div class="flex items-center space-x-2 text-[11px] font-mono text-inkSecondary bg-white/[0.02] px-3 py-1 rounded-md border border-borderSubtle">
+          <span class="w-1.5 h-1.5 rounded-full bg-brandEmerald animate-pulse"></span>
+          <span>Worker: <strong class="text-white">1 Job Aktif (68%)</strong></span>
+        </div>
+
+        <!-- Preview State Switcher -->
+        <select id="user-state-select" onchange="toggleUserState(this.value)" class="bg-surface border border-borderSubtle text-inkSecondary hover:text-white text-xs rounded-md px-2.5 py-1 focus:outline-none focus:border-brandEmerald font-mono">
+          <option value="active">Mode: Pelanggan Aktif</option>
+          <option value="new">Mode: Pengguna Baru (Kosong)</option>
+          <option value="expired">Mode: Langganan Kedaluwarsa</option>
+        </select>
+      </div>
+    </header>
+
+    <!-- CONTENT CANVAS (Scrollable) -->
+    <main class="flex-1 overflow-y-auto p-6 md:p-10">
+
+      <!-- ============================================================ -->
+      <!-- SCREEN 1: ATELIER DASHBOARD WITH FEATURE LAUNCHER -->
+      <!-- ============================================================ -->
+      <div id="screen-dashboard" class="max-w-6xl mx-auto space-y-10">
+        <!-- Banner Expired State (SVG Alert) -->
+        <div id="state-banner-expired" class="hidden p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 flex items-center justify-between">
+          <div class="flex items-center space-x-3">
+            <svg class="w-5 h-5 text-amber-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+            <div>
+              <div class="text-xs font-bold text-white">Langganan Anda Telah Berakhir</div>
+              <div class="text-[11px] text-amber-200/80 mt-0.5">Project lama tetap aman tersimpan selama masa retensi. Perpanjang untuk memproses video baru.</div>
+            </div>
+          </div>
+          <button onclick="navigateTo('billing')" class="btn-snappy px-3.5 py-1.5 bg-brandAmber text-canvas font-bold text-xs rounded-lg shadow">
+            Perpanjang Sekarang
+          </button>
+        </div>
+
+        <!-- Section 1: Header -->
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-borderSubtle">
+          <div class="space-y-1.5">
+            <div class="text-[11px] font-mono text-brandEmerald uppercase tracking-widest flex items-center space-x-2">
+              <span class="w-1.5 h-1.5 rounded-full bg-brandEmerald"></span>
+              <span>STUDIO PRODUKSI VIDEO AI</span>
+            </div>
+            <h1 class="text-2xl md:text-3xl font-extrabold text-white tracking-tight">
+              Pusat Kendali & Fitur Studio.
+            </h1>
+            <p class="text-xs text-inkSecondary">Pilih langsung alat produksi video di bawah ini dengan satu klik.</p>
+          </div>
+
+          <button onclick="navigateTo('studio')" class="btn-snappy px-4 py-2.5 rounded-lg bg-brandEmerald text-canvas font-bold text-xs flex items-center space-x-2 shadow-lg shadow-brandEmerald/20 hover:brightness-110">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19" stroke-width="2"/><line x1="5" y1="12" x2="19" y2="12" stroke-width="2"/></svg>
+            <span>Buat Project Baru</span>
+          </button>
+        </div>
+
+        <!-- Section 2: FEATURE MATRIX (Grid of ALL Features with Pure SVG Icons) -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="text-xs font-mono uppercase tracking-wider text-inkMuted">Semua Fitur Studio (Klik untuk Buka)</div>
+            <span class="text-[11px] font-mono text-brandEmerald">5 Fitur Siap Pakai</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <!-- Feature Tile 1: Clip Generator -->
+            <div onclick="navigateTo('studio')" class="group cursor-pointer p-4 rounded-xl glass-panel hover:border-brandEmerald/50 hover:bg-white/[0.04] transition-all space-y-3 relative">
+              <div class="flex items-center justify-between">
+                <div class="w-9 h-9 rounded-lg bg-brandEmerald/10 text-brandEmerald flex items-center justify-center group-hover:scale-105 transition-transform">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3" stroke-width="1.8"/><circle cx="6" cy="18" r="3" stroke-width="1.8"/><line x1="20" y1="4" x2="8.12" y2="15.88" stroke-width="1.8" stroke-linecap="round"/><line x1="14.47" y1="14.48" x2="20" y2="20" stroke-width="1.8" stroke-linecap="round"/><line x1="8.12" y1="8.12" x2="12" y2="12" stroke-width="1.8" stroke-linecap="round"/></svg>
+                </div>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-brandEmerald/10 text-brandEmerald">Menit Video</span>
+              </div>
+              <div>
+                <h3 class="text-xs font-bold text-white group-hover:text-brandEmerald transition-colors flex items-center justify-between">
+                  <span>Clip Generator (9:16)</span>
+                  <span class="text-xs text-inkMuted group-hover:translate-x-1 transition-transform">→</span>
+                </h3>
+                <p class="text-[11px] text-inkSecondary mt-1 leading-relaxed">Potong otomatis video panjang jadi klip highlight vertikal.</p>
+              </div>
+            </div>
+
+            <!-- Feature Tile 2: AI Shorts UGC -->
+            <div onclick="alert('Membuka konfigurasi AI Shorts UGC')" class="group cursor-pointer p-4 rounded-xl glass-panel hover:border-brandAmber/50 hover:bg-white/[0.04] transition-all space-y-3 relative">
+              <div class="flex items-center justify-between">
+                <div class="w-9 h-9 rounded-lg bg-brandAmber/10 text-brandAmber flex items-center justify-center group-hover:scale-105 transition-transform">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 3v3m0 12v3m9-9h-3M6 12H3m15.364-6.364l-2.121 2.121M7.757 16.243l-2.121 2.121m12.728 0l-2.121-2.121M7.757 7.757L5.636 5.636"/></svg>
+                </div>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-brandAmber/10 text-brandAmber">40 AI Credit</span>
+              </div>
+              <div>
+                <h3 class="text-xs font-bold text-white group-hover:text-brandAmber transition-colors flex items-center justify-between">
+                  <span>AI Shorts UGC Iklan</span>
+                  <span class="text-xs text-inkMuted group-hover:translate-x-1 transition-transform">→</span>
+                </h3>
+                <p class="text-[11px] text-inkSecondary mt-1 leading-relaxed">Ubah link produk jadi video promosi dengan naskah & avatar AI.</p>
+              </div>
+            </div>
+
+            <!-- Feature Tile 3: YouTube Studio -->
+            <div onclick="alert('Membuka YouTube Growth Studio')" class="group cursor-pointer p-4 rounded-xl glass-panel hover:border-brandIndigo/50 hover:bg-white/[0.04] transition-all space-y-3 relative">
+              <div class="flex items-center justify-between">
+                <div class="w-9 h-9 rounded-lg bg-brandIndigo/10 text-brandIndigo flex items-center justify-center group-hover:scale-105 transition-transform">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3" stroke-width="1.8"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor"/></svg>
+                </div>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-brandIndigo/10 text-brandIndigo">Termasuk Plan</span>
+              </div>
+              <div>
+                <h3 class="text-xs font-bold text-white group-hover:text-brandIndigo transition-colors flex items-center justify-between">
+                  <span>YouTube Studio Helper</span>
+                  <span class="text-xs text-inkMuted group-hover:translate-x-1 transition-transform">→</span>
+                </h3>
+                <p class="text-[11px] text-inkSecondary mt-1 leading-relaxed">Generator ide judul klik tinggi, thumbnail test, dan bab.</p>
+              </div>
+            </div>
+
+            <!-- Feature Tile 4: Subtitle Styler -->
+            <div onclick="navigateTo('editor')" class="group cursor-pointer p-4 rounded-xl glass-panel hover:border-white/30 hover:bg-white/[0.04] transition-all space-y-3 relative">
+              <div class="flex items-center justify-between">
+                <div class="w-9 h-9 rounded-lg bg-white/5 text-inkSecondary flex items-center justify-center group-hover:scale-105 transition-transform">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>
+                </div>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-inkSecondary">Editor</span>
+              </div>
+              <div>
+                <h3 class="text-xs font-bold text-white group-hover:text-white transition-colors flex items-center justify-between">
+                  <span>Subtitle & Caption Sync</span>
+                  <span class="text-xs text-inkMuted group-hover:translate-x-1 transition-transform">→</span>
+                </h3>
+                <p class="text-[11px] text-inkSecondary mt-1 leading-relaxed">Koreksi kata per kata & ganti animasi teks Hormozi.</p>
+              </div>
+            </div>
+
+            <!-- Feature Tile 5: Face Reframe Tracking -->
+            <div onclick="navigateTo('editor')" class="group cursor-pointer p-4 rounded-xl glass-panel hover:border-white/30 hover:bg-white/[0.04] transition-all space-y-3 relative">
+              <div class="flex items-center justify-between">
+                <div class="w-9 h-9 rounded-lg bg-white/5 text-inkSecondary flex items-center justify-center group-hover:scale-105 transition-transform">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7V5a2 2 0 0 1 2-2h2m12 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2m-12 0H5a2 2 0 0 1-2-2v-2M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>
+                </div>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-inkSecondary">Auto AI</span>
+              </div>
+              <div>
+                <h3 class="text-xs font-bold text-white group-hover:text-white transition-colors flex items-center justify-between">
+                  <span>Smart Face Reframe</span>
+                  <span class="text-xs text-inkMuted group-hover:translate-x-1 transition-transform">→</span>
+                </h3>
+                <p class="text-[11px] text-inkSecondary mt-1 leading-relaxed">Tracking wajah otomatis agar selalu di tengah frame vertikal.</p>
+              </div>
+            </div>
+
+            <!-- Feature Tile 6: Social Publisher -->
+            <div onclick="alert('Membuka Social Media Publisher')" class="group cursor-pointer p-4 rounded-xl glass-panel hover:border-white/30 hover:bg-white/[0.04] transition-all space-y-3 relative">
+              <div class="flex items-center justify-between">
+                <div class="w-9 h-9 rounded-lg bg-white/5 text-inkSecondary flex items-center justify-center group-hover:scale-105 transition-transform">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3" stroke-width="1.8"/><circle cx="6" cy="12" r="3" stroke-width="1.8"/><circle cx="18" cy="19" r="3" stroke-width="1.8"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49" stroke-width="1.8"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" stroke-width="1.8"/></svg>
+                </div>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-inkSecondary">Scheduler</span>
+              </div>
+              <div>
+                <h3 class="text-xs font-bold text-white group-hover:text-white transition-colors flex items-center justify-between">
+                  <span>Social Publisher</span>
+                  <span class="text-xs text-inkMuted group-hover:translate-x-1 transition-transform">→</span>
+                </h3>
+                <p class="text-[11px] text-inkSecondary mt-1 leading-relaxed">Jadwalkan posting langsung ke TikTok, Reels, dan Shorts.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 3: Active Job Tracker (Running Worker) -->
+        <div id="state-active-job" class="p-4 rounded-xl glass-panel border-l-2 border-l-brandEmerald flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="flex items-center space-x-3.5">
+            <div class="w-9 h-9 rounded-lg bg-brandEmerald/10 text-brandEmerald flex items-center justify-center font-bold">
+              <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+            </div>
+            <div>
+              <div class="text-xs font-bold text-white flex items-center gap-2">
+                <span>Podcast: Mulai Bisnis Dari Nol</span>
+                <span class="text-[10px] font-mono text-brandEmerald">Tahap: Subtitle Ekstraksi (68%)</span>
+              </div>
+              <div class="text-[11px] text-inkMuted mt-0.5">Sedang mengekstrak highlight & face tracking MediaPipe...</div>
+            </div>
+          </div>
+          <div class="flex items-center space-x-4">
+            <div class="w-36 bg-white/5 h-1.5 rounded-full overflow-hidden">
+              <div class="bg-brandEmerald h-full rounded-full animate-pulse" style="width: 68%"></div>
+            </div>
+            <button onclick="navigateTo('editor')" class="btn-snappy px-3 py-1.5 rounded bg-white/5 hover:bg-white/10 text-xs font-mono text-white border border-borderSubtle">
+              Buka Status
+            </button>
+          </div>
+        </div>
+
+        <!-- Section 4: Recent Projects (Sleek Rows) -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="text-xs font-mono uppercase tracking-wider text-inkMuted">Project Terakhir Disimpan</div>
+            <button onclick="navigateTo('projects')" class="text-xs text-brandEmerald hover:underline font-mono">Lihat Arsip Lengkap →</button>
+          </div>
+
+          <!-- Active Projects List with SVG Markers -->
+          <div id="dashboard-projects-list" class="divide-y divide-borderSubtle border border-borderSubtle rounded-xl overflow-hidden glass-panel">
+            <div onclick="navigateTo('editor')" class="p-3.5 flex items-center justify-between hover:bg-white/[0.03] transition-colors cursor-pointer">
+              <div class="flex items-center space-x-3.5">
+                <div class="w-7 h-7 rounded bg-white/5 flex items-center justify-center text-inkSecondary">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg>
+                </div>
+                <div>
+                  <div class="text-xs font-bold text-white">Podcast: Berani Mulai, Berani Tumbuh</div>
+                  <div class="text-[11px] text-inkMuted font-mono">6 Klip Siap · Dibuat 6 Sep 2026 · Retensi: 14 hari tersisa</div>
+                </div>
+              </div>
+              <div class="flex items-center space-x-3">
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400">SELESAI</span>
+                <span class="text-xs text-inkMuted font-mono">Editor →</span>
+              </div>
+            </div>
+
+            <div onclick="navigateTo('editor')" class="p-3.5 flex items-center justify-between hover:bg-white/[0.03] transition-colors cursor-pointer">
+              <div class="flex items-center space-x-3.5">
+                <div class="w-7 h-7 rounded bg-white/5 flex items-center justify-center text-brandAmber">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 3v3m0 12v3m9-9h-3M6 12H3m15.364-6.364l-2.121 2.121M7.757 16.243l-2.121 2.121m12.728 0l-2.121-2.121M7.757 7.757L5.636 5.636"/></svg>
+                </div>
+                <div>
+                  <div class="text-xs font-bold text-white">Campaign Serum Botanical Glow</div>
+                  <div class="text-[11px] text-inkMuted font-mono">1 Video Promo · Dibuat 5 Sep 2026 · Retensi: 13 hari tersisa</div>
+                </div>
+              </div>
+              <div class="flex items-center space-x-3">
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400">SELESAI</span>
+                <span class="text-xs text-inkMuted font-mono">Editor →</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Empty State (SVG Folder) -->
+          <div id="dashboard-empty-state" class="hidden p-8 rounded-xl glass-panel text-center space-y-3">
+            <div class="w-10 h-10 rounded-full bg-white/5 text-inkMuted flex items-center justify-center mx-auto">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+            </div>
+            <h4 class="text-sm font-bold text-white">Belum Ada Project yang Dibuat</h4>
+            <p class="text-xs text-inkSecondary max-w-sm mx-auto">Upload video pertama Anda atau tempel link YouTube untuk memulai pembuatan klip otomatis.</p>
+            <button onclick="navigateTo('studio')" class="btn-snappy px-4 py-2 rounded-lg bg-brandEmerald text-canvas font-bold text-xs">
+              Buat Project Pertama
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================================================ -->
+      <!-- SCREEN 2: CLIP STUDIO (WORKBENCH) -->
+      <!-- ============================================================ -->
+      <div id="screen-studio" class="max-w-4xl mx-auto space-y-6 hidden">
+        <div class="flex items-center justify-between pb-4 border-b border-borderSubtle">
+          <div>
+            <div class="text-[10px] font-mono text-brandAmber uppercase tracking-wider">STUDIO WORKBENCH</div>
+            <h1 class="text-2xl font-bold text-white mt-0.5">Clip Generator Studio (9:16 Vertikal)</h1>
+          </div>
+          <button onclick="navigateTo('dashboard')" class="btn-snappy px-3 py-1.5 text-xs text-inkSecondary hover:text-white border border-borderSubtle rounded">
+            ← Dashboard
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div class="lg:col-span-8 space-y-6">
+            <!-- Step 1: Input URL -->
+            <div class="space-y-3">
+              <label class="block text-xs font-mono uppercase tracking-wider text-inkSecondary">
+                1. Tempel URL Video YouTube / Podcast
+              </label>
+              <div class="p-1 glass-panel rounded-xl focus-within:border-brandAmber transition-all">
+                <div class="flex items-center px-3 py-2 space-x-3">
+                  <span class="font-mono text-xs text-brandAmber font-bold">LINK</span>
+                  <input type="text" id="studio-url" value="https://www.youtube.com/watch?v=dQw4w9WgXcQ" class="w-full bg-transparent border-0 text-xs font-mono text-white focus:outline-none">
+                  <button class="btn-snappy px-2.5 py-1 bg-white/5 hover:bg-white/10 text-[10px] font-mono text-inkSecondary rounded">
+                    Upload MP4
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Step 2: Reframing Layout -->
+            <div class="space-y-3">
+              <label class="block text-xs font-mono uppercase tracking-wider text-inkSecondary">
+                2. Pilihan Reframing Kamera
+              </label>
+              <div class="grid grid-cols-3 gap-3 font-mono text-xs">
+                <div class="p-3.5 rounded-lg border border-brandAmber bg-brandAmber/5 cursor-pointer">
+                  <div class="text-brandAmber font-bold">Active Speaker</div>
+                  <div class="text-[10px] text-inkMuted mt-1">Lacak wajah pembicara via AI</div>
+                </div>
+                <div class="p-3.5 rounded-lg border border-borderSubtle glass-panel hover:border-white/20 cursor-pointer">
+                  <div class="text-white font-medium">Split Screen</div>
+                  <div class="text-[10px] text-inkMuted mt-1">Bagi 2 panel atas & bawah</div>
+                </div>
+                <div class="p-3.5 rounded-lg border border-borderSubtle glass-panel hover:border-white/20 cursor-pointer">
+                  <div class="text-white font-medium">Blur Margin</div>
+                  <div class="text-[10px] text-inkMuted mt-1">Layar 16:9 utuh background blur</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Step 3: Subtitle Preset -->
+            <div class="space-y-3">
+              <label class="block text-xs font-mono uppercase tracking-wider text-inkSecondary">
+                3. Gaya Kinetic Subtitle
+              </label>
+              <div class="grid grid-cols-2 gap-3 font-mono text-xs">
+                <div class="p-3.5 rounded-lg border border-brandAmber bg-brandAmber/5 cursor-pointer">
+                  <div class="text-brandAmber font-bold">Hormozi Kinetic</div>
+                  <div class="text-[10px] text-inkMuted mt-1">Kata aktif kuning tebal beranimasi</div>
+                </div>
+                <div class="p-3.5 rounded-lg border border-borderSubtle glass-panel hover:border-white/20 cursor-pointer">
+                  <div class="text-white font-medium">Minimal Clean</div>
+                  <div class="text-[10px] text-inkMuted mt-1">Subtitle putih elegan transparan</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quota Gate Inspector -->
+          <div class="lg:col-span-4 border-l border-borderSubtle lg:pl-8 space-y-6">
+            <div class="space-y-4">
+              <div class="text-xs font-mono uppercase tracking-wider text-inkMuted">Estimasi Quota (PRD Rule)</div>
+              
+              <div class="divide-y divide-borderSubtle border-y border-borderSubtle text-xs font-mono">
+                <div class="py-2.5 flex justify-between">
+                  <span class="text-inkSecondary">Durasi Sumber:</span>
+                  <span class="text-white font-semibold">11m 42s</span>
+                </div>
+                <div class="py-2.5 flex justify-between">
+                  <span class="text-inkSecondary">Formula Ceil:</span>
+                  <span class="text-white">12 menit</span>
+                </div>
+                <div class="py-2.5 flex justify-between">
+                  <span class="text-inkSecondary">Saldo Anda:</span>
+                  <span class="text-brandEmerald font-bold">204 menit</span>
+                </div>
+                <div class="py-2.5 flex justify-between bg-white/[0.02] px-2 -mx-2 rounded">
+                  <span class="text-brandAmber">Debit Reserve:</span>
+                  <span class="text-brandAmber font-bold">-12 menit</span>
+                </div>
+              </div>
+
+              <button onclick="simulateProcessStudio()" class="btn-snappy w-full py-3 rounded-lg bg-brandAmber text-canvas font-bold text-xs uppercase tracking-wider font-mono shadow-lg shadow-brandAmber/20 hover:brightness-110">
+                Konfirmasi & Mulai Render
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================================================ -->
+      <!-- SCREEN 3: VIDEO MASTERING EDITOR -->
+      <!-- ============================================================ -->
+      <div id="screen-editor" class="max-w-6xl mx-auto space-y-6 hidden">
+        <div class="flex items-center justify-between pb-3 border-b border-borderSubtle font-mono">
+          <div class="flex items-center space-x-3">
+            <button onclick="navigateTo('projects')" class="btn-snappy text-inkMuted hover:text-white text-xs px-2 py-1 rounded glass-panel">
+              ← Arsip
+            </button>
+            <span class="text-white text-xs font-bold">Podcast: Mulai Bisnis Dari Nol #Klip-01</span>
+            <span class="text-[10px] bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded border border-emerald-500/20">SIAP UNDUH</span>
+          </div>
+
+          <div class="flex items-center space-x-2.5">
+            <button onclick="alert('Download signed URL aktif selama 15 menit...')" class="btn-snappy px-3 py-1.5 rounded glass-panel hover:bg-white/10 text-xs text-white">
+              Download MP4
+            </button>
+            <button onclick="alert('Publish ke TikTok / YouTube Shorts')" class="btn-snappy px-3.5 py-1.5 rounded bg-brandEmerald text-canvas font-bold text-xs">
+              Publish Medsos
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <!-- 9:16 Cinema Player -->
+          <div class="lg:col-span-5 flex flex-col items-center justify-center p-6 bg-black/80 rounded-2xl border border-borderSubtle">
+            <div class="w-[250px] h-[450px] bg-black rounded-2xl overflow-hidden border border-white/20 shadow-2xl relative flex flex-col justify-between p-4">
+              <div class="flex justify-between text-[10px] font-mono text-inkMuted">
+                <span>9:16 PREVIEW</span>
+                <span class="text-brandEmerald">1080x1920</span>
+              </div>
+
+              <div class="my-auto text-center space-y-3">
+                <div class="w-16 h-16 mx-auto rounded-full bg-surface border border-brandEmerald/60 flex items-center justify-center text-brandEmerald shadow-xl">
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg>
+                </div>
+                <div class="inline-block px-2.5 py-1 rounded bg-black/80 border border-white/10 font-bold text-xs text-white">
+                  "JANGAN TAKUT <span class="text-brandAmber">GAGAL"</span>
+                </div>
+              </div>
+
+              <div class="space-y-1.5 bg-surface p-2 rounded-lg backdrop-blur text-[10px] font-mono text-inkMuted">
+                <div class="flex justify-between">
+                  <span>00:14.200</span>
+                  <span>00:48.000</span>
+                </div>
+                <div class="w-full bg-white/10 h-1 rounded-full overflow-hidden">
+                  <div class="bg-brandEmerald h-full w-[30%]"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Word-by-word Subtitle Synchronizer -->
+          <div class="lg:col-span-7 space-y-4">
+            <div class="flex items-center justify-between border-b border-borderSubtle pb-2 text-xs font-mono">
+              <span class="text-inkSecondary">Koreksi Teks Subtitle (Klik Kata Untuk Edit)</span>
+              <span class="text-brandEmerald">✓ Bebas Biaya Kuota</span>
+            </div>
+
+            <div class="space-y-3 max-h-[380px] overflow-y-auto pr-2 font-sans">
+              <div class="p-3 rounded-lg glass-panel space-y-1.5">
+                <div class="text-[10px] font-mono text-inkMuted">00:00.200 → 00:04.100</div>
+                <div class="flex flex-wrap gap-1.5 text-xs">
+                  <span class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-brandEmerald hover:text-canvas cursor-pointer">Banyak</span>
+                  <span class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-brandEmerald hover:text-canvas cursor-pointer">orang</span>
+                  <span class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-brandEmerald hover:text-canvas cursor-pointer">menunggu</span>
+                  <span class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-brandEmerald hover:text-canvas cursor-pointer">modal</span>
+                  <span class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-brandEmerald hover:text-canvas cursor-pointer">besar.</span>
+                </div>
+              </div>
+
+              <div class="p-3 rounded-lg glass-panel border border-brandAmber/40 space-y-1.5">
+                <div class="text-[10px] font-mono text-brandAmber">00:04.200 → 00:08.500 (Aktif)</div>
+                <div class="flex flex-wrap gap-1.5 text-xs">
+                  <span class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-brandEmerald hover:text-canvas cursor-pointer">Padahal</span>
+                  <span class="px-1.5 py-0.5 rounded bg-brandAmber text-canvas font-bold cursor-pointer">keberanian</span>
+                  <span class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-brandEmerald hover:text-canvas cursor-pointer">dan</span>
+                  <span class="px-1.5 py-0.5 rounded bg-brandAmber text-canvas font-bold cursor-pointer">eksekusi</span>
+                  <span class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-brandEmerald hover:text-canvas cursor-pointer">itu</span>
+                  <span class="px-1.5 py-0.5 rounded bg-white/5 hover:bg-brandEmerald hover:text-canvas cursor-pointer">kuncinya.</span>
+                </div>
+              </div>
+            </div>
+
+            <button onclick="alert('Subtitle tersimpan!')" class="btn-snappy px-4 py-2 bg-white/5 hover:bg-white/10 text-white text-xs font-mono rounded border border-borderSubtle">
+              Simpan Perubahan Subtitle
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================================================ -->
+      <!-- SCREEN 4: PROJECTS ARCHIVE -->
+      <!-- ============================================================ -->
+      <div id="screen-projects" class="max-w-6xl mx-auto space-y-6 hidden">
+        <div class="flex items-center justify-between pb-4 border-b border-borderSubtle">
+          <div>
+            <div class="text-[10px] font-mono text-inkMuted uppercase tracking-wider">ARSIP CLOUD PRIVAT</div>
+            <h1 class="text-2xl font-bold text-white mt-0.5">Project Saya</h1>
+          </div>
+          <button onclick="navigateTo('studio')" class="btn-snappy px-3.5 py-1.5 rounded bg-brandEmerald text-canvas font-mono font-bold text-xs">
+            + Buat Project Baru
+          </button>
+        </div>
+
+        <div class="glass-panel rounded-xl overflow-hidden">
+          <table class="w-full text-left text-xs font-mono">
+            <thead class="bg-white/[0.02] text-inkMuted text-[10px] uppercase border-b border-borderSubtle">
+              <tr>
+                <th class="py-3 px-5">Nama Project</th>
+                <th class="py-3 px-5">Alur Kerja</th>
+                <th class="py-3 px-5">Output</th>
+                <th class="py-3 px-5">Masa Simpan</th>
+                <th class="py-3 px-5">Status</th>
+                <th class="py-3 px-5 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-borderSubtle">
+              <tr class="hover:bg-white/[0.02] transition-colors">
+                <td class="py-3.5 px-5">
+                  <div class="font-bold text-white font-sans">Podcast: Berani Mulai, Berani Tumbuh</div>
+                  <div class="text-[10px] text-inkMuted">ID: proj_8921a9</div>
+                </td>
+                <td class="py-3.5 px-5 text-inkSecondary">Clip Generator</td>
+                <td class="py-3.5 px-5 text-brandEmerald">6 Klip 9:16</td>
+                <td class="py-3.5 px-5 text-brandAmber">14 Hari Tersisa</td>
+                <td class="py-3.5 px-5"><span class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 text-[10px]">READY</span></td>
+                <td class="py-3.5 px-5 text-right">
+                  <button onclick="navigateTo('editor')" class="btn-snappy px-2.5 py-1 bg-white/5 hover:bg-white/10 text-white rounded border border-borderSubtle">
+                    Buka →
+                  </button>
+                </td>
+              </tr>
+              <tr class="hover:bg-white/[0.02] transition-colors">
+                <td class="py-3.5 px-5">
+                  <div class="font-bold text-white font-sans">Campaign Serum Botanical Glow</div>
+                  <div class="text-[10px] text-inkMuted">ID: proj_3821fc</div>
+                </td>
+                <td class="py-3.5 px-5 text-inkSecondary">AI Shorts UGC</td>
+                <td class="py-3.5 px-5 text-brandEmerald">1 Video Promo</td>
+                <td class="py-3.5 px-5 text-brandAmber">13 Hari Tersisa</td>
+                <td class="py-3.5 px-5"><span class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 text-[10px]">READY</span></td>
+                <td class="py-3.5 px-5 text-right">
+                  <button onclick="navigateTo('editor')" class="btn-snappy px-2.5 py-1 bg-white/5 hover:bg-white/10 text-white rounded border border-borderSubtle">
+                    Buka →
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ============================================================ -->
+      <!-- SCREEN 5: BILLING & LEDGER -->
+      <!-- ============================================================ -->
+      <div id="screen-billing" class="max-w-4xl mx-auto space-y-8 hidden">
+        <div class="pb-4 border-b border-borderSubtle">
+          <div class="text-[10px] font-mono text-brandEmerald uppercase tracking-wider">SUBSCRIPTION & AUDIT</div>
+          <h1 class="text-2xl font-bold text-white mt-0.5">Paket & Riwayat Tagihan Xendit</h1>
+        </div>
+
+        <div class="p-6 rounded-2xl glass-panel flex flex-col sm:flex-row sm:items-center justify-between gap-6 border-l-2 border-l-brandEmerald">
+          <div>
+            <div class="flex items-center space-x-2">
+              <span class="text-base font-bold text-white">Paket Creator Bulanan</span>
+              <span class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-mono text-[10px] border border-emerald-500/20">AKTIF</span>
+            </div>
+            <div class="text-xs text-inkSecondary mt-1">
+              Perpanjangan otomatis: <span class="text-white font-semibold">6 Oktober 2026</span> via Xendit Subscriptions IDR.
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="text-2xl font-bold font-mono text-white">Rp 299.000<span class="text-xs font-normal text-inkMuted">/bln</span></div>
+            <button onclick="alert('Upgrade ke Pro Tier (1.000 menit)')" class="mt-2 text-xs font-mono text-brandEmerald hover:underline">
+              Upgrade ke Pro →
+            </button>
+          </div>
+        </div>
+
+        <!-- Ledger Table -->
+        <div class="space-y-3">
+          <div class="text-xs font-mono uppercase tracking-wider text-inkMuted">Audit Ledger Pemakaian Kuota (Append-Only)</div>
+          <div class="border border-borderSubtle rounded-xl divide-y divide-borderSubtle glass-panel font-mono text-xs">
+            <div class="p-3.5 flex justify-between items-center">
+              <div>
+                <div class="text-white font-semibold">Grant Siklus Baru (Paket Creator)</div>
+                <div class="text-[10px] text-inkMuted">6 Sep 2026 00:00 WIB</div>
+              </div>
+              <span class="text-brandEmerald font-bold">+300m</span>
+            </div>
+            <div class="p-3.5 flex justify-between items-center">
+              <div>
+                <div class="text-white font-semibold">Job Commit #proj_8921a9 (Podcast Berani Mulai)</div>
+                <div class="text-[10px] text-inkMuted">6 Sep 2026 14:22 WIB</div>
+              </div>
+              <span class="text-rose-400 font-bold">-33m</span>
+            </div>
+            <div class="p-3.5 flex justify-between items-center">
+              <div>
+                <div class="text-white font-semibold">Job Commit #proj_3821fc (Video Edukasi)</div>
+                <div class="text-[10px] text-inkMuted">5 Sep 2026 09:15 WIB</div>
+              </div>
+              <span class="text-rose-400 font-bold">-63m</span>
+            </div>
+            <div class="p-3.5 flex justify-between items-center bg-brandAmber/5">
+              <div>
+                <div class="text-brandAmber font-semibold">Job Reserve #proj_1109be (Sedang Render)</div>
+                <div class="text-[10px] text-inkMuted">Menunggu commit worker</div>
+              </div>
+              <span class="text-brandAmber font-bold">-12m (Reserved)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- JAVASCRIPT: NAVIGATION & AMBIENT LOGIC -->
+  <script>
+    const screens = ['dashboard', 'studio', 'editor', 'projects', 'billing'];
+    const screenTitles = {
+      dashboard: 'Dashboard Utama',
+      studio: 'Clip Generator Studio',
+      editor: 'Mastering Video Editor',
+      projects: 'Arsip Project Saya',
+      billing: 'Paket & Manajemen Tagihan'
+    };
+
+    // Ambient background config per screen
+    const screenAmbience = {
+      dashboard: {
+        glow: 'bg-[radial-gradient(ellipse_75%_50%_at_60%_-15%,rgba(16,185,129,0.18),transparent_70%)]',
+        pattern: 'bg-dot-matrix opacity-70'
+      },
+      studio: {
+        glow: 'bg-[radial-gradient(circle_at_50%_15%,rgba(245,158,11,0.16),transparent_60%)]',
+        pattern: 'bg-blueprint opacity-40'
+      },
+      editor: {
+        glow: 'bg-[radial-gradient(circle_at_35%_40%,rgba(99,102,241,0.12),transparent_50%)]',
+        pattern: 'opacity-0' // Pure darkroom black
+      },
+      projects: {
+        glow: 'bg-[radial-gradient(ellipse_80%_40%_at_50%_0%,rgba(148,163,184,0.09),transparent_70%)]',
+        pattern: 'bg-ledger-lines opacity-50'
+      },
+      billing: {
+        glow: 'bg-[radial-gradient(ellipse_60%_50%_at_60%_20%,rgba(16,185,129,0.18),transparent_70%)]',
+        pattern: 'bg-dot-matrix opacity-50'
+      }
+    };
+
+    let dashboardExpanded = true;
+
+    function toggleDashboardSubmenu() {
+      dashboardExpanded = !dashboardExpanded;
+      const sub = document.getElementById('dashboard-subfeatures');
+      const chevron = document.getElementById('dashboard-chevron');
+      if (sub) sub.classList.toggle('hidden', !dashboardExpanded);
+      if (chevron) chevron.style.transform = dashboardExpanded ? 'rotate(0deg)' : 'rotate(-90deg)';
+      navigateTo('dashboard');
+    }
+
+    function navigateTo(target) {
+      screens.forEach(s => {
+        // Toggle screens
+        const el = document.getElementById(`screen-${s}`);
+        if (el) el.classList.toggle('hidden', s !== target);
+
+        // Toggle sidebar button styles
+        const navBtn = document.getElementById(`nav-${s}`);
+        if (navBtn) {
+          if (s === target) {
+            navBtn.className = "btn-snappy w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-brandEmerald bg-surfaceActive border border-brandEmerald/30";
+          } else {
+            navBtn.className = "btn-snappy w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium text-inkSecondary hover:text-white hover:bg-surfaceHover border border-transparent";
+          }
+        }
+      });
+
+      // Update breadcrumb
+      document.getElementById('breadcrumb-current').textContent = screenTitles[target] || 'Studio';
+
+      // Update ambient background
+      const amb = screenAmbience[target] || screenAmbience.dashboard;
+      const glow = document.getElementById('ambient-glow');
+      const pattern = document.getElementById('ambient-pattern');
+      if (glow) glow.className = `absolute inset-0 ${amb.glow} transition-all duration-700`;
+      if (pattern) pattern.className = `absolute inset-0 ${amb.pattern} transition-all duration-700`;
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function toggleUserState(state) {
+      const isNew = state === 'new';
+      const isExpired = state === 'expired';
+
+      document.getElementById('state-banner-expired').classList.toggle('hidden', !isExpired);
+      document.getElementById('state-active-job').classList.toggle('hidden', isNew);
+      document.getElementById('dashboard-projects-list').classList.toggle('hidden', isNew);
+      document.getElementById('dashboard-empty-state').classList.toggle('hidden', !isNew);
+    }
+
+    function simulateProcessStudio() {
+      alert('Atomic Quota Reserve Berhasil!\n12 Menit didebit sementara di ledger.\nJob diteruskan ke worker backend :8000.\nMengalihkan ke layar mastering...');
+      navigateTo('editor');
+    }
+  </script>
+</body>
+</html>

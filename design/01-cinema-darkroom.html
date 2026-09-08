@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ShortsCraft Cinema Darkroom — Director's Suite</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            darkroomBase: '#060709',
+            darkroomSurface: '#0E1015',
+            darkroomElevated: '#151821',
+            darkroomBorder: 'rgba(255, 255, 255, 0.08)',
+            darkroomBorderActive: 'rgba(245, 158, 11, 0.5)',
+            titaniumCream: '#EAEAE6',
+            amberGlow: '#F59E0B',
+            amberHover: '#D97706',
+            emeraldLive: '#10B981',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #060709;
+      color: #EAEAE6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .btn-craft {
+      transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease-out, border-color 150ms ease-out;
+    }
+    .btn-craft:active {
+      transform: scale(0.97);
+    }
+    .capsule-pill {
+      background: rgba(14, 16, 21, 0.85);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+    }
+    .waveform-bar {
+      transition: height 200ms ease;
+    }
+    .tabular { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="h-screen flex flex-col justify-between overflow-hidden font-sans selection:bg-amberGlow/20 selection:text-amberGlow">
+
+  <!-- TOP FLOATING COMMAND CAPSULE (NO RIGID TOPBAR) -->
+  <div class="fixed top-5 inset-x-0 z-50 flex justify-center pointer-events-none">
+    <div class="capsule-pill pointer-events-auto rounded-full px-5 py-2 flex items-center space-x-6 text-xs font-mono">
+      
+      <!-- Studio Brand & Project -->
+      <div class="flex items-center space-x-3">
+        <div class="w-6 h-6 rounded-full bg-amberGlow flex items-center justify-center font-bold text-darkroomBase text-[11px]">
+          OS
+        </div>
+        <div class="flex items-center space-x-2">
+          <span class="font-bold text-titaniumCream tracking-tight text-sm font-sans">Darkroom</span>
+          <span class="text-white/20">/</span>
+          <span class="text-white/60">ep42_founder_interview.mov</span>
+        </div>
+      </div>
+
+      <div class="h-4 w-px bg-white/10"></div>
+
+      <!-- Quota HUD Gauge -->
+      <div class="flex items-center space-x-3">
+        <div class="text-[11px] text-white/50">KUOTA IDR:</div>
+        <div class="flex items-center space-x-2 font-medium text-titaniumCream">
+          <span class="text-amberGlow tabular" id="top-used">48</span>
+          <span class="text-white/30">/</span>
+          <span class="tabular">120 MIN</span>
+        </div>
+        <div class="w-16 h-1.5 bg-white/10 rounded-full overflow-hidden">
+          <div class="h-full bg-amberGlow rounded-full" style="width: 40%"></div>
+        </div>
+      </div>
+
+      <div class="h-4 w-px bg-white/10"></div>
+
+      <!-- Plan Tag & Quick Actions -->
+      <div class="flex items-center space-x-3">
+        <span class="px-2 py-0.5 rounded-full bg-emeraldLive/10 text-emeraldLive border border-emeraldLive/30 text-[10px] font-semibold flex items-center space-x-1">
+          <span class="w-1.5 h-1.5 rounded-full bg-emeraldLive animate-pulse"></span>
+          <span>CREATOR PRO</span>
+        </span>
+
+        <button onclick="alert('Xendit Recurring Management')" class="btn-craft px-3 py-1 rounded-full bg-white/10 hover:bg-white/15 text-white/90 text-[11px]">
+          Billing IDR
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- CENTER DUAL-CINEMA STAGE -->
+  <main class="flex-1 pt-20 pb-4 px-8 flex items-center justify-center space-x-8 overflow-hidden">
+    
+    <!-- LEFT: 16:9 RAW INPUT STAGE WITH DYNAMIC CROP CAGE -->
+    <div class="flex-1 h-[480px] bg-darkroomSurface rounded-2xl border border-darkroomBorder relative overflow-hidden flex flex-col justify-between p-4 shadow-2xl">
+      <div class="flex items-center justify-between text-xs font-mono text-white/50 z-10">
+        <div class="flex items-center space-x-2">
+          <span class="w-2 h-2 rounded-full bg-white/30"></span>
+          <span>SUMBER 16:9 (4K UHD)</span>
+        </div>
+        <span>00:14:28 / 00:45:10</span>
+      </div>
+
+      <!-- Video Feed Mockup -->
+      <div class="absolute inset-0 flex items-center justify-center bg-gradient-to-tr from-black via-zinc-950 to-neutral-900">
+        <!-- Reframe Crop Box moving with speaker -->
+        <div class="w-56 h-[390px] border-2 border-amberGlow rounded-xl bg-amberGlow/5 relative flex flex-col justify-between p-3 pointer-events-none">
+          <div class="flex items-center justify-between text-[9px] font-mono text-amberGlow font-bold">
+            <span>YOLO FACE TRACK</span>
+            <span>9:16 CROP</span>
+          </div>
+          <!-- Crosshairs -->
+          <div class="absolute inset-0 flex items-center justify-center">
+            <div class="w-6 h-6 border border-amberGlow/40 rounded-full flex items-center justify-center">
+              <div class="w-1.5 h-1.5 bg-amberGlow rounded-full"></div>
+            </div>
+          </div>
+          <div class="text-[9px] font-mono text-amberGlow text-right">AKTIF PADA HOST</div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between text-xs font-mono text-white/40 z-10">
+        <span>FPS: 59.94</span>
+        <span class="text-amberGlow">AUTO-SPEAKER PAN</span>
+      </div>
+    </div>
+
+    <!-- RIGHT: 9:16 VERTICAL SHORT RESULT (LIVE PREVIEW) -->
+    <div class="w-[290px] h-[520px] bg-black rounded-3xl border-2 border-darkroomBorderActive shadow-2xl relative overflow-hidden flex flex-col justify-between p-4 shrink-0">
+      
+      <!-- Video simulation overlay -->
+      <div class="absolute inset-0 bg-gradient-to-b from-neutral-900 via-neutral-800 to-black flex items-center justify-center">
+        <div class="text-center opacity-30 font-mono text-xs">
+          9:16 MASTER STREAM
+        </div>
+      </div>
+
+      <!-- Top Overlay -->
+      <div class="relative z-10 flex items-center justify-between text-[10px] font-mono bg-black/60 backdrop-blur px-3 py-1 rounded-full border border-white/10 text-white/80">
+        <span>KLIP 02 TERPILIH</span>
+        <span class="text-amberGlow">VIRAL 94%</span>
+      </div>
+
+      <!-- Kinetic Subtitle -->
+      <div class="relative z-10 text-center px-2">
+        <span class="bg-black/90 text-titaniumCream font-extrabold text-sm px-3 py-1.5 rounded-lg border border-amberGlow/30 inline-block shadow-xl uppercase">
+          "Kalau Anda mau mulai, <span class="text-amberGlow">mulai hari ini juga."</span>
+        </span>
+      </div>
+
+      <!-- Bottom Meta -->
+      <div class="relative z-10 flex items-center justify-between text-[10px] font-mono text-white/60 bg-black/50 backdrop-blur px-2.5 py-1 rounded-md">
+        <span>00:34 / 00:48</span>
+        <button class="text-amberGlow font-bold hover:underline">EXPORT 4K ↓</button>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- BOTTOM EXPANSIVE MAGNETIC TIMELINE RIBBON -->
+  <footer class="h-44 border-t border-darkroomBorder bg-darkroomSurface/95 backdrop-blur px-8 py-3 flex flex-col justify-between">
+    
+    <!-- Timeline Control Header -->
+    <div class="flex items-center justify-between text-xs font-mono">
+      <div class="flex items-center space-x-6">
+        <div class="flex items-center space-x-2">
+          <button class="btn-craft w-7 h-7 rounded-full bg-amberGlow text-darkroomBase flex items-center justify-center font-bold">
+            ▶
+          </button>
+          <span class="text-titaniumCream font-medium tabular">00:14:28.12</span>
+        </div>
+
+        <div class="flex items-center space-x-3 text-white/50 text-[11px]">
+          <span class="text-amberGlow font-semibold">5 KLIP VIRAL DILETAKKAN OTOMATIS:</span>
+          <span class="px-2 py-0.5 rounded bg-white/5 text-white/80 border border-white/10">#01 Hook Pembuka (42s)</span>
+          <span class="px-2 py-0.5 rounded bg-amberGlow/20 text-amberGlow border border-amberGlow/40">#02 Prinsip Bisnis (34s)</span>
+          <span class="px-2 py-0.5 rounded bg-white/5 text-white/80 border border-white/10">#03 Kesalahan Fatal (50s)</span>
+        </div>
+      </div>
+
+      <!-- Action & Quota Reserve -->
+      <div class="flex items-center space-x-4">
+        <div class="text-right text-[11px]">
+          <div class="text-white/40">RESERVE ESTIMASI:</div>
+          <div class="text-amberGlow font-bold tabular">15 MENIT SUMBER</div>
+        </div>
+        <button onclick="alert('Render Job Diserahkan ke Queue')" class="btn-craft px-5 py-2.5 rounded-full bg-amberGlow hover:bg-amberHover text-darkroomBase font-mono font-bold text-xs uppercase tracking-wider shadow-lg shadow-amberGlow/10">
+          Render 5 Klip Sekaligus
+        </button>
+      </div>
+    </div>
+
+    <!-- Magnetic Timeline Tracks -->
+    <div class="h-24 bg-black/60 rounded-xl border border-white/10 relative overflow-hidden flex flex-col justify-between p-2">
+      
+      <!-- Timecode Rule -->
+      <div class="flex justify-between text-[9px] font-mono text-white/30 border-b border-white/5 pb-1">
+        <span>00:00</span>
+        <span>05:00</span>
+        <span>10:00</span>
+        <span class="text-amberGlow font-bold">15:00 (PLAYHEAD)</span>
+        <span>20:00</span>
+        <span>25:00</span>
+        <span>30:00</span>
+        <span>35:00</span>
+        <span>40:00</span>
+      </div>
+
+      <!-- Waveform Strip Mockup -->
+      <div class="flex items-end h-7 space-x-1 opacity-70 px-4">
+        <div class="w-1 bg-amberGlow h-3 rounded-full"></div>
+        <div class="w-1 bg-amberGlow h-5 rounded-full"></div>
+        <div class="w-1 bg-amberGlow h-6 rounded-full"></div>
+        <div class="w-1 bg-amberGlow h-4 rounded-full"></div>
+        <div class="w-1 bg-white/20 h-2 rounded-full"></div>
+        <div class="w-1 bg-white/20 h-1 rounded-full"></div>
+        <div class="w-1 bg-amberGlow h-7 rounded-full"></div>
+        <div class="w-1 bg-amberGlow h-5 rounded-full"></div>
+        <div class="w-1 bg-amberGlow h-4 rounded-full"></div>
+        <div class="w-1 bg-amberGlow h-6 rounded-full"></div>
+        <div class="w-1 bg-white/20 h-2 rounded-full"></div>
+        <div class="w-1 bg-amberGlow h-5 rounded-full"></div>
+        <div class="w-1 bg-amberGlow h-7 rounded-full"></div>
+      </div>
+
+      <!-- Detected Clip Segments Ribbon -->
+      <div class="h-5 flex items-center space-x-2">
+        <div class="h-full bg-white/10 rounded px-2 text-[8px] font-mono flex items-center text-white/60" style="width: 15%">Klip #01</div>
+        <div class="h-full bg-amberGlow/30 border border-amberGlow rounded px-2 text-[8px] font-mono flex items-center text-amberGlow font-bold" style="width: 25%">Klip #02 (Aktif Ditinjau)</div>
+        <div class="h-full bg-white/10 rounded px-2 text-[8px] font-mono flex items-center text-white/60" style="width: 20%">Klip #03</div>
+        <div class="h-full bg-white/10 rounded px-2 text-[8px] font-mono flex items-center text-white/60" style="width: 18%">Klip #04</div>
+      </div>
+
+    </div>
+
+  </footer>
+
+</body>
+</html>
+

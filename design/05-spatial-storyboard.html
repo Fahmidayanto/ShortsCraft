@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ShortsCraft Spatial Storyboard — Infinite Node Flow</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            spatialBg: '#090B10',
+            spatialCard: '#11141D',
+            spatialBorder: 'rgba(255, 255, 255, 0.08)',
+            indigoSpatial: '#6366F1',
+            indigoGlow: 'rgba(99, 102, 241, 0.3)',
+            spatialWhite: '#F8FAFC',
+            spatialMuted: '#94A3B8',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #090B10;
+      color: #F8FAFC;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+      background-size: 28px 28px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .node-card {
+      background: rgba(17, 20, 29, 0.85);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 20px;
+      transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), border-color 200ms ease, box-shadow 200ms ease;
+    }
+    .node-card:hover {
+      border-color: rgba(99, 102, 241, 0.6);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
+    }
+    .btn-spatial {
+      transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    .btn-spatial:active {
+      transform: scale(0.97);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between p-8 font-sans selection:bg-indigoSpatial/30 selection:text-white overflow-x-hidden">
+
+  <!-- FLOATING SPATIAL HUD -->
+  <header class="flex items-center justify-between pb-6">
+    <div class="flex items-center space-x-3">
+      <div class="w-8 h-8 rounded-xl bg-indigoSpatial flex items-center justify-center font-bold text-white shadow-lg shadow-indigoGlow">
+        ∞
+      </div>
+      <div>
+        <h1 class="font-bold text-lg text-spatialWhite">Spatial Storyboard Canvas</h1>
+        <div class="text-xs text-spatialMuted font-mono">Bercabang otomatis dari 1 rekaman master menjadi 5 klip siap rilis.</div>
+      </div>
+    </div>
+
+    <!-- Telemetry -->
+    <div class="flex items-center space-x-4 text-xs font-mono">
+      <div class="px-4 py-2 rounded-full bg-spatialCard border border-spatialBorder flex items-center space-x-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span class="text-spatialMuted">KUOTA SUMBER:</span>
+        <span class="text-spatialWhite font-bold">75 / 120 MIN</span>
+      </div>
+      <button onclick="alert('Buka Billing Xendit')" class="btn-spatial px-4 py-2 rounded-full bg-indigoSpatial hover:bg-indigo-500 text-white font-bold shadow-md shadow-indigoGlow">
+        KELOLA PAKET IDR
+      </button>
+    </div>
+  </header>
+
+  <!-- SPATIAL FLOW CANVAS (NODE-BASED STORYBOARD) -->
+  <main class="flex-1 flex items-center space-x-8 py-8 overflow-x-auto">
+    
+    <!-- MASTER SOURCE NODE (LEFT) -->
+    <div class="w-[340px] node-card p-6 shrink-0 space-y-4 border-indigoSpatial/50 shadow-2xl relative">
+      <div class="flex items-center justify-between font-mono text-xs text-spatialMuted">
+        <span class="text-indigoSpatial font-bold">● MASTER SOURCE</span>
+        <span>4K 16:9</span>
+      </div>
+
+      <!-- Video thumbnail -->
+      <div class="h-44 rounded-xl bg-black border border-white/10 flex items-center justify-center relative overflow-hidden">
+        <span class="text-xs font-mono text-white/30">REKAMAN SUMBER EPISODE 42</span>
+        <!-- Time badge -->
+        <div class="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/80 text-[10px] font-mono text-white">
+          45:10 DURASI
+        </div>
+      </div>
+
+      <div class="space-y-1">
+        <div class="text-sm font-bold text-spatialWhite">Founder Deep-Dive Episode 42</div>
+        <div class="text-xs text-spatialMuted font-mono">Estimasi kuota terdebit: 15 Menit</div>
+      </div>
+
+      <div class="pt-3 border-t border-spatialBorder flex items-center justify-between text-xs font-mono">
+        <span class="text-emerald-400">5 KLIP TERDETEKSI</span>
+        <span class="text-indigoSpatial">FLOW AKTIF →</span>
+      </div>
+    </div>
+
+    <!-- CURVED CONNECTOR SIMULATION ARROW -->
+    <div class="shrink-0 flex items-center text-indigoSpatial/60 font-mono text-xl">
+      ───►
+    </div>
+
+    <!-- 5 GENERATED 9:16 VERTICAL CLIPS (CAROUSEL STREAM) -->
+    <div class="flex items-center space-x-6 shrink-0">
+      
+      <!-- CLIP CARD 1 -->
+      <div class="w-[240px] node-card p-4 space-y-3 cursor-pointer group border-indigoSpatial">
+        <div class="flex items-center justify-between font-mono text-[10px]">
+          <span class="text-indigoSpatial font-bold">#01 HOOK VIRAL</span>
+          <span class="text-emerald-400">SKOR 96</span>
+        </div>
+        <!-- 9:16 Mock -->
+        <div class="h-64 rounded-xl bg-black border border-white/10 p-2 flex flex-col justify-between relative overflow-hidden">
+          <div class="text-[8px] font-mono text-white/40">00:45 DETIK</div>
+          <div class="text-center text-xs font-bold bg-black/80 p-2 rounded text-spatialWhite">
+            "Fokus satu hal utama"
+          </div>
+          <div class="text-[8px] font-mono text-indigoSpatial">YOLO FACE TRACK</div>
+        </div>
+        <button class="btn-spatial w-full py-2 bg-indigoSpatial text-white font-mono text-xs rounded-lg font-bold">
+          UNDUH 4K ↓
+        </button>
+      </div>
+
+      <!-- CLIP CARD 2 -->
+      <div class="w-[240px] node-card p-4 space-y-3 cursor-pointer group">
+        <div class="flex items-center justify-between font-mono text-[10px]">
+          <span class="text-spatialMuted font-bold">#02 KESALAHAN</span>
+          <span class="text-spatialMuted">SKOR 89</span>
+        </div>
+        <div class="h-64 rounded-xl bg-black border border-white/10 p-2 flex flex-col justify-between relative overflow-hidden">
+          <div class="text-[8px] font-mono text-white/40">00:38 DETIK</div>
+          <div class="text-center text-xs font-bold bg-black/80 p-2 rounded text-spatialMuted group-hover:text-white">
+            "Kesalahan awal modal"
+          </div>
+          <div class="text-[8px] font-mono text-white/30">9:16 VERTICAL</div>
+        </div>
+        <button class="btn-spatial w-full py-2 bg-white/10 hover:bg-white/20 text-white font-mono text-xs rounded-lg">
+          UNDUH 4K ↓
+        </button>
+      </div>
+
+      <!-- CLIP CARD 3 -->
+      <div class="w-[240px] node-card p-4 space-y-3 cursor-pointer group">
+        <div class="flex items-center justify-between font-mono text-[10px]">
+          <span class="text-spatialMuted font-bold">#03 EDUKASI</span>
+          <span class="text-spatialMuted">SKOR 85</span>
+        </div>
+        <div class="h-64 rounded-xl bg-black border border-white/10 p-2 flex flex-col justify-between relative overflow-hidden">
+          <div class="text-[8px] font-mono text-white/40">00:52 DETIK</div>
+          <div class="text-center text-xs font-bold bg-black/80 p-2 rounded text-spatialMuted group-hover:text-white">
+            "3 Trik Otomasi Kerja"
+          </div>
+          <div class="text-[8px] font-mono text-white/30">9:16 VERTICAL</div>
+        </div>
+        <button class="btn-spatial w-full py-2 bg-white/10 hover:bg-white/20 text-white font-mono text-xs rounded-lg">
+          UNDUH 4K ↓
+        </button>
+      </div>
+
+      <!-- CLIP CARD 4 -->
+      <div class="w-[240px] node-card p-4 space-y-3 cursor-pointer group">
+        <div class="flex items-center justify-between font-mono text-[10px]">
+          <span class="text-spatialMuted font-bold">#04 STORY</span>
+          <span class="text-spatialMuted">SKOR 82</span>
+        </div>
+        <div class="h-64 rounded-xl bg-black border border-white/10 p-2 flex flex-col justify-between relative overflow-hidden">
+          <div class="text-[8px] font-mono text-white/40">00:30 DETIK</div>
+          <div class="text-center text-xs font-bold bg-black/80 p-2 rounded text-spatialMuted group-hover:text-white">
+            "Titik Balik Karier"
+          </div>
+          <div class="text-[8px] font-mono text-white/30">9:16 VERTICAL</div>
+        </div>
+        <button class="btn-spatial w-full py-2 bg-white/10 hover:bg-white/20 text-white font-mono text-xs rounded-lg">
+          UNDUH 4K ↓
+        </button>
+      </div>
+
+      <!-- CLIP CARD 5 -->
+      <div class="w-[240px] node-card p-4 space-y-3 cursor-pointer group">
+        <div class="flex items-center justify-between font-mono text-[10px]">
+          <span class="text-spatialMuted font-bold">#05 PUNCHLINE</span>
+          <span class="text-spatialMuted">SKOR 79</span>
+        </div>
+        <div class="h-64 rounded-xl bg-black border border-white/10 p-2 flex flex-col justify-between relative overflow-hidden">
+          <div class="text-[8px] font-mono text-white/40">00:28 DETIK</div>
+          <div class="text-center text-xs font-bold bg-black/80 p-2 rounded text-spatialMuted group-hover:text-white">
+            "Saran Untuk Pemula"
+          </div>
+          <div class="text-[8px] font-mono text-white/30">9:16 VERTICAL</div>
+        </div>
+        <button class="btn-spatial w-full py-2 bg-white/10 hover:bg-white/20 text-white font-mono text-xs rounded-lg">
+          UNDUH 4K ↓
+        </button>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- BOTTOM CONTROL BAR -->
+  <footer class="border-t border-spatialBorder pt-4 flex items-center justify-between font-mono text-xs text-spatialMuted">
+    <div>SISTEM PEMROGRAMAN KONTEN BERBASIS SIMPUL // OTOMASI REFRAME YOLOV8</div>
+    <div class="flex items-center space-x-3">
+      <span>RESERVE DEBIT: <strong class="text-spatialWhite">15 MENIT</strong></span>
+      <button onclick="alert('Render 5 Klip Sekaligus Dimulai!')" class="btn-spatial px-5 py-2.5 rounded-full bg-indigoSpatial text-white font-bold">
+        EKSEKUSI SEMUA SIMPUL (ZIP)
+      </button>
+    </div>
+  </footer>
+
+</body>
+</html>
+
