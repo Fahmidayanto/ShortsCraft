@@ -58,7 +58,7 @@ async def send_magic_link_email(email: str, link: str):
     await send_email(email, "Your ShortsCraft sign-in link", html)
 
 
-GITHUB_REPO_URL = "https://github.com/fahmi99999/ShortsCraft"
+GITHUB_REPO_URL = "https://github.com/Fahmidayanto/ShortsCraft"
 
 
 async def send_clips_ready_email(email: str, job_title: str, clip_count: int,

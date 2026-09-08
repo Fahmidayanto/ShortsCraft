@@ -1238,7 +1238,7 @@ function App() {
             </p>
             <button
               type="button"
-              onClick={() => window.open('https://github.com/fahmi99999/ShortsCraft', '_blank')}
+              onClick={() => window.open('https://github.com/Fahmidayanto/ShortsCraft', '_blank')}
               className="w-full mt-2 py-2 px-3 bg-white border border-[#0284c7]/25 hover:bg-[#0284c7]/10 rounded-lg text-xs font-semibold text-[#0284c7] transition-colors shadow-sm"
             >
               View guide ↗

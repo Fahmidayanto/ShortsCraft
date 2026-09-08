@@ -4,8 +4,8 @@
 [![Open Source](https://badges.frapsoft.com/os/v1/open-source.svg?v=103)](https://opensource.org/)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](http://makeapullrequest.com)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
-[![GitHub stars](https://img.shields.io/github/stars/mutonby/shortscraft?style=social)](https://github.com/fahmi99999/ShortsCraft)
-[![Last Commit](https://img.shields.io/github/last-commit/mutonby/shortscraft)](https://github.com/fahmi99999/ShortsCraft/commits/main)
+[![GitHub stars](https://img.shields.io/github/stars/mutonby/shortscraft?style=social)](https://github.com/Fahmidayanto/ShortsCraft)
+[![Last Commit](https://img.shields.io/github/last-commit/mutonby/shortscraft)](https://github.com/Fahmidayanto/ShortsCraft/commits/main)
 
 **Open source AI video platform** with 3 tools in one: **Clip Generator**, **AI Shorts (UGC videos with AI actors)**, and **YouTube Studio**.
 
@@ -201,7 +201,7 @@ Self-hosting ShortsCraft is free. You provide the machine and you only pay for t
 
 ### 1. Clone
 ```bash
-git clone https://github.com/fahmi99999/ShortsCraft.git
+git clone https://github.com/Fahmidayanto/ShortsCraft.git
 cd ShortsCraft
 ```
 

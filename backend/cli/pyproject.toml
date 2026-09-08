@@ -20,7 +20,7 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://www.shortscraft.app"
-Source = "https://github.com/fahmi99999/ShortsCraft"
+Source = "https://github.com/Fahmidayanto/ShortsCraft"
 Documentation = "https://www.shortscraft.app/mcp"
 
 [project.scripts]

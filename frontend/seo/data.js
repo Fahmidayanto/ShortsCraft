@@ -15,7 +15,7 @@ export const SITE = {
   // www is what the apex already redirects to, so it is the canonical host.
   url: 'https://www.shortscraft.app',
   name: 'ShortsCraft',
-  repo: 'https://github.com/fahmi99999/ShortsCraft',
+  repo: 'https://github.com/Fahmidayanto/ShortsCraft',
   logo: 'https://www.shortscraft.app/logo-shortscraft.png',
   ogImage: 'https://www.shortscraft.app/og-image.png',
   // Bumped by hand when the substance of a page changes, not on every deploy.
@@ -28,7 +28,7 @@ export const SITE = {
  * what disambiguates it. Add a URL here only once the profile actually exists —
  * a sameAs pointing at a 404 is worse than a short list. */
 export const SAME_AS = [
-  'https://github.com/fahmi99999/ShortsCraft',
+  'https://github.com/Fahmidayanto/ShortsCraft',
   'https://www.aitoolnet.com/shortscraft',
   'https://creatorstoolbox.com/tools/shortscraft',
 ]
