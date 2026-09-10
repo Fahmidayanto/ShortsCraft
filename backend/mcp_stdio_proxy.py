@@ -10,7 +10,7 @@ import urllib.request
 sys.stdin = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8")
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
 
-URL = "http://127.0.0.1:8000/mcp"
+URL = "http://127.0.0.1:8001/mcp"
 
 
 def main():

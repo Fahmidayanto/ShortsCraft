@@ -416,6 +416,28 @@ def _transcribe_with_groq(media_path, groq_api_key):
         w_lang = os.environ.get("WHISPER_LANGUAGE", "").strip().lower()
         if w_lang and w_lang not in ("auto", "bilingual"):
             data["language"] = w_lang
+
+        # Context prompt to guide Whisper vocabulary and prevent phonetic slang splitting
+        import re
+        topic_focus = os.environ.get("TOPIC_FOCUS", "").strip()
+        video_title = os.environ.get("SOURCE_VIDEO_TITLE", "").strip()
+        if not video_title:
+            base_name = os.path.splitext(os.path.basename(media_path))[0]
+            video_title = re.sub(r'^[0-9a-fA-F-]{36}_?', '', base_name).replace('_', ' ').strip()
+
+        prompt_parts = []
+        if video_title:
+            prompt_parts.append(f"Topik: {video_title}")
+        if topic_focus:
+            prompt_parts.append(f"Fokus: {topic_focus}")
+        prompt_parts.append("Percakapan podcast bahasa Indonesia santai, istilah gaul, pasmina, pashmina, nama orang dan istilah medis/kesehatan.")
+
+        whisper_prompt = ", ".join(prompt_parts)
+        if len(whisper_prompt) > 220:
+            whisper_prompt = whisper_prompt[:220]
+        data["prompt"] = whisper_prompt
+        print(f"🎙️ [ASR] Groq context prompt: {whisper_prompt[:90]}...", flush=True)
+
         print(f"🎙️ [ASR] Sending audio ({audio_size / 1024 / 1024:.2f}MB) to Groq ({model_name})...", flush=True)
         t0 = time.time()
         with open(audio_path, "rb") as f:

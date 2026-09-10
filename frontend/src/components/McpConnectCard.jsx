@@ -17,7 +17,7 @@ const CLOUD_MCP_URL = 'https://mcp.shortscraft.app/mcp';
 function localMcpUrl() {
   const u = getApiUrl('/mcp');
   if (u.startsWith('http')) return u;
-  try { return `${window.location.protocol}//${window.location.hostname}:8000/mcp`; } catch { return 'http://localhost:8000/mcp'; }
+  try { return `${window.location.protocol}//${window.location.hostname}:8001/mcp`; } catch { return 'http://localhost:8001/mcp'; }
 }
 
 function buildClients({ cloud, url }) {

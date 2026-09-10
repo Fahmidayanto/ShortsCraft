@@ -23,11 +23,14 @@ import os
 
 import numpy as np
 
-ENABLED = os.environ.get("PUNCH_IN", "0") == "1"
+SIDE_ENABLED = os.environ.get("SIDE_PUNCH", "0") == "1"
+ENABLED = os.environ.get("PUNCH_IN", "0") == "1" or SIDE_ENABLED
 
 # Peak zoom. 1.12 crops 11% off each dimension: visible as intent, still short
 # of cutting into a head framed by the TRACK crop.
 MAX_ZOOM = float(os.environ.get("PUNCH_IN_ZOOM", "1.12"))
+SIDE_MAX_ZOOM = float(os.environ.get("SIDE_PUNCH_ZOOM", "1.28"))
+SIDE_SUBJECT_X = float(os.environ.get("SIDE_PUNCH_SUBJECT_X", "0.32"))
 
 # Envelope, in seconds: snap in, sit there, drift out.
 RISE_SECONDS = 0.25
@@ -102,13 +105,16 @@ def zoom_curve(n_frames, fps, emphasis_times, max_zoom=None,
     return zooms
 
 
-def crop_boxes(xs, zooms, crop_w, crop_h, orig_w, orig_h):
+def crop_boxes(xs, zooms, crop_w, crop_h, orig_w, orig_h, *,
+               subject_x=0.5, max_zoom=None):
     """Per-frame (w, h, x, y), zooming about the tracked crop's own centre.
 
     Keeping the centre fixed is what makes this a push rather than a pan: the
     subject stays put and the frame closes in around them.
     """
     boxes = []
+    max_zoom = max_zoom if max_zoom is not None else max(zooms or [1.0])
+    subject_x = min(max(float(subject_x), 0.15), 0.85)
     for i, x in enumerate(xs):
         z = zooms[i] if i < len(zooms) else 1.0
         w = int(crop_w / z)
@@ -120,12 +126,34 @@ def crop_boxes(xs, zooms, crop_w, crop_h, orig_w, orig_h):
 
         cx = x + crop_w / 2.0
         cy = crop_h / 2.0
-        nx = int(round(cx - w / 2.0))
+        # At rest the tracked subject stays centred. As the punch grows, move
+        # the subject toward ``subject_x`` so the opposite side becomes a safe
+        # caption zone. The ordinary punch keeps subject_x=.5 and is unchanged.
+        strength = (0.0 if max_zoom <= 1.0 else
+                    min(1.0, max(0.0, (z - 1.0) / (max_zoom - 1.0))))
+        anchor_x = 0.5 + (subject_x - 0.5) * strength
+        nx = int(round(cx - w * anchor_x))
         ny = int(round(cy - h / 2.0))
         nx = max(0, min(nx, orig_w - w))
         ny = max(0, min(ny, orig_h - h))
         boxes.append((w, h, nx - (nx % 2), ny - (ny % 2)))
     return boxes
+
+
+def active_ranges(emphasis_times, duration, span=None):
+    """Merged clip-relative ranges occupied by punch-in motion."""
+    span = span if span is not None else RISE_SECONDS + HOLD_SECONDS + FALL_SECONDS
+    ranges = []
+    for raw in sorted(emphasis_times or []):
+        start = max(0.0, float(raw))
+        end = min(float(duration), start + span)
+        if end <= start:
+            continue
+        if ranges and start <= ranges[-1][1]:
+            ranges[-1] = (ranges[-1][0], max(ranges[-1][1], end))
+        else:
+            ranges.append((start, end))
+    return ranges
 
 
 def sendcmd_lines(boxes, fps, target="crop@c"):

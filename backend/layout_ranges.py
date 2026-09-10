@@ -71,6 +71,12 @@ def split_ranges(ranges):
     return [(r["start"], r["end"]) for r in normalise(ranges) if r["layout"] == "split"]
 
 
+def side_punch_ranges(ranges):
+    """(start, end) pairs where the subject is punched toward the left side."""
+    return [(r["start"], r["end"]) for r in normalise(ranges)
+            if r["layout"] == "side_punch"]
+
+
 def in_split(t, splits):
     return any(s <= t < e for s, e in splits or [])
 

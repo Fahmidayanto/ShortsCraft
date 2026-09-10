@@ -1,0 +1,1159 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShortsCraft — Calendar & Social Accounts Preview V2</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 500 14px/1.5 var(--font-body);
+      transition: background-color .2s, color .2s;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: .48; }
+    svg {
+      display: block;
+      width: 1.15rem;
+      height: 1.15rem;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .sr-only {
+      position: absolute !important;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .skip-link {
+      position: fixed;
+      left: 1rem;
+      top: -5rem;
+      z-index: 500;
+      padding: .7rem 1rem;
+      background: var(--ink);
+      color: var(--surface);
+      border-radius: .6rem;
+    }
+    .skip-link:focus { top: 1rem; }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+
+    body[data-theme="pro"] {
+      --canvas: #f4f7fb;
+      --surface: #fff;
+      --surface-2: #f8fafc;
+      --surface-3: #eef7ff;
+      --ink: #0f172a;
+      --muted: #5b6b82;
+      --line: #dfe7f0;
+      --accent: #087fb7;
+      --accent-strong: #036894;
+      --accent-soft: #e0f3fc;
+      --focus: #0ea5e9;
+      --success: #047857;
+      --warning: #b45309;
+      --danger: #b91c1c;
+      --sidebar: #fff;
+      --shadow: 0 14px 40px rgba(15, 23, 42, .09);
+      --shadow-soft: 0 5px 18px rgba(15, 23, 42, .06);
+      --radius: 14px;
+      --radius-sm: 10px;
+      --font-body: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-display: var(--font-body);
+      --tracking: -.025em;
+      --sidebar-w: 248px;
+    }
+    body[data-theme="minimal"] {
+      --canvas: #f3f1ec;
+      --surface: #faf9f5;
+      --surface-2: #efede7;
+      --surface-3: #e8e5dd;
+      --ink: #181816;
+      --muted: #69675f;
+      --line: #d7d3c8;
+      --accent: #1f1f1d;
+      --accent-strong: #000;
+      --accent-soft: #e6e2d8;
+      --focus: #316ea8;
+      --success: #2c6b4f;
+      --warning: #8a5b16;
+      --danger: #9f3838;
+      --sidebar: #ece9e1;
+      --shadow: none;
+      --shadow-soft: none;
+      --radius: 4px;
+      --radius-sm: 2px;
+      --font-body: Arial, "Helvetica Neue", sans-serif;
+      --font-display: Georgia, "Times New Roman", serif;
+      --tracking: -.035em;
+      --sidebar-w: 226px;
+    }
+    body[data-theme="elegant"] {
+      --canvas: #ece9e1;
+      --surface: #f8f5ed;
+      --surface-2: #eee9dc;
+      --surface-3: #292a2f;
+      --ink: #222227;
+      --muted: #696665;
+      --line: #d8d0c0;
+      --accent: #7a5a24;
+      --accent-strong: #5d4215;
+      --accent-soft: #eee2c8;
+      --focus: #9b722e;
+      --success: #376853;
+      --warning: #986518;
+      --danger: #9d3d3d;
+      --sidebar: #202126;
+      --sidebar-ink: #f4efe4;
+      --sidebar-muted: #b8b1a4;
+      --shadow: 0 18px 50px rgba(35, 30, 24, .12);
+      --shadow-soft: 0 6px 18px rgba(35, 30, 24, .08);
+      --radius: 10px;
+      --radius-sm: 7px;
+      --font-body: "Trebuchet MS", ui-sans-serif, sans-serif;
+      --font-display: Georgia, "Times New Roman", serif;
+      --tracking: -.035em;
+      --sidebar-w: 250px;
+    }
+    body[data-theme="future"] {
+      --canvas: #071019;
+      --surface: #0d1823;
+      --surface-2: #111f2d;
+      --surface-3: #102b35;
+      --ink: #e8f3f5;
+      --muted: #91a6b6;
+      --line: #244052;
+      --accent: #30d8c1;
+      --accent-strong: #78f2df;
+      --accent-soft: #103a3d;
+      --focus: #7df9e6;
+      --success: #43d9a3;
+      --warning: #f5b84b;
+      --danger: #ff6b7a;
+      --sidebar: #09131d;
+      --sidebar-ink: #eefcfa;
+      --sidebar-muted: #89a3b5;
+      --shadow: 0 18px 55px rgba(0, 0, 0, .3);
+      --shadow-soft: 0 7px 24px rgba(0, 0, 0, .24);
+      --radius: 8px;
+      --radius-sm: 5px;
+      --font-body: "Segoe UI", ui-sans-serif, sans-serif;
+      --font-display: "Arial Narrow", "Segoe UI", sans-serif;
+      --tracking: .015em;
+      --sidebar-w: 254px;
+    }
+    body[data-theme="future"]::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(48, 216, 193, .035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(48, 216, 193, .035) 1px, transparent 1px);
+      background-size: 34px 34px;
+    }
+
+    .preview-bar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      min-height: 62px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: .55rem 1.1rem;
+      background: #0b1220;
+      color: #f8fafc;
+      border-bottom: 1px solid #243044;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, .22);
+    }
+    .preview-brand { display: flex; align-items: center; gap: .7rem; white-space: nowrap; }
+    .preview-brand strong { display: block; font-size: .88rem; }
+    .preview-brand small {
+      display: block;
+      color: #94a3b8;
+      font-size: .68rem;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .preview-mark {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      border: 1px solid #38bdf8;
+      border-radius: 9px;
+      color: #7dd3fc;
+    }
+    .theme-tabs {
+      display: flex;
+      align-items: center;
+      gap: .35rem;
+      padding: .25rem;
+      overflow-x: auto;
+      background: #111c2d;
+      border: 1px solid #28364d;
+      border-radius: 12px;
+    }
+    .theme-tab {
+      min-height: 44px;
+      padding: .45rem .8rem;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: #aebbd0;
+      font-size: .75rem;
+      font-weight: 700;
+      white-space: nowrap;
+      transition: background-color .18s, color .18s;
+    }
+    .theme-tab:hover { background: #1a2940; color: white; }
+    .theme-tab[aria-selected="true"] { background: #f8fafc; color: #0f172a; }
+    .preview-note { color: var(--muted); font-size: .7rem; }
+    .preview-bar .preview-note { color: #94a3b8; white-space: nowrap; }
+
+    .app-shell {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+      min-height: calc(100vh - 62px);
+    }
+    .sidebar {
+      position: sticky;
+      top: 62px;
+      height: calc(100vh - 62px);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      background: var(--sidebar);
+      color: var(--sidebar-ink, var(--ink));
+      border-right: 1px solid var(--line);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: .72rem;
+      padding: 1.2rem 1.1rem .85rem;
+      font-size: 1.22rem;
+      font-weight: 850;
+      letter-spacing: -.04em;
+    }
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: white;
+      box-shadow: 0 5px 18px color-mix(in srgb, var(--accent) 28%, transparent);
+    }
+    .workspace {
+      display: flex;
+      align-items: center;
+      gap: .7rem;
+      margin: .3rem .8rem 1.1rem;
+      padding: .7rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: color-mix(in srgb, var(--surface) 76%, transparent);
+    }
+    .workspace-avatar {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      flex: 0 0 auto;
+      background: var(--accent-soft);
+      color: var(--accent-strong);
+      border-radius: var(--radius-sm);
+      font-size: .72rem;
+      font-weight: 800;
+    }
+    .workspace b, .workspace span { display: block; }
+    .workspace b { font-size: .76rem; }
+    .workspace span { color: var(--sidebar-muted, var(--muted)); font-size: .68rem; }
+    .nav-label {
+      padding: .35rem 1.15rem;
+      color: var(--sidebar-muted, var(--muted));
+      font-size: .62rem;
+      font-weight: 800;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+    .side-nav { padding: 0 .7rem; }
+    .side-nav + .nav-label { margin-top: 1rem; }
+    .nav-button {
+      width: 100%;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      gap: .72rem;
+      padding: .6rem .72rem;
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--sidebar-muted, var(--muted));
+      font-weight: 650;
+      text-align: left;
+      transition: background-color .18s, color .18s, border-color .18s;
+    }
+    .nav-button:hover {
+      background: color-mix(in srgb, var(--accent) 8%, transparent);
+      color: var(--sidebar-ink, var(--ink));
+    }
+    .nav-button.active {
+      background: var(--accent-soft);
+      color: var(--accent-strong);
+      border-color: color-mix(in srgb, var(--accent) 25%, transparent);
+    }
+    .count {
+      min-width: 22px;
+      margin-left: auto;
+      padding: .05rem .35rem;
+      border: 1px solid currentColor;
+      border-radius: 999px;
+      text-align: center;
+      font-size: .64rem;
+    }
+    .sidebar-foot { margin-top: auto; padding: 1rem; }
+    .sidebar-foot p { margin: .45rem 0 0; color: var(--sidebar-muted, var(--muted)); font-size: .7rem; }
+    .status-row { display: flex; align-items: center; gap: .5rem; font-size: .73rem; font-weight: 700; }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 15%, transparent);
+    }
+
+    .content { min-width: 0; }
+    .topbar {
+      min-height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: .75rem clamp(1rem, 3vw, 2.2rem);
+      border-bottom: 1px solid var(--line);
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      backdrop-filter: blur(14px);
+    }
+    .topbar-left, .topbar-actions, .page-actions, .month-controls {
+      display: flex;
+      align-items: center;
+      gap: .55rem;
+    }
+    .mobile-menu { display: none; }
+    .search { position: relative; width: min(320px, 28vw); }
+    .search svg { position: absolute; left: .72rem; top: 50%; transform: translateY(-50%); color: var(--muted); }
+    .search input {
+      width: 100%;
+      height: 44px;
+      padding: 0 .8rem 0 2.25rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      outline: 0;
+    }
+    .search input:focus { border-color: var(--accent); }
+    .icon-btn, .button, .select {
+      min-height: 44px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      transition: background-color .18s, border-color .18s, color .18s;
+    }
+    .icon-btn { min-width: 44px; display: grid; place-items: center; padding: .55rem; }
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: .5rem;
+      padding: .55rem .85rem;
+      font-size: .78rem;
+      font-weight: 750;
+    }
+    .button.primary { background: var(--accent); border-color: var(--accent); color: white; }
+    body[data-theme="future"] .button.primary { color: #04100f; }
+    .button.primary:hover { background: var(--accent-strong); border-color: var(--accent-strong); }
+    .button.secondary:hover, .icon-btn:hover { color: var(--accent); border-color: var(--accent); }
+    .button.ghost { background: transparent; border-color: transparent; }
+    .select { height: 44px; padding: 0 2rem 0 .7rem; color: var(--muted); }
+    .avatar {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent-strong);
+      font-size: .7rem;
+      font-weight: 850;
+    }
+    main { max-width: 1540px; margin: 0 auto; padding: clamp(1.1rem, 3vw, 2.2rem); }
+    .page-view[hidden] { display: none; }
+    .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.35rem; }
+    .eyebrow {
+      margin: 0 0 .2rem;
+      color: var(--accent);
+      font-size: .67rem;
+      font-weight: 850;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+    .page-head h1 { margin: 0; font: 700 clamp(1.65rem, 3vw, 2.35rem)/1.08 var(--font-display); letter-spacing: var(--tracking); }
+    .page-head p { max-width: 680px; margin: .45rem 0 0; color: var(--muted); font-size: .8rem; }
+
+    .metric-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: .75rem;
+      margin-bottom: 1rem;
+    }
+    .metric {
+      padding: .85rem 1rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      box-shadow: var(--shadow-soft);
+    }
+    .metric span { display: block; color: var(--muted); font-size: .68rem; }
+    .metric strong { display: block; margin-top: .2rem; font: 750 1.25rem/1.2 var(--font-display); }
+    .metric .trend { display: inline-flex; color: var(--success); font-size: .66rem; font-weight: 800; }
+    .calendar-card, .accounts-panel, .health-panel {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+    .calendar-card { overflow: hidden; }
+    .calendar-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: .8rem 1rem;
+      border-bottom: 1px solid var(--line);
+    }
+    .calendar-toolbar h2, .panel-head h2, .health-panel h2 {
+      margin: 0;
+      font: 700 1rem var(--font-display);
+      letter-spacing: var(--tracking);
+    }
+    .legend { display: flex; gap: 1rem; color: var(--muted); font-size: .67rem; }
+    .legend span { display: flex; align-items: center; gap: .35rem; }
+    .legend i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    .legend span:nth-child(2) i { background: var(--success); }
+    .legend span:nth-child(3) i { background: var(--warning); }
+    .calendar-scroll { overflow: auto; }
+    .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(110px, 1fr)); min-width: 770px; }
+    .weekday {
+      padding: .58rem .65rem;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: .63rem;
+      font-weight: 850;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .day {
+      min-height: 112px;
+      padding: .5rem;
+      border-right: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+      text-align: left;
+    }
+    .day:nth-child(7n) { border-right: 0; }
+    .day.muted { background: var(--surface-2); color: var(--muted); }
+    .day.today { box-shadow: inset 0 0 0 2px var(--accent); }
+    .day-number { display: flex; align-items: center; justify-content: space-between; margin-bottom: .4rem; font-size: .68rem; font-weight: 800; }
+    .today .day-number > span:first-child {
+      display: grid;
+      place-items: center;
+      min-width: 27px;
+      height: 27px;
+      padding: 0 .25rem;
+      border-radius: 999px;
+      background: var(--accent);
+      color: white;
+    }
+    .add-day {
+      width: 32px;
+      height: 32px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--muted);
+      opacity: 0;
+    }
+    .day:hover .add-day, .add-day:focus-visible { opacity: 1; }
+    .add-day:hover { background: var(--accent-soft); color: var(--accent); }
+    .post-chip {
+      width: 100%;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      align-items: center;
+      gap: .4rem;
+      margin-top: .34rem;
+      padding: .36rem .4rem;
+      border: 1px solid color-mix(in srgb, var(--chip) 35%, var(--line));
+      border-radius: 6px;
+      background: color-mix(in srgb, var(--chip) 10%, var(--surface));
+      color: var(--ink);
+      text-align: left;
+    }
+    .post-chip:hover { border-color: var(--chip); background: color-mix(in srgb, var(--chip) 16%, var(--surface)); }
+    .platform {
+      width: 20px;
+      height: 20px;
+      display: grid;
+      place-items: center;
+      border-radius: 5px;
+      background: var(--chip);
+      color: white;
+      font-size: .54rem;
+      font-weight: 900;
+    }
+    .post-chip b, .post-chip small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .post-chip b { font-size: .61rem; }
+    .post-chip small { color: var(--muted); font-size: .57rem; }
+    .calendar-foot { display: flex; justify-content: space-between; gap: 1rem; padding: .7rem 1rem; color: var(--muted); font-size: .66rem; }
+    .calendar-foot strong { color: var(--ink); }
+
+    .account-overview { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(250px, .7fr); gap: 1rem; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem; border-bottom: 1px solid var(--line); }
+    .account-list { padding: 0 1rem; }
+    .account-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: .8rem; padding: 1rem 0; border-bottom: 1px solid var(--line); }
+    .account-row:last-child { border-bottom: 0; }
+    .account-avatar {
+      position: relative;
+      width: 46px;
+      height: 46px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--avatar-bg);
+      color: white;
+      font-weight: 850;
+    }
+    .platform-badge {
+      position: absolute;
+      right: -3px;
+      bottom: -3px;
+      width: 21px;
+      height: 21px;
+      display: grid;
+      place-items: center;
+      border: 2px solid var(--surface);
+      border-radius: 50%;
+      background: var(--platform);
+      color: white;
+      font-size: .5rem;
+      font-weight: 900;
+    }
+    .account-copy { min-width: 0; }
+    .account-copy b, .account-copy span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .account-copy b { font-size: .8rem; }
+    .account-copy span { color: var(--muted); font-size: .68rem; }
+    .connected { display: flex; align-items: center; gap: .4rem; color: var(--success); font-size: .66rem; font-weight: 800; }
+    .connected::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .health-panel { padding: 1rem; }
+    .health-panel > p { margin: .2rem 0 1rem; color: var(--muted); font-size: .7rem; }
+    .health-ring {
+      position: relative;
+      width: 130px;
+      aspect-ratio: 1;
+      margin: 1rem auto;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: conic-gradient(var(--accent) 0 94%, var(--surface-2) 94%);
+    }
+    .health-ring::before { content: ""; position: absolute; inset: 11px; border-radius: 50%; background: var(--surface); }
+    .health-ring div { position: relative; text-align: center; }
+    .health-ring strong, .health-ring span { display: block; }
+    .health-ring strong { font: 750 1.55rem var(--font-display); }
+    .health-ring span { color: var(--muted); font-size: .62rem; }
+    .health-item { display: flex; justify-content: space-between; gap: 1rem; padding: .65rem 0; border-top: 1px solid var(--line); font-size: .7rem; }
+    .health-item span { color: var(--muted); }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 250;
+      display: grid;
+      place-items: center;
+      padding: 1rem;
+      background: rgba(3, 8, 15, .68);
+      backdrop-filter: blur(5px);
+    }
+    .modal-backdrop[hidden] { display: none; }
+    .modal {
+      width: min(760px, 100%);
+      max-height: min(760px, 92vh);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: calc(var(--radius) + 3px);
+      background: var(--surface);
+      box-shadow: 0 30px 90px rgba(0, 0, 0, .35);
+    }
+    .modal.small { width: min(560px, 100%); }
+    .modal-head, .modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .9rem 1.1rem; }
+    .modal-head { border-bottom: 1px solid var(--line); }
+    .modal-head h2 { margin: 0; font: 700 1.05rem var(--font-display); }
+    .modal-body { padding: 1.15rem; overflow: auto; }
+    .modal-foot { border-top: 1px solid var(--line); }
+    .wizard-progress { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; margin-bottom: 1.2rem; }
+    .wizard-dot { height: 5px; border-radius: 999px; background: var(--surface-2); }
+    .wizard-dot.done { background: var(--accent); }
+    .step-label { color: var(--accent); font-size: .67rem; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; }
+    .wizard-step h3 { margin: .3rem 0 .25rem; font: 700 1.35rem/1.08 var(--font-display); letter-spacing: var(--tracking); }
+    .wizard-step > p { margin: 0 0 1rem; color: var(--muted); font-size: .75rem; }
+    .choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+    .choice { min-height: 84px; display: flex; align-items: center; gap: .8rem; padding: .8rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); text-align: left; }
+    .choice:hover, .choice.selected { border-color: var(--accent); background: var(--accent-soft); }
+    .choice-art { width: 58px; height: 52px; display: grid; place-items: center; border-radius: 7px; background: linear-gradient(135deg, var(--accent), var(--accent-strong)); color: white; }
+    .choice b, .choice small { display: block; }
+    .choice small { margin-top: .15rem; color: var(--muted); font-size: .65rem; }
+    .clip-preview { display: grid; grid-template-columns: 180px 1fr; gap: 1rem; }
+    .video-placeholder { min-height: 245px; display: grid; place-items: center; border-radius: var(--radius-sm); background: linear-gradient(160deg, #101827, #273951); color: white; }
+    .score { display: flex; align-items: center; justify-content: space-between; padding: .8rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
+    .score small { display: block; color: var(--muted); }
+    .score strong { color: var(--success); font: 750 1.6rem var(--font-display); }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+    .field { display: grid; gap: .32rem; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { font-size: .68rem; font-weight: 800; }
+    .field input, .field select, .field textarea { width: 100%; min-height: 44px; padding: .62rem .7rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); outline: 0; }
+    .field textarea { min-height: 92px; resize: vertical; }
+    .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent); }
+    .counter { text-align: right; color: var(--muted); font-size: .62rem; }
+    .platform-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; }
+    .platform-card { min-height: 44px; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); text-align: left; }
+    .platform-card:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .platform-logo { width: 36px; height: 36px; display: grid; place-items: center; margin-bottom: .8rem; border-radius: 9px; background: var(--platform); color: white; font-size: .65rem; font-weight: 900; }
+    .platform-card b, .platform-card small { display: block; }
+    .platform-card small { margin-top: .2rem; color: var(--muted); font-size: .65rem; }
+    .toast { position: fixed; right: 1rem; bottom: 1rem; z-index: 400; max-width: calc(100vw - 2rem); padding: .8rem 1rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ink); color: var(--surface); box-shadow: var(--shadow); font-size: .75rem; font-weight: 700; transform: translateY(130%); opacity: 0; transition: transform .2s, opacity .2s; }
+    .toast.show { transform: translateY(0); opacity: 1; }
+
+    body[data-theme="minimal"] .metric,
+    body[data-theme="minimal"] .calendar-card,
+    body[data-theme="minimal"] .accounts-panel,
+    body[data-theme="minimal"] .health-panel { border-width: 0 0 1px; border-radius: 0; }
+    body[data-theme="minimal"] .brand-mark { border-radius: 0; box-shadow: none; }
+    body[data-theme="minimal"] .post-chip { background: transparent; border-width: 0 0 0 3px; border-radius: 0; }
+    body[data-theme="elegant"] .page-head h1 { font-weight: 500; }
+    body[data-theme="elegant"] .metric { border-top: 2px solid var(--accent); }
+    body[data-theme="future"] .calendar-toolbar { background: linear-gradient(90deg, var(--surface), var(--surface-3)); }
+    body[data-theme="future"] .brand-mark { color: #031311; }
+
+    @media (max-width: 1100px) {
+      .metric-strip { grid-template-columns: repeat(2, 1fr); }
+      .account-overview { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 820px) {
+      .preview-bar { align-items: flex-start; flex-direction: column; }
+      .theme-tabs { width: 100%; }
+      .preview-bar .preview-note { display: none; }
+      .app-shell { display: block; }
+      .sidebar { position: fixed; left: 0; top: 0; z-index: 200; width: min(var(--sidebar-w), 84vw); height: 100vh; transform: translateX(-105%); transition: transform .22s; }
+      .sidebar.open { transform: translateX(0); box-shadow: 25px 0 70px rgba(0, 0, 0, .25); }
+      .sidebar-scrim { position: fixed; inset: 0; z-index: 190; background: rgba(3, 8, 15, .55); border: 0; }
+      .sidebar-scrim[hidden] { display: none; }
+      .mobile-menu { display: grid; }
+      .search { display: none; }
+      .page-head { align-items: flex-start; flex-direction: column; }
+      .page-actions { width: 100%; flex-wrap: wrap; }
+      .page-actions .button.primary { flex: 1; }
+      .account-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+      .account-row > .connected { display: none; }
+    }
+    @media (max-width: 560px) {
+      .preview-bar { padding: .55rem; }
+      .theme-tab { padding: .4rem .58rem; }
+      .preview-brand small, .topbar-actions .select, .legend { display: none; }
+      .topbar, main { padding: .7rem 1rem; }
+      .metric-strip { grid-template-columns: 1fr 1fr; }
+      .metric { padding: .7rem; }
+      .metric strong { font-size: 1.05rem; }
+      .calendar-toolbar { align-items: flex-start; }
+      .calendar-foot { flex-direction: column; }
+      .choice-grid, .platform-grid, .form-grid, .clip-preview { grid-template-columns: 1fr; }
+      .field.full { grid-column: auto; }
+      .video-placeholder { min-height: 190px; }
+      .account-row { gap: .6rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+      }
+    }
+  </style>
+</head>
+<body data-theme="pro">
+  <a class="skip-link" href="#main-content">Lewati ke konten utama</a>
+  <svg class="sr-only" aria-hidden="true">
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="m13 2-9 12h8l-1 8 9-12h-8z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="m17 9 4-2v10l-4-2z"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.2 5.5M20 4v7h-7"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 .1l2-2A5 5 0 0 0 12 4l-1 1M14 11a5 5 0 0 0-7-.1l-2 2A5 5 0 0 0 12 20l1-1"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></symbol>
+  </svg>
+
+  <header class="preview-bar">
+    <div class="preview-brand">
+      <span class="preview-mark"><svg><use href="#i-grid"/></svg></span>
+      <span><strong>UI direction preview</strong><small>Calendar + Social Accounts</small></span>
+    </div>
+    <div class="theme-tabs" role="tablist" aria-label="Pilih kategori desain">
+      <button class="theme-tab" role="tab" aria-selected="true" data-theme-value="pro">01 Pro</button>
+      <button class="theme-tab" role="tab" aria-selected="false" data-theme-value="minimal">02 Minimalis</button>
+      <button class="theme-tab" role="tab" aria-selected="false" data-theme-value="elegant">03 Pro + Elegan</button>
+      <button class="theme-tab" role="tab" aria-selected="false" data-theme-value="future">04 Pro + Futuristic</button>
+    </div>
+    <span class="preview-note">Preview mandiri · data simulasi</span>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Navigasi utama">
+      <div class="brand"><span class="brand-mark"><svg><use href="#i-bolt"/></svg></span><span>shortscraft.</span></div>
+      <div class="workspace">
+        <span class="workspace-avatar">FY</span>
+        <span><b>Fahmi's Studio</b><span>Personal workspace</span></span>
+      </div>
+      <span class="nav-label">Workspace</span>
+      <nav class="side-nav" aria-label="Workspace">
+        <button class="nav-button"><svg><use href="#i-grid"/></svg><span>Dashboard</span></button>
+        <button class="nav-button"><svg><use href="#i-video"/></svg><span>My Clips</span><span class="count">12</span></button>
+      </nav>
+      <span class="nav-label">Publish</span>
+      <nav class="side-nav" aria-label="Publish">
+        <button class="nav-button active" data-view="calendar" aria-current="page">
+          <svg><use href="#i-calendar"/></svg><span>Calendar</span><span class="count">5</span>
+        </button>
+        <button class="nav-button" data-view="accounts">
+          <svg><use href="#i-users"/></svg><span>Social Accounts</span><span class="count">3</span>
+        </button>
+      </nav>
+      <span class="nav-label">System</span>
+      <nav class="side-nav" aria-label="System">
+        <button class="nav-button"><svg><use href="#i-settings"/></svg><span>Settings</span></button>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="status-row"><span class="status-dot"></span>Publishing services online</div>
+        <p>Last checked 1 minute ago</p>
+      </div>
+    </aside>
+    <button class="sidebar-scrim" id="sidebar-scrim" aria-label="Tutup navigasi" hidden></button>
+
+    <div class="content">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-menu" id="menu-button" aria-label="Buka navigasi" aria-expanded="false"><svg><use href="#i-menu"/></svg></button>
+          <div class="search">
+            <svg><use href="#i-search"/></svg>
+            <label class="sr-only" for="global-search">Cari konten</label>
+            <input id="global-search" type="search" placeholder="Search projects, clips, posts">
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <select class="select" aria-label="Pilih workspace"><option>Fahmi's Studio</option></select>
+          <button class="icon-btn" aria-label="Notifikasi"><svg><use href="#i-bell"/></svg></button>
+          <span class="avatar" aria-label="Profil Fahmi">FY</span>
+        </div>
+      </header>
+
+      <main id="main-content" tabindex="-1">
+        <section class="page-view" id="calendar-view" aria-labelledby="calendar-title">
+          <div class="page-head">
+            <div><p class="eyebrow">Publishing hub</p><h1 id="calendar-title">Content calendar</h1><p>Atur jadwal publikasi semua klip dari satu kalender. Waktu ditampilkan dalam GMT+07.</p></div>
+            <div class="page-actions">
+              <select class="select" aria-label="Zona waktu"><option>GMT+07 · Jakarta</option><option>GMT+08 · Singapore</option></select>
+              <button class="button primary" data-open="schedule"><svg><use href="#i-plus"/></svg>Schedule post</button>
+            </div>
+          </div>
+          <div class="metric-strip" aria-label="Ringkasan kalender">
+            <div class="metric"><span>Scheduled this month</span><strong>18 posts</strong><span class="trend">+24% vs Aug</span></div>
+            <div class="metric"><span>Publishing success</span><strong>98.4%</strong><span class="trend">Healthy</span></div>
+            <div class="metric"><span>Best posting window</span><strong>18:00</strong><span>Across all platforms</span></div>
+            <div class="metric"><span>Connected accounts</span><strong>3 active</strong><span>All synced</span></div>
+          </div>
+          <div class="calendar-card">
+            <div class="calendar-toolbar">
+              <div><p class="eyebrow">September 2026</p><h2>Monthly schedule</h2></div>
+              <div class="month-controls">
+                <button class="icon-btn" aria-label="Bulan sebelumnya"><svg><use href="#i-left"/></svg></button>
+                <button class="button secondary" id="today-button">Today</button>
+                <button class="icon-btn" aria-label="Bulan berikutnya"><svg><use href="#i-right"/></svg></button>
+                <button class="icon-btn" id="refresh-button" aria-label="Muat ulang kalender"><svg><use href="#i-refresh"/></svg></button>
+              </div>
+            </div>
+            <div class="calendar-toolbar">
+              <div class="legend"><span><i></i>Scheduled</span><span><i></i>Published</span><span><i></i>Needs review</span></div>
+              <span class="preview-note">Click a date to schedule · click a post for details</span>
+            </div>
+            <div class="calendar-scroll" tabindex="0" aria-label="Kalender dapat digulir horizontal">
+              <div class="calendar-grid" id="calendar-grid" role="grid" aria-label="September 2026"></div>
+            </div>
+            <div class="calendar-foot"><span><strong>18 scheduled</strong> · 4 published · 1 needs review</span><span>Last synced 10 Sep 2026, 09:32</span></div>
+          </div>
+        </section>
+
+        <section class="page-view" id="accounts-view" aria-labelledby="accounts-title" hidden>
+          <div class="page-head">
+            <div><p class="eyebrow">Distribution network</p><h1 id="accounts-title">Social accounts</h1><p>Hubungkan channel, pantau status sinkronisasi, dan pilih tujuan publikasi.</p></div>
+            <div class="page-actions">
+              <select class="select" id="platform-filter" aria-label="Filter platform"><option value="all">All platforms</option><option value="youtube">YouTube</option><option value="instagram">Instagram</option><option value="tiktok">TikTok</option></select>
+              <button class="button primary" data-open="account"><svg><use href="#i-link"/></svg>Add account</button>
+            </div>
+          </div>
+          <div class="metric-strip" aria-label="Ringkasan akun">
+            <div class="metric"><span>Total audience</span><strong>184.2K</strong><span class="trend">+8.7% this month</span></div>
+            <div class="metric"><span>Published this month</span><strong>42 posts</strong><span>Across 3 channels</span></div>
+            <div class="metric"><span>Average engagement</span><strong>7.4%</strong><span class="trend">Above benchmark</span></div>
+            <div class="metric"><span>Connection health</span><strong>Excellent</strong><span>3 of 3 active</span></div>
+          </div>
+          <div class="account-overview">
+            <div class="accounts-panel">
+              <div class="panel-head"><h2>Connected channels</h2><span class="preview-note" id="account-count">3 accounts</span></div>
+              <div class="account-list" id="account-list">
+                <article class="account-row" data-platform="youtube">
+                  <span class="account-avatar" style="--avatar-bg:#7c3aed">SC<span class="platform-badge" style="--platform:#dc2626">YT</span></span>
+                  <div class="account-copy"><b>ShortsCraft Studio</b><span>@shortscraft · 86.4K subscribers</span></div>
+                  <span class="connected">Connected</span><button class="button secondary">Manage</button>
+                </article>
+                <article class="account-row" data-platform="instagram">
+                  <span class="account-avatar" style="--avatar-bg:#c026d3">FC<span class="platform-badge" style="--platform:#c026d3">IG</span></span>
+                  <div class="account-copy"><b>Fahmi Creates</b><span>@fahmicreates · 51.8K followers</span></div>
+                  <span class="connected">Connected</span><button class="button secondary">Manage</button>
+                </article>
+                <article class="account-row" data-platform="tiktok">
+                  <span class="account-avatar" style="--avatar-bg:#111827">FY<span class="platform-badge" style="--platform:#111827">TT</span></span>
+                  <div class="account-copy"><b>Fahmi AI Video</b><span>@fahmi.ai · 46K followers</span></div>
+                  <span class="connected">Connected</span><button class="button secondary">Manage</button>
+                </article>
+              </div>
+            </div>
+            <aside class="health-panel">
+              <p class="eyebrow">Live status</p><h2>Connection health</h2><p>All publishing permissions are valid.</p>
+              <div class="health-ring" aria-label="Connection health 94 percent"><div><strong>94%</strong><span>Excellent</span></div></div>
+              <div class="health-item"><span>API connectivity</span><b>Operational</b></div>
+              <div class="health-item"><span>Token expiration</span><b>28 days</b></div>
+              <div class="health-item"><span>Last successful publish</span><b>8 min ago</b></div>
+            </aside>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="schedule-modal" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="schedule-title">
+      <header class="modal-head"><div><p class="eyebrow">4-step workflow</p><h2 id="schedule-title">Schedule a post</h2></div><button class="icon-btn" data-close aria-label="Tutup dialog"><svg><use href="#i-x"/></svg></button></header>
+      <div class="modal-body"><div class="wizard-progress" aria-label="Progres penjadwalan"><span class="wizard-dot done"></span><span class="wizard-dot"></span><span class="wizard-dot"></span><span class="wizard-dot"></span></div><div id="wizard-content"></div></div>
+      <footer class="modal-foot"><button class="button ghost" id="wizard-back">Back</button><span class="preview-note" id="wizard-position">Step 1 of 4</span><button class="button primary" id="wizard-next">Continue</button></footer>
+    </section>
+  </div>
+  <div class="modal-backdrop" id="account-modal" hidden>
+    <section class="modal small" role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
+      <header class="modal-head"><div><p class="eyebrow">New connection</p><h2 id="account-modal-title">Add social account</h2></div><button class="icon-btn" data-close aria-label="Tutup dialog"><svg><use href="#i-x"/></svg></button></header>
+      <div class="modal-body"><p class="preview-note">Pilih platform. Anda akan diarahkan ke halaman koneksi aman Upload-Post.</p><div class="platform-grid"><button class="platform-card" data-platform-connect="YouTube"><span class="platform-logo" style="--platform:#dc2626">YT</span><b>YouTube</b><small>Connect a channel</small></button><button class="platform-card" data-platform-connect="Instagram"><span class="platform-logo" style="--platform:#c026d3">IG</span><b>Instagram</b><small>Business or creator</small></button><button class="platform-card" data-platform-connect="TikTok"><span class="platform-logo" style="--platform:#111827">TT</span><b>TikTok</b><small>Feed or inbox</small></button></div></div>
+      <footer class="modal-foot"><span class="preview-note">No credentials stored in browser</span><button class="button secondary" data-close>Cancel</button></footer>
+    </section>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script>
+    const icon = id => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
+    const themes = [...document.querySelectorAll('.theme-tab')];
+    const views = {
+      calendar: document.getElementById('calendar-view'),
+      accounts: document.getElementById('accounts-view')
+    };
+    const sidebar = document.getElementById('sidebar');
+    const scrim = document.getElementById('sidebar-scrim');
+    const menuButton = document.getElementById('menu-button');
+    const toast = document.getElementById('toast');
+    let toastTimer;
+
+    function notify(message) {
+      toast.textContent = message;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+    }
+
+    themes.forEach((tab, index) => {
+      tab.addEventListener('click', () => {
+        document.body.dataset.theme = tab.dataset.themeValue;
+        themes.forEach(item => item.setAttribute('aria-selected', String(item === tab)));
+        notify(`Kategori ${index + 1} aktif: ${tab.textContent.trim()}`);
+      });
+    });
+
+    document.querySelectorAll('[data-view]').forEach(button => {
+      button.addEventListener('click', () => {
+        const target = button.dataset.view;
+        document.querySelectorAll('[data-view]').forEach(item => {
+          item.classList.toggle('active', item === button);
+          item.removeAttribute('aria-current');
+        });
+        button.setAttribute('aria-current', 'page');
+        Object.entries(views).forEach(([key, view]) => view.hidden = key !== target);
+        document.getElementById(target === 'accounts' ? 'accounts-title' : 'calendar-title').focus();
+        closeSidebar();
+      });
+    });
+
+    function openSidebar() {
+      sidebar.classList.add('open');
+      scrim.hidden = false;
+      menuButton.setAttribute('aria-expanded', 'true');
+    }
+    function closeSidebar() {
+      sidebar.classList.remove('open');
+      scrim.hidden = true;
+      menuButton.setAttribute('aria-expanded', 'false');
+    }
+    menuButton.addEventListener('click', openSidebar);
+    scrim.addEventListener('click', closeSidebar);
+
+    const posts = {
+      2: [['YT', '09:00', 'AI Video Workflow', '#dc2626']],
+      4: [['IG', '18:30', '5 Editing Shortcuts', '#c026d3']],
+      7: [['TT', '19:15', 'Hook Formula 2026', '#111827']],
+      10: [
+        ['IG', '11:00', 'Creator Economy', '#c026d3'],
+        ['YT', '18:00', 'Build in Public', '#dc2626']
+      ],
+      12: [['TT', '12:30', 'Editing Myth', '#111827']],
+      15: [['YT', '18:00', 'AI B-roll Guide', '#dc2626']],
+      18: [['IG', '17:45', 'Studio Tour', '#c026d3']],
+      21: [['TT', '19:00', 'Prompt Framework', '#111827']],
+      24: [
+        ['YT', '10:00', 'Shorts Analytics', '#dc2626'],
+        ['IG', '18:30', 'Repurpose Smarter', '#c026d3']
+      ],
+      28: [['TT', '20:00', 'September Recap', '#111827']]
+    };
+    const grid = document.getElementById('calendar-grid');
+    const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    weekdays.forEach(day => {
+      grid.insertAdjacentHTML('beforeend', `<div class="weekday" role="columnheader">${day}</div>`);
+    });
+    const days = [30, 31, ...Array.from({ length: 30 }, (_, i) => i + 1), 1, 2, 3];
+    days.forEach((day, index) => {
+      const current = index >= 2 && index < 32;
+      const cell = document.createElement('div');
+      cell.className = `day${current ? '' : ' muted'}${day === 10 && current ? ' today' : ''}`;
+      cell.setAttribute('role', 'gridcell');
+      const label = day === 10 && current ? '10 · Today' : day;
+      const add = current && day >= 10
+        ? `<button class="add-day" aria-label="Jadwalkan post tanggal ${day} September">${icon('i-plus')}</button>`
+        : '';
+      cell.innerHTML = `<div class="day-number"><span>${label}</span>${add}</div>`;
+      if (current && posts[day]) {
+        posts[day].forEach(([platform, time, title, color]) => {
+          const markup = `<button class="post-chip" style="--chip:${color}" data-post="${title}" aria-label="${platform}, ${title}, ${time}"><span class="platform">${platform}</span><span><b>${title}</b><small>${time} · Scheduled</small></span></button>`;
+          cell.insertAdjacentHTML('beforeend', markup);
+        });
+      }
+      grid.appendChild(cell);
+    });
+
+    grid.addEventListener('click', event => {
+      const addButton = event.target.closest('.add-day');
+      const postButton = event.target.closest('.post-chip');
+      if (addButton) {
+        openModal(document.getElementById('schedule-modal'), addButton);
+        wizardStep = 4;
+        renderWizard();
+      } else if (postButton) {
+        notify(`${postButton.dataset.post} · detail task dipilih`);
+      }
+    });
+    document.getElementById('refresh-button').addEventListener('click', () => notify('Calendar synced · no new changes'));
+    document.getElementById('today-button').addEventListener('click', () => notify('Today · 10 September 2026'));
+
+    const scheduleModal = document.getElementById('schedule-modal');
+    const accountModal = document.getElementById('account-modal');
+    let returnFocus = null;
+    let wizardStep = 1;
+    const wizardTemplates = {
+      1: `<div class="wizard-step">
+        <span class="step-label">Step 1 · Project</span>
+        <h3>Select a project</h3>
+        <p>Pilih project yang berisi klip untuk dijadwalkan.</p>
+        <div class="choice-grid">
+          <button class="choice selected"><span class="choice-art">${icon('i-video')}</span><span><b>AI Video Playbook</b><small>8 clips · 14:22 duration</small></span></button>
+          <button class="choice"><span class="choice-art">${icon('i-video')}</span><span><b>Creator Economy</b><small>5 clips · 09:48 duration</small></span></button>
+        </div>
+      </div>`,
+      2: `<div class="wizard-step">
+        <span class="step-label">Step 2 · Clip</span>
+        <h3>Select a clip</h3>
+        <p>Pilih satu klip untuk preview dan konfirmasi.</p>
+        <div class="choice-grid">
+          <button class="choice selected"><span class="choice-art">01</span><span><b>AI B-roll Guide</b><small>00:42 · 9:16</small></span></button>
+          <button class="choice"><span class="choice-art">02</span><span><b>Prompt Framework</b><small>00:36 · 9:16</small></span></button>
+        </div>
+      </div>`,
+      3: `<div class="wizard-step">
+        <span class="step-label">Step 3 · Confirm</span>
+        <h3>Confirm selected clip</h3>
+        <p>Periksa konten dan metadata sebelum mengatur tujuan.</p>
+        <div class="clip-preview">
+          <div class="video-placeholder">${icon('i-play')}<span class="sr-only">Video preview</span></div>
+          <div><div class="score"><span><b>Clip readiness</b><small>Hook · Flow · Caption</small></span><strong>92</strong></div><h4>AI B-roll Guide</h4><p class="preview-note">Cara memilih B-roll yang mempertahankan perhatian tanpa mengganggu narasi utama.</p><div class="connected">Captions ready</div></div>
+        </div>
+      </div>`,
+      4: `<div class="wizard-step">
+        <span class="step-label">Step 4 · Publish</span>
+        <h3>Schedule post</h3>
+        <p>Pilih waktu, tujuan, dan caption publikasi.</p>
+        <div class="form-grid">
+          <div class="field"><label for="schedule-date">Date</label><input id="schedule-date" type="date" value="2026-09-15" min="2026-09-10"></div>
+          <div class="field"><label for="schedule-time">Time</label><input id="schedule-time" type="time" value="18:00"></div>
+          <div class="field full"><label for="schedule-platform">Social accounts</label><select id="schedule-platform"><option>YouTube · ShortsCraft Studio</option><option>Instagram · Fahmi Creates</option><option>TikTok · Fahmi AI Video</option></select></div>
+          <div class="field full"><label for="schedule-caption">Caption</label><textarea id="schedule-caption" maxlength="2200">B-roll bukan sekadar pemanis. Gunakan tiga prinsip ini untuk menjaga retention tetap tinggi. #AIVideo #ContentCreator</textarea><span class="counter"><span id="caption-count">116</span> / 2,200</span></div>
+        </div>
+      </div>`
+    };
+
+    function renderWizard() {
+      document.getElementById('wizard-content').innerHTML = wizardTemplates[wizardStep];
+      document.querySelectorAll('.wizard-dot').forEach((dot, index) => {
+        dot.classList.toggle('done', index < wizardStep);
+      });
+      document.getElementById('wizard-position').textContent = `Step ${wizardStep} of 4`;
+      document.getElementById('wizard-back').disabled = wizardStep === 1;
+      document.getElementById('wizard-next').textContent = wizardStep === 4 ? 'Schedule post' : 'Continue';
+      document.querySelectorAll('.choice').forEach(choice => {
+        choice.addEventListener('click', () => {
+          choice.parentElement.querySelectorAll('.choice').forEach(item => item.classList.remove('selected'));
+          choice.classList.add('selected');
+        });
+      });
+      const caption = document.getElementById('schedule-caption');
+      if (caption) {
+        document.getElementById('caption-count').textContent = caption.value.length;
+        caption.addEventListener('input', () => {
+          document.getElementById('caption-count').textContent = caption.value.length;
+        });
+      }
+    }
+
+    function openModal(modal, trigger) {
+      returnFocus = trigger;
+      modal.hidden = false;
+      document.body.style.overflow = 'hidden';
+      modal.querySelector('button, select, input, textarea').focus();
+    }
+    function closeModal(modal) {
+      modal.hidden = true;
+      document.body.style.overflow = '';
+      returnFocus?.focus();
+      returnFocus = null;
+    }
+    document.querySelectorAll('[data-open]').forEach(button => {
+      button.addEventListener('click', () => {
+        if (button.dataset.open === 'schedule') {
+          wizardStep = 1;
+          renderWizard();
+          openModal(scheduleModal, button);
+        } else {
+          openModal(accountModal, button);
+        }
+      });
+    });
+    document.querySelectorAll('[data-close]').forEach(button => {
+      button.addEventListener('click', () => closeModal(button.closest('.modal-backdrop')));
+    });
+    document.getElementById('wizard-back').addEventListener('click', () => {
+      if (wizardStep > 1) { wizardStep -= 1; renderWizard(); }
+    });
+    document.getElementById('wizard-next').addEventListener('click', () => {
+      if (wizardStep < 4) { wizardStep += 1; renderWizard(); }
+      else { closeModal(scheduleModal); notify('Post scheduled · 15 Sep 2026 at 18:00'); }
+    });
+    document.querySelectorAll('[data-platform-connect]').forEach(button => {
+      button.addEventListener('click', () => {
+        closeModal(accountModal);
+        notify(`${button.dataset.platformConnect} selected · secure connection preview`);
+      });
+    });
+    document.getElementById('platform-filter').addEventListener('change', event => {
+      let visible = 0;
+      document.querySelectorAll('.account-row').forEach(row => {
+        row.hidden = event.target.value !== 'all' && row.dataset.platform !== event.target.value;
+        if (!row.hidden) visible += 1;
+      });
+      document.getElementById('account-count').textContent = `${visible} account${visible === 1 ? '' : 's'}`;
+    });
+    document.querySelectorAll('.account-row .button').forEach(button => {
+      button.addEventListener('click', () => notify('Account management preview opened'));
+    });
+
+    document.addEventListener('keydown', event => {
+      const activeModal = !scheduleModal.hidden ? scheduleModal : !accountModal.hidden ? accountModal : null;
+      if (event.key === 'Tab' && activeModal) {
+        const selector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]';
+        const focusable = [...activeModal.querySelectorAll(selector)].filter(item => item.offsetParent !== null);
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }
+      if (event.key === 'Escape') {
+        if (!scheduleModal.hidden) closeModal(scheduleModal);
+        else if (!accountModal.hidden) closeModal(accountModal);
+        else closeSidebar();
+      }
+      if (event.key === 'ArrowRight' && document.activeElement.classList.contains('theme-tab')) {
+        event.preventDefault();
+        themes[(themes.indexOf(document.activeElement) + 1) % themes.length].focus();
+      }
+      if (event.key === 'ArrowLeft' && document.activeElement.classList.contains('theme-tab')) {
+        event.preventDefault();
+        themes[(themes.indexOf(document.activeElement) - 1 + themes.length) % themes.length].focus();
+      }
+    });
+    renderWizard();
+  </script>
+</body>
+</html>

@@ -40,6 +40,11 @@ yarn-debug.log*
 *.mov
 *.mkv
 *.gif
+*.png
+*.jpg
+*.jpeg
+!frontend/public/*.png
+!backend/assets/*.png
 *.pt
 temp_*
 

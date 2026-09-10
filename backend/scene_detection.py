@@ -60,7 +60,8 @@ def _detect_pyscenedetect(video_path):
     scene_manager.detect_scenes(video=video)
     scene_list = scene_manager.get_scene_list()
     fps = video.frame_rate
-    return scene_list, fps
+    decoded_frames = len(_extract_frames_small(video_path))
+    return _cover_decoded_tail(scene_list, fps, decoded_frames), fps
 
 
 # --- TransNetV2 engine ------------------------------------------------------
@@ -96,36 +97,52 @@ def _extract_frames_small(video_path):
 def _detect_transnetv2(video_path):
     import torch
 
+    frames = _extract_frames_small(video_path)
+    decoded_frames = len(frames)
     cap = cv2.VideoCapture(video_path)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     cap.release()
-
-    frames = _extract_frames_small(video_path)
     model = _get_tn2_model()
     threshold = float(os.environ.get("TRANSNETV2_THRESHOLD", "0.5"))
 
     with _TN2_LOCK, torch.no_grad():
-        tensor = torch.from_numpy(np.ascontiguousarray(frames)).to(model.device)
+        tensor = torch.from_numpy(np.ascontiguousarray(frames).copy()).to(model.device)
         single_frame_pred, _ = model.predict_frames(tensor, quiet=True)
 
     # predictions_to_scenes returns [[start, end], ...] with INCLUSIVE ends;
     # downstream expects PySceneDetect's exclusive ends.
     raw = model.predictions_to_scenes(single_frame_pred.numpy(), threshold=threshold)
     bounds = [(int(s), int(e) + 1) for s, e in raw]
-
-    # cv2's frame count can differ by a few frames from what ffmpeg decodes;
-    # downstream loops run to the decoder's count, so cover the gap.
-    if total_frames > bounds[-1][1]:
-        bounds[-1] = (bounds[-1][0], total_frames)
+    if not bounds:
+        bounds = [(0, decoded_frames)]
+    elif decoded_frames > bounds[-1][1]:
+        bounds[-1] = (bounds[-1][0], decoded_frames)
 
     min_sec = float(os.environ.get("SCENE_MIN_SEC", "0.4"))
     bounds = _merge_short_scenes(bounds, fps, min_sec)
 
     scene_list = [(FrameTimecode(s, fps), FrameTimecode(e, fps))
                   for s, e in bounds]
+    scene_list = _cover_decoded_tail(scene_list, fps, decoded_frames)
     print(f"   🎬 Scene engine: TransNetV2 — {len(scene_list)} scenes")
     return scene_list, fps
+
+
+def _cover_decoded_tail(scene_list, fps, decoded_frames):
+    """Make scene metadata cover every frame FFmpeg will render.
+
+    OpenCV/PySceneDetect can report an early end for VFR or seeked clips.
+    Leaving that tail uncovered makes reframe_v2 drop video while audio keeps
+    playing, which appears as a freeze near the end of the clip.
+    """
+    if decoded_frames <= 0:
+        return scene_list
+    if not scene_list:
+        return [(FrameTimecode(0, fps), FrameTimecode(decoded_frames, fps))]
+    start, end = scene_list[-1]
+    if end.get_frames() < decoded_frames:
+        scene_list[-1] = (start, FrameTimecode(decoded_frames, fps))
+    return scene_list
 
 
 def _merge_short_scenes(bounds, fps, min_sec):

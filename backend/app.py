@@ -1727,6 +1727,70 @@ def _scrub_secrets(line: str) -> str:
     return _CREDENTIAL_URL_RE.sub(r'\1***:***@', line)
 
 
+_TRACKING_STRATEGIES = {
+    'TRACK', 'GENERAL', 'SPLIT', 'WIDE', 'SCREENCAST', 'INSET', 'ALTERNATE'
+}
+
+
+def _tracking_box(value):
+    """Validate one normalized telemetry rectangle for the public job view."""
+    if not isinstance(value, dict):
+        return None
+    try:
+        box = {key: float(value[key]) for key in ('x', 'y', 'width', 'height')}
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not all(math.isfinite(number) for number in box.values()):
+        return None
+    box = {key: max(0.0, min(1.0, number)) for key, number in box.items()}
+    box['width'] = min(box['width'], 1.0 - box['x'])
+    box['height'] = min(box['height'], 1.0 - box['y'])
+    if box['width'] <= 0 or box['height'] <= 0:
+        return None
+    return box
+
+
+def _parse_tracking_payload(raw: str):
+    """Parse and constrain a TRACKING marker emitted by the render subprocess."""
+    try:
+        source = json.loads(raw)
+        clip_index = max(0, int(source.get('clip_index', 0)))
+        frame = max(0, int(source.get('frame', 0)))
+        source_time = max(0.0, float(source.get('source_time', 0)))
+    except (AttributeError, TypeError, ValueError, json.JSONDecodeError):
+        return None
+    if not math.isfinite(source_time):
+        return None
+
+    strategy = str(source.get('strategy', 'TRACK')).upper()
+    if strategy not in _TRACKING_STRATEGIES:
+        strategy = 'TRACK'
+
+    source_faces = source.get('faces')
+    if not isinstance(source_faces, list):
+        source_faces = []
+    faces = []
+    for index, source_face in enumerate(source_faces[:8]):
+        face = _tracking_box(source_face)
+        if face is None:
+            continue
+        try:
+            face['id'] = max(1, int(source_face.get('id', index + 1)))
+        except (TypeError, ValueError):
+            face['id'] = index + 1
+        face['active'] = bool(source_face.get('active', False))
+        faces.append(face)
+
+    return {
+        'clip_index': clip_index,
+        'frame': frame,
+        'source_time': round(source_time, 3),
+        'strategy': strategy,
+        'faces': faces,
+        'crop': _tracking_box(source.get('crop')),
+    }
+
+
 # Cloud users don't need (and shouldn't see) implementation details: the ingest
 # plumbing (proxy / downloader / cookies) OR which AI model powers it, token
 # usage and cost. These are dropped from the client view even when the line is
@@ -1777,6 +1841,18 @@ def enqueue_output(out, job_id):
                             jobs[job_id].setdefault('ready_files', {})[int(index)] = filename
                     except ValueError:
                         pass
+                    continue
+                if decoded_line.startswith("TRACKING "):
+                    payload = _parse_tracking_payload(decoded_line[len("TRACKING "):])
+                    if payload is not None and job_id in jobs:
+                        sequence = jobs[job_id].get('tracking_sequence', 0) + 1
+                        jobs[job_id]['tracking_sequence'] = sequence
+                        snapshot = {**payload, 'sequence': sequence}
+                        jobs[job_id]['tracking'] = snapshot
+                        timeline = jobs[job_id].setdefault('tracking_timeline', [])
+                        timeline.append(snapshot)
+                        if len(timeline) > 10000:
+                            del timeline[:-10000]
                     continue
                 if decoded_line.startswith("PROXY_BYTES="):
                     try:
@@ -2082,12 +2158,14 @@ LAYOUT_ENV = {
     "speaker_cut": "SPEAKER_CUT",     # hard cuts to whoever is talking
     "punch_in": "PUNCH_IN",           # small push on the clip's beats
     "dynamic": "PUNCH_IN",            # alias for punch_in from studio UI
+    "side_punch": "SIDE_PUNCH",       # punch left, captions in the open right side
 }
 
 # Stacking and cutting both need to know who is speaking.
 LAYOUT_IMPLIES = {
     "split": ["SPEAKER_SIGNAL"],
     "speaker_cut": ["SPEAKER_SIGNAL"],
+    "side_punch": ["PUNCH_IN"],
 }
 
 
@@ -2269,6 +2347,7 @@ async def process_endpoint(
     llm_base_url: Optional[str] = Form(None),
     llm_model: Optional[str] = Form(None),
     llm_api_key: Optional[str] = Form(None),
+    topic_focus: Optional[str] = Form(None),
 ):
     api_key = await resolve_gemini(request)
 
@@ -2310,6 +2389,7 @@ async def process_endpoint(
         req_llm_base_url = body.get("llm_base_url") or req_llm_base_url
         req_llm_model = body.get("llm_model") or req_llm_model
         req_llm_api_key = body.get("llm_api_key") or req_llm_api_key
+        topic_focus = body.get("topic_focus") or topic_focus
 
     # Translate localhost to host.docker.internal when inside Docker container
     is_docker = os.path.exists("/.dockerenv") or bool(os.environ.get("RUNNING_IN_DOCKER"))
@@ -2518,6 +2598,10 @@ async def process_endpoint(
         env["CURATION_FOCUS"] = str(curation_focus).strip().lower()
         print(f"[curation-focus] job={job_id} focus={env['CURATION_FOCUS']}")
 
+    if topic_focus and str(topic_focus).strip():
+        env["TOPIC_FOCUS"] = str(topic_focus).strip()
+        print(f"[topic-focus] job={job_id} focus={env['TOPIC_FOCUS']}")
+
     if language and str(language).strip() and str(language).strip().lower() not in ("auto", "bilingual"):
         env["WHISPER_LANGUAGE"] = str(language).strip().lower()
         print(f"[asr-lang] job={job_id} language={env['WHISPER_LANGUAGE']}")
@@ -2698,6 +2782,27 @@ async def get_status(job_id: str, request: Request):
     }
 
 
+@app.get("/api/status/{job_id}/tracking")
+async def get_tracking_status(job_id: str, request: Request, after: int = 0):
+    """Return detector/crop samples newer than ``after`` for synced playback."""
+    job = jobs.get(job_id)
+    if job is None:
+        job = _job_view_from_disk(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    await _assert_job_owner(request, job)
+    try:
+        after = max(0, int(after))
+    except (TypeError, ValueError):
+        after = 0
+    samples = [
+        sample for sample in job.get('tracking_timeline', [])
+        if sample.get('sequence', 0) > after
+    ][:500]
+    return {"tracking": job.get('tracking'), "samples": samples}
+
+
 @app.post("/api/job/{job_id}/cancel")
 @app.post("/api/cancel/{job_id}")
 async def cancel_job(job_id: str, request: Request):
@@ -2749,6 +2854,124 @@ def _locate_source(job_id: str):
     except Exception:
         pass
     return None
+
+
+_preview_tracking_locks: Dict[str, asyncio.Lock] = {}
+_preview_tracking_states: Dict[str, Dict[str, Any]] = {}
+
+
+def _track_source_frame(source_path: str, source_time: float):
+    """Run the production face detector/cameraman on one real source frame."""
+    import cv2
+    import main as m
+    from reframe_v2 import advance_preview_crop, delivery_size
+
+    cap = cv2.VideoCapture(source_path)
+    try:
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
+        frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        duration = frame_count / fps if frame_count > 0 else 0.0
+        source_time = max(0.0, min(source_time, duration)) if duration else max(0.0, source_time)
+        cap.set(cv2.CAP_PROP_POS_MSEC, source_time * 1000)
+        ok, frame = cap.read()
+        if not ok or frame is None:
+            raise ValueError("Source frame is not available")
+    finally:
+        cap.release()
+
+    orig_h, orig_w = frame.shape[:2]
+    small_w = min(640, orig_w)
+    small_h = max(2, round(orig_h * small_w / orig_w))
+    analysis_frame = cv2.resize(frame, (small_w, small_h)) if small_w != orig_w else frame
+    scale_x = orig_w / analysis_frame.shape[1]
+    scale_y = orig_h / analysis_frame.shape[0]
+    faces = m.detect_face_candidates(analysis_frame)
+    for face in faces:
+        x, y, width, height = face['box']
+        face['box'] = [
+            round(x * scale_x), round(y * scale_y),
+            round(width * scale_x), round(height * scale_y),
+        ]
+        face['score'] = face['box'][2] * face['box'][3]
+
+    state = _preview_tracking_states.get(source_path)
+    previous_source_time = state['source_time'] if state else source_time
+    elapsed = source_time - previous_source_time
+    discontinuity = not state or elapsed < 0 or elapsed > 1.0
+    if discontinuity:
+        out_w, out_h = delivery_size(orig_w, orig_h, m.ASPECT_RATIO)
+        state = {
+            'tracker': m.SpeakerTracker(cooldown_frames=30),
+            'cameraman': m.SmoothedCameraman(out_w, out_h, orig_w, orig_h,
+                                             aspect_ratio=m.ASPECT_RATIO),
+            'source_time': source_time,
+        }
+        _preview_tracking_states[source_path] = state
+
+    frame_number = max(0, round(source_time * fps))
+    target = state['tracker'].get_target(faces, frame_number, orig_w)
+    crop = None
+    if target:
+        state['cameraman'].update_target(target)
+        frame_steps = 1 if discontinuity else max(1, round(elapsed * fps))
+        crop = advance_preview_crop(
+            state['cameraman'], frame_steps, force_snap=discontinuity)
+    state['source_time'] = source_time
+
+    normalized_faces = []
+    for index, face in enumerate(faces[:8]):
+        x, y, width, height = face['box']
+        normalized_faces.append({
+            'id': int(face.get('track_id', index + 1)),
+            'x': round(x / orig_w, 5),
+            'y': round(y / orig_h, 5),
+            'width': round(width / orig_w, 5),
+            'height': round(height / orig_h, 5),
+            'active': bool(target and list(face['box']) == list(target)),
+        })
+
+    normalized_crop = None
+    if crop:
+        x1, y1, x2, y2 = crop
+        normalized_crop = {
+            'x': round(x1 / orig_w, 5),
+            'y': round(y1 / orig_h, 5),
+            'width': round((x2 - x1) / orig_w, 5),
+            'height': round((y2 - y1) / orig_h, 5),
+        }
+    return {
+        'clip_index': 0,
+        'frame': frame_number,
+        'source_time': round(source_time, 3),
+        'strategy': 'TRACK' if target else 'GENERAL',
+        'faces': normalized_faces,
+        'crop': normalized_crop,
+    }
+
+
+@app.get("/api/status/{job_id}/tracking/frame")
+async def get_source_frame_tracking(job_id: str, request: Request, time: float = 0.0):
+    """Analyze the source frame currently playing in Studio Clip."""
+    job = jobs.get(job_id)
+    if job is None:
+        manifest = _read_manifest(job_id)
+        if manifest is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        job = {'user_id': manifest.get('user_id')}
+    await _assert_job_owner(request, job)
+    if not math.isfinite(time) or time < 0:
+        raise HTTPException(status_code=400, detail="Invalid source time")
+    source_path = _locate_source(job_id)
+    if not source_path:
+        raise HTTPException(status_code=409, detail="Source video is not ready")
+
+    lock = _preview_tracking_locks.setdefault(job_id, asyncio.Lock())
+    async with lock:
+        try:
+            tracking = await asyncio.to_thread(_track_source_frame, source_path, time)
+        except ValueError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+    return {"tracking": tracking}
 
 
 # How long a signed source URL stays valid. Long enough to survive an editing
@@ -2907,10 +3130,161 @@ _restore_locks: Dict[str, asyncio.Lock] = {}
 _JOB_ID_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 
 
+def _get_or_create_thumbnail(job_dir: str, jid: str, clip_idx: int, mp4_path: Optional[str]) -> Optional[str]:
+    """Retrieve or generate a lightweight JPEG thumbnail for a clip."""
+    if not job_dir or not os.path.isdir(job_dir):
+        return None
+    thumb_name = f"thumb_clip_{clip_idx + 1}.jpg"
+    thumb_path = os.path.join(job_dir, thumb_name)
+    if os.path.isfile(thumb_path):
+        return f"/videos/{jid}/{thumb_name}"
+
+    existing = glob.glob(os.path.join(job_dir, f"*_clip_{clip_idx + 1}*.jpg"))
+    if existing:
+        return f"/videos/{jid}/{os.path.basename(existing[0])}"
+
+    if not mp4_path or not os.path.isfile(mp4_path):
+        return None
+
+    try:
+        import cv2
+        cap = cv2.VideoCapture(mp4_path)
+        cap.set(cv2.CAP_PROP_POS_MSEC, 500)
+        ok, frame = cap.read()
+        if not ok:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            ok, frame = cap.read()
+        cap.release()
+        if ok and frame is not None:
+            h, w = frame.shape[:2]
+            if w > 480:
+                nh = int(h * (480.0 / w))
+                frame = cv2.resize(frame, (480, nh))
+            cv2.imwrite(thumb_path, frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
+            return f"/videos/{jid}/{thumb_name}"
+    except Exception:
+        pass
+    return None
+
+
+@app.get("/api/history")
+async def get_history(request: Request):
+    if BILLING_ENABLED:
+        from cloud.videos import history as cloud_history
+        return await cloud_history(request)
+
+    # Local / Self-hosted fallback: scan completed jobs from disk/memory
+    _recover_jobs_from_disk()
+    items = []
+    for jid, jdata in list(jobs.items()):
+        if jdata.get("status") == "completed":
+            clips = jdata.get("result", {}).get("clips", [])
+            job_dir = jdata.get("output_dir") or os.path.join(OUTPUT_DIR, jid)
+            created_at = None
+            if os.path.isdir(job_dir):
+                mtime = os.path.getmtime(job_dir)
+                created_at = datetime.fromtimestamp(mtime, timezone.utc).isoformat()
+
+            for i, c in enumerate(clips):
+                v_url = c.get("video_url")
+                mp4_file = None
+                if not v_url and os.path.isdir(job_dir):
+                    mp4s = glob.glob(os.path.join(job_dir, f"*_clip_{i+1}.mp4"))
+                    if mp4s:
+                        mp4_file = mp4s[0]
+                        v_url = f"/videos/{jid}/{os.path.basename(mp4s[0])}"
+                elif v_url and os.path.isdir(job_dir):
+                    candidate = os.path.join(job_dir, os.path.basename(v_url))
+                    if os.path.isfile(candidate):
+                        mp4_file = candidate
+
+                thumb_url = c.get("thumbnail_url") or _get_or_create_thumbnail(job_dir, jid, i, mp4_file)
+                safe_title = c.get("video_title_for_youtube_short") or c.get("title") or f"Clip {i+1}"
+                duration = None
+                if c.get("end") is not None and c.get("start") is not None:
+                    duration = c["end"] - c["start"]
+                items.append({
+                    "id": f"{jid}_{i}",
+                    "job_id": jid,
+                    "clip_index": i,
+                    "title": safe_title,
+                    "created_at": created_at,
+                    "duration": duration,
+                    "filename": v_url.split("/")[-1] if v_url else None,
+                    "view_url": v_url,
+                    "download_url": v_url,
+                    "thumbnail_url": thumb_url,
+                })
+    items.sort(key=lambda x: x.get("created_at") or "", reverse=True)
+    return {"videos": items}
+
+
+@app.get("/api/projects")
+async def get_projects(request: Request):
+    if BILLING_ENABLED:
+        from cloud.videos import list_projects as cloud_list_projects
+        return await cloud_list_projects(request)
+
+    _recover_jobs_from_disk()
+    projs = []
+    for jid, jdata in list(jobs.items()):
+        if jdata.get("status") == "completed":
+            clips = jdata.get("result", {}).get("clips", [])
+            job_dir = jdata.get("output_dir") or os.path.join(OUTPUT_DIR, jid)
+            created_at = None
+            if os.path.isdir(job_dir):
+                mtime = os.path.getmtime(job_dir)
+                created_at = datetime.fromtimestamp(mtime, timezone.utc).isoformat()
+            first_title = None
+            if clips:
+                first_title = clips[0].get("video_title_for_youtube_short")
+            if not first_title and os.path.isdir(job_dir):
+                meta_files = glob.glob(os.path.join(job_dir, "*_metadata.json"))
+                if meta_files:
+                    first_title = os.path.basename(meta_files[0]).replace("_metadata.json", "")
+
+            first_thumb = None
+            if clips and clips[0].get("thumbnail_url"):
+                first_thumb = clips[0].get("thumbnail_url")
+            elif os.path.isdir(job_dir):
+                thumb_files = glob.glob(os.path.join(job_dir, "thumb_clip_*.jpg"))
+                if thumb_files:
+                    first_thumb = f"/videos/{jid}/{os.path.basename(thumb_files[0])}"
+                else:
+                    mp4s = glob.glob(os.path.join(job_dir, "*_clip_1.mp4"))
+                    if mp4s:
+                        first_thumb = _get_or_create_thumbnail(job_dir, jid, 0, mp4s[0])
+
+            projs.append({
+                "job_id": jid,
+                "title": first_title or f"Project {jid[:8]}",
+                "created_at": created_at,
+                "clips_count": len(clips),
+                "status": "completed",
+                "thumbnail_url": first_thumb,
+            })
+    projs.sort(key=lambda x: x.get("created_at") or "", reverse=True)
+    return {"projects": projs}
+
+
 @app.post("/api/projects/{job_id}/restore")
 async def restore_project(job_id: str, request: Request):
     if not BILLING_ENABLED:
-        raise HTTPException(status_code=404, detail="Not found")
+        _recover_jobs_from_disk()
+        if job_id not in jobs:
+            raise HTTPException(status_code=404, detail="Project not found on disk")
+        jdata = jobs[job_id]
+        title = None
+        clips = jdata.get("result", {}).get("clips", [])
+        if clips:
+            title = clips[0].get("video_title_for_youtube_short")
+        return {
+            "job_id": job_id,
+            "status": "completed",
+            "result": jdata.get("result"),
+            "project_state": None,
+            "title": title or f"Project {job_id[:8]}",
+        }
     from sqlalchemy import select
     from cloud.auth import get_current_user_required
     from cloud.models import Project
@@ -3284,7 +3658,7 @@ class SubtitleRequest(BaseModel):
     bg_opacity: float = 0.0
     style: str = "classic"  # classic (uniform color) or karaoke (word highlight)
     highlight_color: str = "#FFD700"
-    effect: str = "none"  # none | glow | pop | box (karaoke only)
+    effect: str = "none"  # none | glow | pop | box | dynamic (karaoke only)
     base_opacity: float = 1.0  # opacity of non-active words (dimmed modern look)
     uppercase: bool = False
     input_filename: Optional[str] = None
@@ -3292,6 +3666,53 @@ class SubtitleRequest(BaseModel):
     # instead of regenerating from the stored transcript — without this, text
     # edits in the modal were silently discarded on the server render path.
     words: Optional[List[CaptionWordIn]] = None
+
+
+def _subtitle_preview_transcript(words):
+    if not words or len(words) > 2000:
+        raise HTTPException(status_code=400, detail="Provide 1 to 2000 caption words.")
+    if any(len(w.text) > 500 or not 0 <= w.startMs < w.endMs for w in words):
+        raise HTTPException(status_code=400, detail="Invalid caption text or timestamps.")
+    edited = [{"word": " " + w.text.strip(), "start": w.startMs / 1000,
+               "end": w.endMs / 1000} for w in words if w.text.strip()]
+    if not edited:
+        raise HTTPException(status_code=400, detail="Caption text is empty.")
+    edited.sort(key=lambda w: w["start"])
+    return {"segments": [{"words": edited}]}, max(w["end"] for w in edited)
+
+
+@app.post("/api/subtitle/preview")
+async def preview_dynamic_subtitles(req: SubtitleRequest, request: Request):
+    """Compute the same geometry used by the caption burn, without encoding."""
+    await _ensure_job_files(req.job_id, request)
+    if req.job_id not in jobs:
+        raise HTTPException(status_code=404, detail="Job not found")
+    await _assert_job_owner(request, jobs[req.job_id])
+    output_dir = os.path.join(OUTPUT_DIR, req.job_id)
+    metadata = glob.glob(os.path.join(output_dir, "*_metadata.json"))
+    if not metadata:
+        raise HTTPException(status_code=404, detail="Metadata not found")
+    with open(metadata[0], encoding="utf-8") as handle:
+        clips = json.load(handle).get("shorts", [])
+    if not 0 <= req.clip_index < len(clips):
+        raise HTTPException(status_code=404, detail="Clip not found")
+    clip = clips[req.clip_index]
+    filename = os.path.basename(req.input_filename or clip.get("video_url", ""))
+    path = os.path.join(output_dir, _strip_burned_captions(output_dir, filename))
+    if not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="Video file not found")
+    transcript, duration = _subtitle_preview_transcript(req.words)
+    from dynamic_captions import build_dynamic_plan, video_canvas
+    width, height = await asyncio.to_thread(video_canvas, path)
+    recorded_layouts = clip.get("layout_ranges") or layout_ranges.read(path)
+    return build_dynamic_plan(
+        transcript, 0, duration, width=width, height=height, alignment=req.position,
+        fontsize=req.font_size, font_name=req.font_name, font_color=req.font_color,
+        highlight_color=req.highlight_color, border_color=req.border_color,
+        border_width=req.border_width, uppercase=req.uppercase,
+        bg_color=req.bg_color, bg_opacity=req.bg_opacity,
+        split_ranges=layout_ranges.split_ranges(recorded_layouts),
+        side_punch_ranges=layout_ranges.side_punch_ranges(recorded_layouts))
 
 
 @app.get("/api/clip/{job_id}/{clip_index}/transcript")
@@ -3316,7 +3737,7 @@ async def get_clip_transcript(job_id: str, clip_index: int, request: Request):
         raise HTTPException(status_code=400, detail="Transcript not found in metadata")
 
     clips = data.get('shorts', [])
-    if clip_index >= len(clips):
+    if not 0 <= clip_index < len(clips):
         raise HTTPException(status_code=404, detail="Clip not found")
 
     clip_data = clips[clip_index]
@@ -3332,15 +3753,16 @@ async def get_clip_transcript(job_id: str, clip_index: int, request: Request):
         clip_end = clip_data.get('end', 0)
 
     # Extract words within clip range and convert to CaptionWord format
+    from subtitles import merge_continuation_words
     captions = []
-    for segment in transcript.get('segments', []):
-        for word_info in segment.get('words', []):
-            if word_info['end'] > clip_start and word_info['start'] < clip_end:
-                captions.append({
-                    "text": word_info.get('word', '').strip(),
-                    "startMs": int((max(0, word_info['start'] - clip_start)) * 1000),
-                    "endMs": int((max(0, word_info['end'] - clip_start)) * 1000),
-                })
+    raw_words = [w for s in transcript.get('segments', []) for w in s.get('words', [])]
+    for word_info in merge_continuation_words(raw_words):
+        if word_info['end'] > clip_start and word_info['start'] < clip_end:
+            text = " ".join(word_info.get('word', '').split())
+            start_ms = round(max(0, word_info['start'] - clip_start) * 1000)
+            end_ms = round((min(clip_end, word_info['end']) - clip_start) * 1000)
+            if text and end_ms > start_ms:
+                captions.append({"text": text, "startMs": start_ms, "endMs": end_ms})
 
     duration_sec = clip_end - clip_start
 
@@ -4201,7 +4623,7 @@ async def add_subtitles(req: SubtitleRequest, request: Request):
         raise HTTPException(status_code=400, detail="Transcript not found in metadata. Please process a new video.")
         
     clips = data.get('shorts', [])
-    if req.clip_index >= len(clips):
+    if not 0 <= req.clip_index < len(clips):
         raise HTTPException(status_code=404, detail="Clip not found")
         
     clip_data = clips[req.clip_index]
@@ -4274,16 +4696,21 @@ async def add_subtitles(req: SubtitleRequest, request: Request):
     # Stacked (SPLIT) stretches put their captions on the seam. The metadata
     # copy is authoritative; the sidecar covers clips rendered before it was
     # recorded there.
-    seam_ranges = layout_ranges.split_ranges(
-        clip_data.get('layout_ranges') or layout_ranges.read(input_path))
+    recorded_layouts = clip_data.get('layout_ranges') or layout_ranges.read(input_path)
+    seam_ranges = layout_ranges.split_ranges(recorded_layouts)
     karaoke_opts = dict(
         split_ranges=seam_ranges,
+        side_punch_ranges=layout_ranges.side_punch_ranges(recorded_layouts),
         alignment=req.position, fontsize=req.font_size, font_name=req.font_name,
         font_color=req.font_color, border_color=req.border_color,
         border_width=req.border_width, highlight_color=req.highlight_color,
         bg_color=req.bg_color, bg_opacity=req.bg_opacity,
         effect=req.effect, base_opacity=req.base_opacity, uppercase=req.uppercase,
     )
+    if is_karaoke and req.effect == "dynamic":
+        from dynamic_captions import video_canvas
+        width, height = await asyncio.to_thread(video_canvas, input_path)
+        karaoke_opts.update(canvas_width=width, canvas_height=height)
 
     # Output video
     # We create a new file "subtitled_..."

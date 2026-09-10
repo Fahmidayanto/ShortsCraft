@@ -71,6 +71,9 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
     // to the wrong file by this.
     const [durableSrc, setDurableSrc] = useState(null);
     const [durableFailed, setDurableFailed] = useState(false);
+    // Resolve before effects read it; browser renders take precedence over R2.
+    const playbackUrl = (durableSrc && !durableFailed && !String(currentVideoUrl || '').startsWith('blob:'))
+        ? durableSrc : currentVideoUrl;
     // Switching src reloads the element and restarts playback, so the durable copy
     // is only ever adopted before the user has touched this player. After an edit
     // the chase in App.jsx can land while they are watching the result, and losing
@@ -735,12 +738,6 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
         }
     };
 
-    // Browser-rendered previews (Remotion) live in a blob: URL that exists only
-    // in this tab, so they always win over the durable copy.
-    const playbackUrl = (durableSrc && !durableFailed && !String(currentVideoUrl || '').startsWith('blob:'))
-        ? durableSrc
-        : currentVideoUrl;
-
     const durationReadout = formatDuration(clip);
 
     return (
@@ -1146,6 +1143,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 videoUrl={originalVideoUrl}
                 jobId={jobId}
                 clipIndex={index}
+                inputFilename={serverVideoFile}
                 existingHook={activeLayers.hook}
             />
 

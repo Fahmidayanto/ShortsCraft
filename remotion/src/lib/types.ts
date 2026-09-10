@@ -23,7 +23,33 @@ export interface SubtitleStyle {
   animation: SubtitleAnimation;
 }
 
+export interface DynamicCaptionWord {
+  text: string;
+  startMs: number;
+  endMs: number;
+  x: number;
+  y: number;
+  width: number;
+  fontSize: number;
+  color: string;
+  rotation: number;
+  decoration: "none" | "badge" | "underline" | "scribble";
+  emphasis: boolean;
+}
+
+export interface DynamicCaptionPlan {
+  width: number;
+  height: number;
+  fontFamily: string;
+  borderColor: string;
+  borderWidth: number;
+  background: string;
+  backgroundOpacity: number;
+  phrases: { startMs: number; endMs: number; variant: string; words: DynamicCaptionWord[] }[];
+}
+
 export interface SubtitleConfig {
+  dynamicPlan?: DynamicCaptionPlan;
   captions: CaptionWord[];
   position: SubtitlePosition;
   style: SubtitleStyle;
@@ -98,7 +124,36 @@ export const subtitleStyleSchema = z.object({
   animation: z.enum(["none", "word-highlight", "pop", "karaoke"]),
 });
 
+export const dynamicCaptionPlanSchema = z.object({
+  width: z.number().positive(),
+  height: z.number().positive(),
+  fontFamily: z.string(),
+  borderColor: z.string(),
+  borderWidth: z.number().min(0),
+  background: z.string(),
+  backgroundOpacity: z.number().min(0).max(1),
+  phrases: z.array(z.object({
+    startMs: z.number().min(0),
+    endMs: z.number().positive(),
+    variant: z.string(),
+    words: z.array(z.object({
+      text: z.string(),
+      startMs: z.number().min(0),
+      endMs: z.number().positive(),
+      x: z.number(),
+      y: z.number(),
+      width: z.number().positive(),
+      fontSize: z.number().positive(),
+      color: z.string(),
+      rotation: z.number(),
+      decoration: z.enum(["none", "badge", "underline", "scribble"]),
+      emphasis: z.boolean(),
+    })),
+  })),
+});
+
 export const subtitleConfigSchema = z.object({
+  dynamicPlan: dynamicCaptionPlanSchema.optional(),
   captions: z.array(captionWordSchema),
   position: z.enum(["top", "middle", "bottom"]),
   style: subtitleStyleSchema,

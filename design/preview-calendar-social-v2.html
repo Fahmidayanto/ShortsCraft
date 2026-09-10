@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ShortsCraft v2 — Preview Calendar &amp; Social Accounts (4 Gaya Desain)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
+<style>
+/* ==========================================================================
+   SHORTSCRAFT DESIGN LAB — V2
+   4 kategori dengan bahasa desain berbeda (bukan hanya ganti warna):
+   1. PRO          — Nordic Glacier: frosted glass, densitas SaaS, aksen sky
+   2. MINIMALIS    — Monolith: hairline, flat, hitam-putih, whitespace luas
+   3. PRO+ELEGAN   — Obsidian Velvet: navy pekat, serif display, champagne gold
+   4. PRO+FUTURISTIC+UF — Cyber Cockpit: neon cyan/violet, glow, ramah pengguna
+   ========================================================================== */
+
+/* ---------- 1. PRO (Nordic Glacier) ---------- */
+:root, body[data-theme="pro"]{
+  --canvas:#F8FAFC;
+  --surface:rgba(255,255,255,.88);
+  --surface-solid:#FFFFFF;
+  --surface-2:#F1F5F9;
+  --surface-hover:#F8FAFC;
+  --line:rgba(15,23,42,.08);
+  --line-soft:rgba(15,23,42,.05);
+  --ink:#0F172A;
+  --ink-strong:#020617;
+  --muted:#64748B;
+  --faint:#94A3B8;
+  --accent:#0284C7;
+  --accent-strong:#0369A1;
+  --accent-soft:rgba(2,132,199,.10);
+  --glow:rgba(2,132,199,.22);
+  --ok:#10B981; --ok-bg:rgba(16,185,129,.10);
+  --warn:#F59E0B; --warn-bg:rgba(245,158,11,.10);
+  --danger:#EF4444; --danger-bg:rgba(239,68,68,.10);
+  --sh-1:0 1px 3px rgba(15,23,42,.05);
+  --sh-2:0 6px 20px -4px rgba(15,23,42,.08);
+  --sh-3:0 18px 44px -8px rgba(15,23,42,.14);
+  --r-1:8px; --r-2:12px; --r-3:16px; --r-4:20px;
+  --font-ui:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,sans-serif;
+  --font-display:var(--font-ui);
+  --font-mono:"JetBrains Mono",monospace;
+  --blur:blur(16px);
+  --dot:rgba(15,23,42,.045);
+  --nav-weight:500;
+  --label-transform:none;
+  --chip-radius:8px;
+  --head-case:none;
+  --tt:#FE2C55; --ig:#E1306C; --yt:#FF0000;
+}
+/* ---------- 2. MINIMALIS (Monolith) ---------- */
+body[data-theme="minimalis"]{
+  --canvas:#FAFAF9;
+  --surface:#FFFFFF;
+  --surface-solid:#FFFFFF;
+  --surface-2:#F5F5F4;
+  --surface-hover:#F5F5F4;
+  --line:#E7E5E4;
+  --line-soft:#F0F0EE;
+  --ink:#1C1917;
+  --ink-strong:#0C0A09;
+  --muted:#78716C;
+  --faint:#A8A29E;
+  --accent:#1C1917;
+  --accent-strong:#000000;
+  --accent-soft:#F5F5F4;
+  --glow:rgba(0,0,0,.06);
+  --ok:#1C1917; --ok-bg:#F5F5F4;
+  --warn:#78716C; --warn-bg:#F5F5F4;
+  --danger:#1C1917; --danger-bg:#F5F5F4;
+  --sh-1:none; --sh-2:0 1px 2px rgba(0,0,0,.04); --sh-3:0 10px 30px rgba(0,0,0,.08);
+  --r-1:4px; --r-2:6px; --r-3:8px; --r-4:10px;
+  --font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --font-display:var(--font-ui);
+  --font-mono:"JetBrains Mono",monospace;
+  --blur:none;
+  --dot:transparent;
+  --nav-weight:400;
+  --label-transform:uppercase;
+  --chip-radius:3px;
+  --head-case:uppercase;
+  --tt:#1C1917; --ig:#1C1917; --yt:#1C1917;
+}
+/* ---------- 3. PRO + ELEGAN (Obsidian Velvet) ---------- */
+body[data-theme="elegan"]{
+  --canvas:#0A0E18;
+  --surface:rgba(17,24,42,.82);
+  --surface-solid:#111829;
+  --surface-2:rgba(255,255,255,.045);
+  --surface-hover:rgba(255,255,255,.07);
+  --line:rgba(212,175,110,.22);
+  --line-soft:rgba(255,255,255,.06);
+  --ink:#EAE2D4;
+  --ink-strong:#FBF7EE;
+  --muted:#9AA3B8;
+  --faint:#5E6A82;
+  --accent:#D4AF6E;
+  --accent-strong:#E8C98A;
+  --accent-soft:rgba(212,175,110,.13);
+  --glow:rgba(212,175,110,.30);
+  --ok:#6FD3A6; --ok-bg:rgba(111,211,166,.12);
+  --warn:#E8C98A; --warn-bg:rgba(232,201,138,.12);
+  --danger:#F08A8A; --danger-bg:rgba(240,138,138,.12);
+  --sh-1:0 2px 8px rgba(0,0,0,.35);
+  --sh-2:0 14px 34px -6px rgba(0,0,0,.55);
+  --sh-3:0 28px 70px -10px rgba(0,0,0,.8);
+  --r-1:10px; --r-2:14px; --r-3:18px; --r-4:24px;
+  --font-ui:"Plus Jakarta Sans",sans-serif;
+  --font-display:"Playfair Display",Georgia,serif;
+  --font-mono:"JetBrains Mono",monospace;
+  --blur:blur(22px);
+  --dot:rgba(212,175,110,.05);
+  --nav-weight:500;
+  --label-transform:none;
+  --chip-radius:10px;
+  --head-case:none;
+  --tt:#FE2C55; --ig:#E1306C; --yt:#FF4444;
+}
+/* ---------- 4. PRO + FUTURISTIC + USER FRIENDLY (Cyber Cockpit) ---------- */
+body[data-theme="futuristic"]{
+  --canvas:#05080F;
+  --surface:rgba(10,18,34,.86);
+  --surface-solid:#0C1526;
+  --surface-2:rgba(34,211,238,.06);
+  --surface-hover:rgba(34,211,238,.11);
+  --line:rgba(34,211,238,.24);
+  --line-soft:rgba(139,92,246,.14);
+  --ink:#DBEAFE;
+  --ink-strong:#F0F9FF;
+  --muted:#7C93B8;
+  --faint:#46587A;
+  --accent:#22D3EE;
+  --accent-strong:#67E8F9;
+  --accent-soft:rgba(34,211,238,.14);
+  --glow:rgba(34,211,238,.45);
+  --ok:#34F5C5; --ok-bg:rgba(52,245,197,.13);
+  --warn:#FBBF24; --warn-bg:rgba(251,191,36,.13);
+  --danger:#FF5C7A; --danger-bg:rgba(255,92,122,.13);
+  --sh-1:0 0 0 1px rgba(34,211,238,.10), 0 0 14px rgba(34,211,238,.08);
+  --sh-2:0 8px 30px rgba(34,211,238,.14), 0 0 1px rgba(139,92,246,.5);
+  --sh-3:0 18px 60px rgba(34,211,238,.22), 0 0 2px rgba(139,92,246,.6);
+  --r-1:8px; --r-2:12px; --r-3:18px; --r-4:26px;
+  --font-ui:"Space Grotesk","Plus Jakarta Sans",sans-serif;
+  --font-display:var(--font-ui);
+  --font-mono:"JetBrains Mono",monospace;
+  --blur:blur(20px);
+  --dot:rgba(34,211,238,.07);
+  --nav-weight:600;
+  --label-transform:none;
+  --chip-radius:999px;
+  --head-case:none;
+  --tt:#FE2C55; --ig:#E1306C; --yt:#FF3D3D;
+}
+
+/* ======================= BASE ======================= */
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:var(--font-ui);
+  background:var(--canvas);
+  color:var(--ink);
+  font-size:13.5px;
+  line-height:1.5;
+  display:flex;flex-direction:column;
+  overflow:hidden;
+  background-image:radial-gradient(circle at 1px 1px,var(--dot) 1px,transparent 0);
+  background-size:26px 26px;
+  transition:background-color .3s,color .3s;
+}
+/* lapisan dekoratif khusus tema */
+body[data-theme="futuristic"]::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    linear-gradient(115deg,transparent 42%,rgba(139,92,246,.07) 50%,transparent 58%),
+    linear-gradient(0deg,transparent 82%,rgba(34,211,238,.06));
+}
+body[data-theme="elegan"]::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(1200px 500px at 70% -10%,rgba(212,175,110,.08),transparent 60%);
+}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit;font-size:inherit}
+input,select,textarea{font-family:inherit;font-size:13px;color:var(--ink)}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:var(--line);border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+
+/* ======================= LAB BAR ======================= */
+.lab-bar{
+  position:relative;z-index:60;flex-shrink:0;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:10px 18px;
+  background:var(--surface);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);
+  border-bottom:1px solid var(--line);
+}
+.lab-identity{display:flex;align-items:center;gap:10px}
+.lab-chip{
+  display:inline-flex;align-items:center;gap:7px;
+  font-family:var(--font-mono);font-size:10.5px;font-weight:700;
+  letter-spacing:1px;text-transform:uppercase;
+  color:var(--accent);background:var(--accent-soft);
+  border:1px solid var(--line);border-radius:99px;padding:4px 11px;
+}
+.lab-chip .dot{width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor;animation:beat 2.2s infinite}
+@keyframes beat{0%,100%{opacity:1}50%{opacity:.35}}
+.style-switch{display:flex;gap:3px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-2);padding:3px}
+.style-btn{
+  padding:6px 13px;border-radius:var(--r-1);
+  font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap;
+  transition:all .18s;
+}
+.style-btn:hover{color:var(--ink);background:var(--surface-hover)}
+.style-btn.on{background:var(--surface-solid);color:var(--accent);box-shadow:var(--sh-1);border:1px solid var(--line)}
+.lab-actions{display:flex;align-items:center;gap:8px}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  padding:8px 15px;border-radius:var(--r-2);
+  font-size:12.5px;font-weight:600;transition:all .18s;white-space:nowrap;
+}
+.btn svg{flex-shrink:0}
+.btn-primary{background:var(--accent);color:#fff;box-shadow:0 3px 14px var(--glow)}
+body[data-theme="minimalis"] .btn-primary{color:#fff}
+.btn-primary:hover{background:var(--accent-strong);transform:translateY(-1px)}
+.btn-ghost{border:1px solid var(--line);background:var(--surface-solid);color:var(--ink)}
+.btn-ghost:hover{border-color:var(--accent);color:var(--accent)}
+.btn-danger{border:1px solid var(--line);color:var(--danger);background:var(--surface-solid)}
+.btn-danger:hover{background:var(--danger-bg)}
+.btn-sm{padding:5px 11px;font-size:11.5px;border-radius:var(--r-1)}
+
+/* ======================= SHELL ======================= */
+.shell{flex:1;display:flex;min-height:0;position:relative;z-index:1}
+
+/* SIDEBAR */
+.sidebar{
+  width:252px;flex-shrink:0;display:flex;flex-direction:column;
+  background:var(--surface);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);
+  border-right:1px solid var(--line);
+  transition:transform .25s ease;
+}
+.brand{display:flex;align-items:center;gap:10px;padding:18px 20px 12px}
+.brand-mark{
+  width:30px;height:30px;border-radius:var(--r-1);
+  background:var(--accent);color:#fff;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 3px 12px var(--glow);flex-shrink:0;
+}
+body[data-theme="minimalis"] .brand-mark{border-radius:2px}
+body[data-theme="elegan"] .brand-mark{border-radius:50%;background:linear-gradient(135deg,#D4AF6E,#9c7a3c)}
+body[data-theme="futuristic"] .brand-mark{background:linear-gradient(135deg,#22D3EE,#8B5CF6);border-radius:10px}
+.brand-name{font-size:17px;font-weight:800;letter-spacing:-.4px;color:var(--ink-strong)}
+body[data-theme="elegan"] .brand-name{font-family:var(--font-display);font-weight:600;letter-spacing:.5px}
+.brand-name em{font-style:normal;color:var(--accent)}
+.ws-pill{
+  margin:4px 12px 12px;padding:9px 12px;border-radius:var(--r-2);
+  background:var(--surface-2);border:1px solid var(--line-soft);
+  display:flex;align-items:center;gap:10px;
+}
+.ws-ava{
+  width:31px;height:31px;border-radius:var(--r-1);flex-shrink:0;
+  background:var(--accent-soft);color:var(--accent);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--font-mono);font-size:11px;font-weight:700;
+}
+.ws-name{font-size:12px;font-weight:700;color:var(--ink-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ws-plan{font-size:10.5px;color:var(--muted)}
+.nav{flex:1;overflow-y:auto;padding:0 12px 14px;display:flex;flex-direction:column;gap:2px}
+.nav-label{
+  font-family:var(--font-mono);font-size:9.5px;font-weight:700;
+  letter-spacing:1.6px;text-transform:uppercase;color:var(--faint);
+  padding:14px 10px 5px;display:flex;align-items:center;justify-content:space-between;
+}
+.nav-tag{font-size:8.5px;padding:2px 6px;border-radius:4px;background:var(--warn-bg);color:var(--warn);letter-spacing:.5px}
+.nav-item{
+  display:flex;align-items:center;gap:10px;
+  padding:8px 12px;border-radius:var(--r-2);
+  font-size:13px;font-weight:var(--nav-weight);color:var(--muted);
+  border:1px solid transparent;cursor:pointer;text-align:left;width:100%;
+  transition:all .16s;
+}
+body[data-theme="minimalis"] .nav-item{border-radius:var(--r-1)}
+.nav-item:hover{background:var(--surface-hover);color:var(--ink-strong)}
+.nav-item.on{background:var(--accent-soft);color:var(--accent);border-color:var(--line);font-weight:600}
+body[data-theme="minimalis"] .nav-item.on{border-color:var(--ink);box-shadow:inset 3px 0 0 var(--ink);border-radius:0}
+.nav-item .ico{width:17px;height:17px;flex-shrink:0}
+.nav-item .cnt{
+  margin-left:auto;font-family:var(--font-mono);font-size:10px;
+  padding:1px 7px;border-radius:99px;
+  background:var(--surface-2);border:1px solid var(--line-soft);color:var(--muted);
+}
+.nav-item.on .cnt{background:var(--accent);color:#fff;border-color:transparent}
+.side-foot{padding:12px 16px;border-top:1px solid var(--line);font-family:var(--font-mono);font-size:10px;color:var(--faint);text-align:center}
+
+/* MAIN */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.vhead{
+  padding:18px 26px 14px;flex-shrink:0;
+  background:var(--surface);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);
+  border-bottom:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+}
+.vhead h1{
+  font-family:var(--font-display);
+  font-size:20px;font-weight:800;letter-spacing:-.4px;color:var(--ink-strong);
+  display:flex;align-items:center;gap:10px;
+}
+body[data-theme="minimalis"] .vhead h1{text-transform:var(--head-case);letter-spacing:.06em;font-size:17px;font-weight:700}
+body[data-theme="elegan"] .vhead h1{font-weight:600;letter-spacing:.2px}
+.vhead p{font-size:12px;color:var(--muted);margin-top:2px}
+.vhead-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sel{
+  padding:7px 12px;border-radius:var(--r-2);
+  background:var(--surface-solid);border:1px solid var(--line);
+  font-size:12.5px;font-weight:500;cursor:pointer;
+}
+.sel:focus{outline:none;border-color:var(--accent)}
+.vbody{flex:1;overflow-y:auto;padding:22px 26px 40px}
+
+/* ======================= CALENDAR ======================= */
+.cal-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  background:var(--surface-solid);border:1px solid var(--line);
+  border-radius:var(--r-3);padding:11px 16px;box-shadow:var(--sh-1);margin-bottom:16px;
+}
+.cal-nav{display:flex;align-items:center;gap:10px}
+.cal-arrow{
+  width:31px;height:31px;border-radius:var(--r-1);
+  background:var(--surface-2);border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;color:var(--ink);
+}
+.cal-arrow:hover{border-color:var(--accent);color:var(--accent)}
+.cal-month{font-size:15px;font-weight:700;color:var(--ink-strong);min-width:150px;text-align:center}
+body[data-theme="elegan"] .cal-month{font-family:var(--font-display);font-size:17px}
+.cal-legend{display:flex;gap:14px;font-size:11.5px;color:var(--muted);flex-wrap:wrap}
+.cal-legend span{display:inline-flex;align-items:center;gap:6px}
+.cal-legend i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.cal-grid-wrap{
+  background:var(--surface-solid);border:1px solid var(--line);
+  border-radius:var(--r-3);overflow:hidden;box-shadow:var(--sh-1);
+}
+body[data-theme="futuristic"] .cal-grid-wrap{box-shadow:var(--sh-2)}
+.cal-dow{display:grid;grid-template-columns:repeat(7,1fr);background:var(--surface-2);border-bottom:1px solid var(--line)}
+.cal-dow div{
+  padding:9px 4px;text-align:center;
+  font-family:var(--font-mono);font-size:10.5px;font-weight:700;
+  letter-spacing:1px;text-transform:uppercase;color:var(--muted);
+}
+.cal-cells{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;background:var(--line)}
+body[data-theme="minimalis"] .cal-cells{background:var(--line)}
+.cell{
+  background:var(--surface-solid);min-height:106px;padding:7px 7px 6px;
+  display:flex;flex-direction:column;position:relative;cursor:pointer;
+  transition:background .15s;
+}
+.cell:hover{background:var(--surface-hover)}
+.cell.out{background:var(--surface-2);opacity:.5}
+.cell.past{opacity:.62}
+.cell.today{background:var(--accent-soft)}
+body[data-theme="futuristic"] .cell.today{box-shadow:inset 0 0 0 1px var(--accent)}
+.cell-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:5px}
+.cell-num{
+  width:23px;height:23px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:600;color:var(--muted);
+}
+.cell.today .cell-num{background:var(--accent);color:#fff;font-weight:700;box-shadow:0 0 10px var(--glow)}
+.cell-add{
+  opacity:0;width:19px;height:19px;border-radius:5px;
+  background:var(--accent);color:#fff;font-size:13px;line-height:1;
+  display:flex;align-items:center;justify-content:center;
+  transform:scale(.85);transition:all .15s;
+}
+.cell:hover .cell-add{opacity:1;transform:scale(1)}
+.cell-tasks{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+.chip{
+  display:flex;align-items:center;gap:5px;
+  padding:3.5px 7px;border-radius:var(--chip-radius);
+  border:1px solid var(--line);background:var(--surface-solid);
+  box-shadow:var(--sh-1);font-size:10.5px;text-align:left;
+  overflow:hidden;white-space:nowrap;transition:all .15s;
+}
+.chip:hover{transform:translateY(-1px);box-shadow:var(--sh-2);border-color:var(--accent)}
+.chip::before{content:"";width:3px;align-self:stretch;border-radius:99px;background:var(--pc,#888);flex-shrink:0}
+.chip .t{font-family:var(--font-mono);font-size:9.5px;font-weight:700;color:var(--faint)}
+.chip .n{font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+.chip svg{width:12px;height:12px;flex-shrink:0;color:var(--pc,#888)}
+.chip-more{font-family:var(--font-mono);font-size:9.5px;color:var(--muted);padding-left:4px}
+
+/* ======================= SOCIAL ACCOUNTS ======================= */
+.met-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:13px;margin-bottom:22px}
+.met{
+  background:var(--surface-solid);border:1px solid var(--line);
+  border-radius:var(--r-3);padding:15px 17px;box-shadow:var(--sh-1);
+  display:flex;flex-direction:column;gap:5px;
+}
+.met-l{font-size:11.5px;color:var(--muted);font-weight:500;display:flex;justify-content:space-between}
+.met-v{font-family:var(--font-mono);font-size:21px;font-weight:700;color:var(--ink-strong);letter-spacing:-.5px}
+.met-t{font-size:10.5px;color:var(--ok);font-weight:600}
+.sec-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.sec-head h2{font-family:var(--font-display);font-size:15px;font-weight:700;color:var(--ink-strong)}
+.acc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:15px;margin-bottom:24px}
+.acc{
+  background:var(--surface-solid);border:1px solid var(--line);
+  border-radius:var(--r-3);padding:17px;box-shadow:var(--sh-1);
+  display:flex;flex-direction:column;gap:13px;transition:all .18s;
+}
+.acc:hover{box-shadow:var(--sh-2);border-color:var(--accent)}
+.acc-top{display:flex;align-items:center;gap:12px}
+.ava{
+  width:43px;height:43px;border-radius:50%;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+  color:#fff;font-weight:800;font-size:14px;position:relative;
+}
+.ava .mini{
+  position:absolute;bottom:-3px;right:-3px;width:17px;height:17px;border-radius:50%;
+  border:2px solid var(--surface-solid);
+  display:flex;align-items:center;justify-content:center;color:#fff;
+}
+.ava .mini svg{width:9px;height:9px}
+.acc-id{flex:1;min-width:0}
+.acc-name{font-size:13.5px;font-weight:700;color:var(--ink-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc-type{font-size:11px;color:var(--muted)}
+.badge{
+  font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:99px;
+  display:inline-flex;align-items:center;gap:5px;
+}
+.badge.ok{background:var(--ok-bg);color:var(--ok)}
+.acc-stats{
+  display:flex;justify-content:space-between;align-items:center;
+  background:var(--surface-2);border-radius:var(--r-2);padding:9px 12px;
+}
+.acc-stats div{display:flex;flex-direction:column}
+.acc-stats b{font-family:var(--font-mono);font-size:12px;color:var(--ink-strong)}
+.acc-stats small{font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.acc-act{display:flex;justify-content:flex-end;gap:7px;margin-top:auto}
+.more-banner{
+  border:1px dashed var(--line);border-radius:var(--r-3);
+  background:var(--surface-solid);padding:24px;
+  display:flex;flex-direction:column;align-items:center;gap:11px;text-align:center;
+}
+.more-banner h3{font-family:var(--font-display);font-size:14.5px;font-weight:700;color:var(--ink-strong)}
+.more-banner p{font-size:12px;color:var(--muted);max-width:460px}
+.plat-row{display:flex;gap:11px;flex-wrap:wrap;justify-content:center}
+.plat{
+  width:42px;height:42px;border-radius:50%;position:relative;
+  background:var(--surface-2);border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;transition:all .18s;
+}
+.plat:hover{transform:scale(1.09);border-color:var(--accent);background:var(--accent-soft)}
+.plat .pro{
+  position:absolute;top:-5px;right:-7px;
+  font-family:var(--font-mono);font-size:8px;font-weight:800;
+  background:var(--accent);color:#fff;padding:1px 4px;border-radius:4px;
+}
+
+/* ======================= MODALS ======================= */
+.overlay{
+  position:fixed;inset:0;z-index:200;display:none;
+  align-items:center;justify-content:center;padding:18px;
+  background:rgba(0,0,0,.66);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);
+}
+.overlay.open{display:flex;animation:ovIn .18s ease-out}
+@keyframes ovIn{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:scale(1)}}
+.dialog{
+  width:100%;max-width:760px;max-height:90vh;
+  background:var(--surface-solid);border:1px solid var(--line);
+  border-radius:var(--r-4);box-shadow:var(--sh-3);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.dlg-head{
+  padding:16px 22px;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.dlg-head h3{font-family:var(--font-display);font-size:15.5px;font-weight:800;color:var(--ink-strong);display:flex;align-items:center;gap:9px}
+.dlg-x{
+  width:31px;height:31px;border-radius:50%;
+  background:var(--surface-2);color:var(--muted);
+  display:flex;align-items:center;justify-content:center;
+}
+.dlg-x:hover{color:var(--ink);background:var(--surface-hover)}
+.wiz-nav{display:flex;gap:7px;padding:9px 16px;background:var(--surface-2);border-bottom:1px solid var(--line)}
+.wiz-tab{
+  flex:1;display:flex;align-items:center;gap:8px;
+  padding:7px 11px;border-radius:var(--r-2);
+  font-size:11.5px;font-weight:600;color:var(--muted);
+  border:1px solid transparent;cursor:pointer;
+}
+.wiz-tab.on{background:var(--surface-solid);color:var(--accent);border-color:var(--line);box-shadow:var(--sh-1)}
+.wiz-tab.done{color:var(--ok)}
+.wiz-tab .n{
+  width:19px;height:19px;border-radius:50%;flex-shrink:0;
+  border:1px solid var(--line);background:var(--surface-solid);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--font-mono);font-size:10px;
+}
+.wiz-tab.on .n{background:var(--accent);color:#fff;border-color:var(--accent)}
+.wiz-tab.done .n{background:var(--ok);color:#fff;border-color:var(--ok)}
+.dlg-body{padding:22px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:16px}
+.pane{display:none;flex-direction:column;gap:15px}
+.pane.on{display:flex}
+.pane-title b{display:block;font-size:13.5px;color:var(--ink-strong)}
+.pane-title span{font-size:11.5px;color:var(--muted)}
+.pick-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:13px}
+.pick{
+  border:2px solid var(--line);border-radius:var(--r-3);
+  background:var(--surface-solid);padding:11px;cursor:pointer;
+  display:flex;flex-direction:column;gap:8px;transition:all .15s;
+}
+.pick:hover{border-color:var(--accent)}
+.pick.on{border-color:var(--accent);background:var(--accent-soft)}
+.thumb{
+  height:106px;border-radius:var(--r-2);position:relative;
+  background:linear-gradient(135deg,#1e293b,#0f172a);
+  display:flex;align-items:center;justify-content:center;font-size:26px;
+}
+.thumb .dur{
+  position:absolute;bottom:6px;right:6px;
+  background:rgba(0,0,0,.78);color:#fff;
+  font-family:var(--font-mono);font-size:9.5px;padding:2px 6px;border-radius:4px;
+}
+.pick b{font-size:12px;color:var(--ink-strong)}
+.pick small{font-size:10.5px;color:var(--muted)}
+.confirm-grid{display:grid;grid-template-columns:225px 1fr;gap:15px}
+@media (max-width:640px){.confirm-grid{grid-template-columns:1fr}}
+.preview-vid{
+  background:#020617;border:1px solid var(--line);border-radius:var(--r-3);
+  height:255px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  color:#fff;position:relative;gap:6px;
+}
+.preview-vid .cap{
+  position:absolute;left:8px;right:8px;bottom:8px;
+  background:rgba(0,0,0,.72);border-radius:7px;padding:6px 10px;
+  font-size:10.5px;font-weight:600;
+}
+.score-box{
+  background:var(--surface-2);border:1px solid var(--line);
+  border-radius:var(--r-3);padding:16px;display:flex;flex-direction:column;gap:13px;
+}
+.score-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.score-big{font-family:var(--font-mono);font-size:25px;font-weight:700;color:var(--accent)}
+.score-dims{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+.score-dims div{background:var(--surface-solid);border:1px solid var(--line);border-radius:var(--r-1);padding:8px 4px}
+.score-dims b{display:block;font-size:14.5px;color:var(--ok)}
+.score-dims small{font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+.insight{
+  font-size:11.5px;color:var(--ink);background:var(--surface-solid);
+  border:1px solid var(--line);border-radius:var(--r-2);padding:10px 12px;
+}
+.f-row{display:flex;flex-direction:column;gap:6px}
+.f-label{font-size:11.5px;font-weight:700;color:var(--ink-strong)}
+.pill-row{display:flex;gap:9px;flex-wrap:wrap}
+.pill{
+  display:flex;align-items:center;gap:7px;
+  padding:7px 13px;border-radius:var(--r-2);
+  border:1.5px solid var(--line);background:var(--surface-solid);
+  font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;
+}
+.pill.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.ta{
+  width:100%;min-height:104px;padding:11px 12px;border-radius:var(--r-2);
+  background:var(--surface-solid);border:1px solid var(--line);resize:vertical;line-height:1.55;
+}
+.ta:focus{outline:none;border-color:var(--accent)}
+.ta-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{
+  font-family:var(--font-mono);font-size:10px;color:var(--accent);
+  background:var(--accent-soft);border:1px solid var(--line-soft);
+  padding:2.5px 8px;border-radius:5px;
+}
+.dt-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:11px}
+@media (max-width:640px){.dt-row{grid-template-columns:1fr}}
+.in{
+  padding:8px 12px;border-radius:var(--r-2);
+  background:var(--surface-solid);border:1px solid var(--line);width:100%;
+}
+.in:focus{outline:none;border-color:var(--accent)}
+.dlg-foot{
+  padding:14px 22px;border-top:1px solid var(--line);
+  background:var(--surface-2);
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+.dlg-foot .grp{display:flex;gap:8px}
+.connect-list{display:flex;flex-direction:column;gap:10px}
+.connect-row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  border:1px solid var(--line);border-radius:var(--r-3);
+  padding:12px 14px;cursor:pointer;transition:all .15s;background:var(--surface-solid);
+}
+.connect-row:hover{border-color:var(--accent);box-shadow:var(--sh-1)}
+.connect-row .l{display:flex;align-items:center;gap:12px}
+.connect-row .ic{
+  width:36px;height:36px;border-radius:50%;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:12px;
+}
+.connect-row b{display:block;font-size:13px;color:var(--ink-strong)}
+.connect-row small{font-size:11px;color:var(--muted)}
+
+/* TOAST */
+.toast{
+  position:fixed;bottom:22px;right:22px;z-index:300;
+  background:var(--surface-solid);border:1px solid var(--line);
+  border-radius:var(--r-3);box-shadow:var(--sh-3);
+  padding:13px 18px;display:flex;align-items:center;gap:10px;
+  font-size:12.5px;font-weight:600;color:var(--ink-strong);
+  transform:translateY(90px);opacity:0;transition:all .3s cubic-bezier(.16,1,.3,1);
+  max-width:min(420px,calc(100vw - 44px));
+}
+.toast.show{transform:translateY(0);opacity:1}
+.toast i{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--glow);flex-shrink:0}
+
+/* MOBILE */
+.menu-btn{display:none}
+@media (max-width:860px){
+  .menu-btn{display:inline-flex}
+  .sidebar{position:fixed;inset:0 auto 0 0;z-index:150;transform:translateX(-105%);box-shadow:var(--sh-3)}
+  .sidebar.open{transform:translateX(0)}
+  .vbody{padding:16px 14px 40px}
+  .vhead{padding:14px 16px}
+  .cell{min-height:74px}
+  .chip .n{display:none}
+}
+.scrim{position:fixed;inset:0;z-index:140;background:rgba(0,0,0,.5);display:none}
+.scrim.show{display:block}
+</style>
+</head>
+<body data-theme="pro">
+
+<!-- ================= LAB BAR ================= -->
+<header class="lab-bar">
+  <div class="lab-identity">
+    <span class="lab-chip"><span class="dot"></span>Design Lab v2</span>
+    <div class="style-switch" role="tablist" aria-label="Kategori gaya">
+      <button class="style-btn on" data-t="pro" onclick="setTheme('pro')">1 · Pro</button>
+      <button class="style-btn" data-t="minimalis" onclick="setTheme('minimalis')">2 · Minimalis</button>
+      <button class="style-btn" data-t="elegan" onclick="setTheme('elegan')">3 · Pro + Elegan</button>
+      <button class="style-btn" data-t="futuristic" onclick="setTheme('futuristic')">4 · Pro + Futuristic + UF</button>
+    </div>
+  </div>
+  <div class="lab-actions">
+    <button class="btn btn-ghost" onclick="openWizard()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>Test Wizard</button>
+    <button class="btn btn-primary" onclick="setTheme(nextTheme())">Gaya Berikutnya ↻</button>
+  </div>
+</header>
+
+<div class="scrim" id="scrim" onclick="toggleDrawer(false)"></div>
+
+<div class="shell">
+  <!-- ================= SIDEBAR ================= -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-mark"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
+      <span class="brand-name">shortscraft<em>.</em></span>
+    </div>
+    <div class="ws-pill">
+      <div class="ws-ava">SF</div>
+      <div style="min-width:0">
+        <div class="ws-name">Studio Fahmi</div>
+        <div class="ws-plan">Creator Pro · <span style="color:var(--ok)">●</span> aktif</div>
+      </div>
+    </div>
+    <nav class="nav">
+      <div class="nav-label">Workspace</div>
+      <button class="nav-item" onclick="toast('Dashboard — di luar scope preview ini')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>Dashboard
+      </button>
+      <button class="nav-item" onclick="toast('Clip Generator — di luar scope preview ini')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg>Clip Generator
+      </button>
+      <button class="nav-item" onclick="toast('My Projects — di luar scope preview ini')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>My Projects<span class="cnt">14</span>
+      </button>
+
+      <div class="nav-label">Publish <span class="nav-tag">BARU</span></div>
+      <button class="nav-item on" id="nav-cal" onclick="switchView('calendar')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Calendar<span class="cnt" id="nav-cal-cnt">4</span>
+      </button>
+      <button class="nav-item" id="nav-soc" onclick="switchView('social')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>Social Accounts<span class="cnt">3</span>
+      </button>
+
+      <div class="nav-label">Config</div>
+      <button class="nav-item" onclick="toast('Plans & Billing — di luar scope preview ini')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><path d="M1 10h22"/></svg>Plans &amp; Billing
+      </button>
+      <button class="nav-item" onclick="toast('Settings — di luar scope preview ini')">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings
+      </button>
+    </nav>
+    <div class="side-foot">ShortsCraft v2.4 · preview statis</div>
+  </aside>
+
+  <!-- ================= MAIN ================= -->
+  <main class="main">
+    <!-- VIEW: CALENDAR -->
+    <section id="view-calendar">
+      <div class="vhead">
+        <div>
+          <h1>Publishing Calendar <span class="lab-chip" style="font-size:9px">Opus Auto-Post</span></h1>
+          <p>Jadwalkan publikasi otomatis ke TikTok, Instagram Reels, dan YouTube Shorts.</p>
+        </div>
+        <div class="vhead-tools">
+          <select class="sel" title="Timezone">
+            <option>GMT+07:00 · Jakarta</option>
+            <option>GMT+08:00 · Singapore</option>
+            <option>UTC</option>
+            <option>GMT-04:00 · New York</option>
+          </select>
+          <select class="sel" id="cal-filter" onchange="renderCalendar()">
+            <option value="all">Semua Platform</option>
+            <option value="tiktok">TikTok</option>
+            <option value="instagram">Instagram</option>
+            <option value="youtube">YouTube</option>
+          </select>
+          <button class="btn btn-primary" onclick="openWizard()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>Schedule Post</button>
+        </div>
+      </div>
+      <div class="vbody">
+        <div class="cal-bar">
+          <div class="cal-nav">
+            <button class="cal-arrow" onclick="toast('Navigasi: Agustus 2026')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 18l-6-6 6-6"/></svg></button>
+            <div class="cal-month">September 2026</div>
+            <button class="cal-arrow" onclick="toast('Navigasi: Oktober 2026')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 18l6-6-6-6"/></svg></button>
+            <button class="btn btn-ghost btn-sm" onclick="toast('Kembali ke hari ini · 10 Sep 2026')">Today</button>
+          </div>
+          <div class="cal-legend" id="cal-legend"></div>
+        </div>
+        <div class="cal-grid-wrap">
+          <div class="cal-dow">
+            <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+          </div>
+          <div class="cal-cells" id="cal-cells"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: SOCIAL -->
+    <section id="view-social" style="display:none">
+      <div class="vhead">
+        <div>
+          <h1>Connected Social Accounts <span class="lab-chip" style="font-size:9px">Managed</span></h1>
+          <p>Kelola akun terhubung untuk auto-publish dari pipeline ShortsCraft.</p>
+        </div>
+        <div class="vhead-tools">
+          <select class="sel" id="acc-filter" onchange="renderAccounts()">
+            <option value="all">Semua Platform (3)</option>
+            <option value="tiktok">TikTok (1)</option>
+            <option value="instagram">Instagram (1)</option>
+            <option value="youtube">YouTube (1)</option>
+          </select>
+          <button class="btn btn-primary" onclick="openConnect()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>Add Account</button>
+        </div>
+      </div>
+      <div class="vbody">
+        <div class="met-grid">
+          <div class="met"><div class="met-l">Akun Terhubung <span>⚡</span></div><div class="met-v">3 / 8</div><div class="met-t">● 3 platform aktif</div></div>
+          <div class="met"><div class="met-l">Total Audience <span>👥</span></div><div class="met-v">84.8K</div><div class="met-t">↑ +14.2% bulan ini</div></div>
+          <div class="met"><div class="met-l">Post Terjadwal <span>📅</span></div><div class="met-v" id="met-sched">4</div><div class="met-t">● antrean siap</div></div>
+          <div class="met"><div class="met-l">Delivery Rate <span>🛡️</span></div><div class="met-v">99.4%</div><div class="met-t">Upload-Post API ready</div></div>
+        </div>
+        <div class="sec-head">
+          <h2>Channel Terhubung</h2>
+          <span style="font-size:11.5px;color:var(--muted)">Otentikasi OAuth aman via Upload-Post</span>
+        </div>
+        <div class="acc-grid" id="acc-grid"></div>
+        <div class="more-banner">
+          <h3>Tersedia 8 Integrasi Platform</h3>
+          <p>Tingkatkan jangkauan dengan multi-publishing serentak. Platform tambahan menunggu verifikasi dukungan vendor.</p>
+          <div class="plat-row">
+            <button class="plat" title="Facebook Page" onclick="openConnect()"><svg width="17" height="17" viewBox="0 0 24 24" fill="#1877F2"><path d="M24 12.07C24 5.44 18.63.07 12 .07S0 5.44 0 12.07c0 5.99 4.39 10.95 10.13 11.85v-8.38H7.08v-3.47h3.05V9.43c0-3.01 1.79-4.67 4.53-4.67 1.31 0 2.69.24 2.69.24v2.95h-1.52c-1.49 0-1.95.93-1.95 1.87v2.25h3.33l-.53 3.47h-2.8v8.38C19.61 23.02 24 18.06 24 12.07z"/></svg></button>
+            <button class="plat" title="X (Twitter)" onclick="openConnect()"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24h-6.66l-5.21-6.82-5.97 6.82H1.68l7.73-8.84L1.25 2.25h6.83l4.71 6.23zm-1.16 17.52h1.83L7.08 4.13H5.12z"/></svg></button>
+            <button class="plat" title="LinkedIn" onclick="openConnect()"><svg width="15" height="15" viewBox="0 0 24 24" fill="#0A66C2"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.46 8.76c.92 0 1.66-.74 1.66-1.66 0-.91-.74-1.66-1.66-1.66-.92 0-1.66.75-1.66 1.66m1.4 9.74v-8.37H5.06v8.37h2.8z"/></svg></button>
+            <button class="plat" title="Pinterest (Pro)" onclick="openConnect()"><span class="pro">PRO</span><svg width="15" height="15" viewBox="0 0 24 24" fill="#E60023"><path d="M12 0a12 12 0 0 0-4.37 23.18c-.06-.97-.12-2.46.03-3.52l1.04-4.42s-.26-.53-.26-1.32c0-1.24.72-2.16 1.61-2.16.76 0 1.13.57 1.13 1.26 0 .77-.49 1.91-.74 2.97-.21.89.44 1.61 1.32 1.61 1.58 0 2.8-1.67 2.8-4.08 0-2.13-1.53-3.62-3.72-3.62-2.54 0-4.03 1.9-4.03 3.87 0 .77.29 1.59.66 2.04.07.09.08.17.06.26-.07.28-.22.89-.25 1.01-.04.16-.13.2-.3.12-1.12-.52-1.82-2.16-1.82-3.48 0-2.83 2.06-5.43 5.93-5.43 3.12 0 5.54 2.22 5.54 5.19 0 3.1-1.95 5.59-4.66 5.59-.91 0-1.77-.47-2.06-1.03l-.56 2.14c-.2.78-.75 1.76-1.12 2.36A12 12 0 1 0 12 0z"/></svg></button>
+            <button class="plat" title="Bluesky (Pro)" onclick="openConnect()"><span class="pro">PRO</span><svg width="15" height="15" viewBox="0 0 24 24" fill="#0284C7"><path d="M12 10.8c-1.09-2.11-4.05-6.05-6.8-7.99C2.57 1.01 1.56 1.53.98 2.08.26 2.76 0 3.96 0 5.17c0 1.2.57 9.87 1 11.23.96 3.02 4.19 3.84 7.23 3.33-5.32 1.97-6.52 5.76-3.67 8.71 4.54 4.7 6.84-1.42 7.44-3.33.6 1.91 2.89 8.03 7.44 3.33 2.85-2.95 1.65-6.74-3.67-8.71 3.04.51 6.27-.31 7.23-3.33.43-1.36 1-10.03 1-11.23 0-1.21-.26-2.41-.98-3.09-.59-.55-1.59-1.07-4.22.72C16.05 4.75 13.09 8.69 12 10.8z"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ================= MODAL: WIZARD ================= -->
+<div class="overlay" id="m-wiz">
+  <div class="dialog">
+    <div class="dlg-head">
+      <h3><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span id="wiz-title">Step 1 · Select Project</span></h3>
+      <button class="dlg-x" onclick="closeModal('m-wiz')">✕</button>
+    </div>
+    <div class="wiz-nav">
+      <button class="wiz-tab on" id="wt1" onclick="goStep(1)"><span class="n">1</span>Project</button>
+      <button class="wiz-tab" id="wt2" onclick="goStep(2)"><span class="n">2</span>Clip</button>
+      <button class="wiz-tab" id="wt3" onclick="goStep(3)"><span class="n">3</span>Confirm &amp; Score</button>
+      <button class="wiz-tab" id="wt4" onclick="goStep(4)"><span class="n">4</span>Schedule</button>
+    </div>
+    <div class="dlg-body">
+      <!-- STEP 1 -->
+      <div class="pane on" id="wp1">
+        <div class="pane-title"><b>Pilih project sumber video</b><span>Project yang berisi klip untuk dijadwalkan.</span></div>
+        <div class="pick-grid">
+          <div class="pick on" onclick="pickOne(this,'pick-project')"><div class="thumb">🎙️<span class="dur">42:15</span></div><b>Podcast Tech Ep. 42</b><small>6 klip siap · 2 hari lalu</small></div>
+          <div class="pick" onclick="pickOne(this,'pick-project')"><div class="thumb">📈<span class="dur">18:40</span></div><b>Growth Hacking 2026</b><small>4 klip siap · 5 hari lalu</small></div>
+          <div class="pick" onclick="pickOne(this,'pick-project')"><div class="thumb">🤖<span class="dur">26:10</span></div><b>AI Agent Automation</b><small>8 klip siap · 1 minggu lalu</small></div>
+        </div>
+      </div>
+      <!-- STEP 2 -->
+      <div class="pane" id="wp2">
+        <div class="pane-title"><b>Pilih klip vertikal 9:16</b><span>Hasil potong otomatis dari project terpilih.</span></div>
+        <div class="pick-grid">
+          <div class="pick on" onclick="pickOne(this,'pick-clip')"><div class="thumb" style="height:132px">🎬<span class="dur">00:58</span></div><b>#1 Tips AI Viral</b><small>Virality 97</small></div>
+          <div class="pick" onclick="pickOne(this,'pick-clip')"><div class="thumb" style="height:132px">💡<span class="dur">01:14</span></div><b>#2 Cara Cepat Cuan</b><small>Virality 91</small></div>
+          <div class="pick" onclick="pickOne(this,'pick-clip')"><div class="thumb" style="height:132px">🚀<span class="dur">00:45</span></div><b>#3 Setup Workstation</b><small>Virality 86</small></div>
+        </div>
+      </div>
+      <!-- STEP 3 -->
+      <div class="pane" id="wp3">
+        <div class="pane-title"><b>Konfirmasi klip &amp; prediksi virality</b><span>Analisis hook, flow, engagement, dan trend.</span></div>
+        <div class="confirm-grid">
+          <div class="preview-vid">▶️<span style="font-family:var(--font-mono);font-size:10.5px">00:58 · 9:16</span><div class="cap">"Kalau kamu masih potong video manual di 2026..."</div></div>
+          <div class="score-box">
+            <div class="score-top">
+              <div><div style="font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted)">AI Virality Score</div><div class="score-big">97<span style="font-size:13px;color:var(--muted)">/100</span></div></div>
+              <span class="badge ok">Potensi trending tinggi</span>
+            </div>
+            <div class="score-dims">
+              <div><b>A-</b><small>Hook</small></div>
+              <div><b>A</b><small>Flow</small></div>
+              <div><b>A+</b><small>Engagement</small></div>
+              <div><b>A</b><small>Trend</small></div>
+            </div>
+            <div class="insight">💡 <b>AI Insight:</b> Hook 3 detik pertama kuat — kontras masalah vs solusi langsung terasa. Subtitle kinetik menjaga retensi sampai detik ke-45.</div>
+          </div>
+        </div>
+      </div>
+      <!-- STEP 4 -->
+      <div class="pane" id="wp4">
+        <div class="f-row">
+          <span class="f-label">Channel tujuan (multi-select)</span>
+          <div class="pill-row">
+            <button class="pill on" onclick="this.classList.toggle('on')">✓ TikTok · @shortscraft_id</button>
+            <button class="pill on" onclick="this.classList.toggle('on')">✓ Instagram · @shortscraft.official</button>
+            <button class="pill on" onclick="this.classList.toggle('on')">✓ YouTube · ShortsCraft Studio</button>
+          </div>
+        </div>
+        <div class="f-row">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="f-label">Caption &amp; AI hashtags</span>
+            <button style="font-size:11px;font-weight:700;color:var(--accent)" onclick="toast('Regenerate caption dengan AI…')">✨ Regenerate AI Caption</button>
+          </div>
+          <textarea class="ta" id="wiz-caption">3 Rahasia gila bikin 10 video shorts viral dari 1 video panjang tanpa ribet edit seharian! 🚀
+
+Simak tutorial lengkapnya sampai habis ya! 🔥
+
+#TipsMiliarder #BisnisOnline #AIVideoStudio</textarea>
+          <div class="ta-foot">
+            <div class="tags"><span class="tag">#TipsMiliarder</span><span class="tag">#BisnisOnline</span><span class="tag">#AIVideoStudio</span></div>
+            <span style="font-family:var(--font-mono)"><span id="cap-count">0</span> / 2.200</span>
+          </div>
+        </div>
+        <div class="dt-row">
+          <div class="f-row"><span class="f-label">Tanggal tayang</span><input type="date" class="in" id="wiz-date" min="2026-09-10" value="2026-09-11"></div>
+          <div class="f-row"><span class="f-label">Jam posting</span><input type="time" class="in" id="wiz-time" value="12:00"></div>
+          <div class="f-row"><span class="f-label">Zona waktu</span>
+            <select class="in"><option>GMT+07:00 · Jakarta</option><option>GMT+08:00 · Singapore</option></select>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn btn-ghost" id="wiz-back" onclick="goStep(step-1)" style="visibility:hidden">← Kembali</button>
+      <div class="grp">
+        <button class="btn btn-ghost" onclick="closeModal('m-wiz')">Batal</button>
+        <button class="btn btn-primary" id="wiz-next" onclick="wizNext()">Lanjut ke Pilih Klip →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= MODAL: DETAIL TASK ================= -->
+<div class="overlay" id="m-detail">
+  <div class="dialog" style="max-width:470px">
+    <div class="dlg-head"><h3>Task Posting Terjadwal</h3><button class="dlg-x" onclick="closeModal('m-detail')">✕</button></div>
+    <div class="dlg-body">
+      <div style="display:flex;align-items:center;gap:11px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-2);padding:12px">
+        <div style="width:40px;height:40px;border-radius:var(--r-1);background:#0f172a;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0">🎬</div>
+        <div style="flex:1;min-width:0">
+          <div id="dt-title" style="font-weight:700;font-size:13px;color:var(--ink-strong)">—</div>
+          <div id="dt-sub" style="font-size:11px;color:var(--muted)">—</div>
+        </div>
+        <span class="badge ok">Scheduled</span>
+      </div>
+      <div class="f-row">
+        <span class="f-label">Caption yang akan diposting</span>
+        <div style="background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-2);padding:10px 12px;font-size:11.5px;line-height:1.55;color:var(--ink)">"3 Rahasia gila bikin 10 video shorts viral dari 1 video panjang tanpa ribet edit seharian! Simak tutorial lengkapnya…"</div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted)">
+        <span>Target: <b id="dt-when" style="color:var(--ink-strong)">—</b></span>
+        <span>TZ: <b style="color:var(--ink-strong)">Asia/Jakarta</b></span>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn btn-danger" id="dt-cancel" onclick="cancelTask()">Batalkan Jadwal</button>
+      <button class="btn btn-ghost" onclick="closeModal('m-detail')">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= MODAL: CONNECT ================= -->
+<div class="overlay" id="m-connect">
+  <div class="dialog" style="max-width:510px">
+    <div class="dlg-head"><h3>Hubungkan Akun Media Sosial</h3><button class="dlg-x" onclick="closeModal('m-connect')">✕</button></div>
+    <div class="dlg-body">
+      <p style="font-size:12px;color:var(--muted)">Anda akan diarahkan ke halaman otentikasi resmi via gateway Upload-Post (branded connect page).</p>
+      <div class="connect-list">
+        <div class="connect-row" onclick="simulateConnect('TikTok')">
+          <div class="l"><div class="ic" style="background:#FE2C55">TT</div><div><b>TikTok</b><small>Direct feed posting &amp; Inbox support</small></div></div>
+          <span class="btn btn-ghost btn-sm">Connect →</span>
+        </div>
+        <div class="connect-row" onclick="simulateConnect('Instagram')">
+          <div class="l"><div class="ic" style="background:linear-gradient(45deg,#f09433,#dc2743,#bc1888)">IG</div><div><b>Instagram</b><small>Business / Creator Reels publishing</small></div></div>
+          <span class="btn btn-ghost btn-sm">Connect →</span>
+        </div>
+        <div class="connect-row" onclick="simulateConnect('YouTube')">
+          <div class="l"><div class="ic" style="background:#FF0000">YT</div><div><b>YouTube Channel</b><small>Shorts automation &amp; public scheduling</small></div></div>
+          <span class="btn btn-ghost btn-sm">Connect →</span>
+        </div>
+      </div>
+    </div>
+    <div class="dlg-foot" style="justify-content:flex-end">
+      <button class="btn btn-ghost" onclick="closeModal('m-connect')">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"><i></i><span id="toast-msg">—</span></div>
+
+<script>
+/* ================= DATA ================= */
+const PLATFORMS = {
+  tiktok:    { label:'TikTok',    color:'var(--tt)' },
+  instagram: { label:'Instagram', color:'var(--ig)' },
+  youtube:   { label:'YouTube',   color:'var(--yt)' },
+};
+const ICONS = {
+  tiktok:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.59 6.69a4.79 4.79 0 0 1-3.77-4.25V2h-3.45v13.67a2.9 2.9 0 0 1-5.2 1.74 2.9 2.9 0 0 1 3.18-4.51v-3.5a6.33 6.33 0 0 0-5.39 10.69 6.33 6.33 0 0 0 10.86-4.42V8.69a8.18 8.18 0 0 0 4.77 1.52V6.79a4.83 4.83 0 0 1-1-.1z"/></svg>',
+  instagram:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>',
+  youtube:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z"/><polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02" fill="#fff"/></svg>',
+};
+let POSTS = [
+  { id:1, date:'2026-09-11', time:'12:00', platform:'tiktok',    title:'3 Tips Rahasia Virality AI' },
+  { id:2, date:'2026-09-12', time:'15:30', platform:'instagram', title:'10 Shorts dari 1 Podcast' },
+  { id:3, date:'2026-09-15', time:'18:00', platform:'youtube',   title:'Setup Workflow AI Studio 2026' },
+  { id:4, date:'2026-09-18', time:'10:00', platform:'tiktok',    title:'UGC Product Ads Showcase' },
+  { id:5, date:'2026-09-18', time:'14:00', platform:'instagram', title:'Behind The Scenes Opus' },
+];
+const ACCOUNTS = [
+  { id:'tiktok',    name:'@shortscraft_id',        type:'TikTok · Feed & Inbox',        bg:'#FE2C55', ini:'TT', stat:'14.2K', sl:'Followers',  sync:'10 mnt lalu' },
+  { id:'instagram', name:'@shortscraft.official',  type:'Instagram · Reels Creator',    bg:'linear-gradient(45deg,#f09433,#dc2743,#bc1888)', ini:'IG', stat:'28.5K', sl:'Followers', sync:'1 jam lalu' },
+  { id:'youtube',   name:'ShortsCraft Studio',     type:'YouTube · Shorts Channel',     bg:'#FF0000', ini:'YT', stat:'42.1K', sl:'Subscribers', sync:'25 mnt lalu' },
+];
+const TODAY = '2026-09-10';
+
+/* ================= CALENDAR ================= */
+function renderCalendar(){
+  const wrap = document.getElementById('cal-cells');
+  const filter = document.getElementById('cal-filter').value;
+  const cells = [];
+  // Sep 2026: 1 Sep = Selasa; grid mulai Minggu 30 Agu; 5 minggu (35 sel)
+  const seed = [
+    ['out',30],['out',31],[1],[2],[3],[4],[5],
+    [6],[7],[8],[9],['today',10],[11],[12],
+    [13],[14],[15],[16],[17],[18],[19],
+    [20],[21],[22],[23],[24],[25],[26],
+    [27],[28],[29],[30],['out',1],['out',2],['out',3],
+  ];
+  seed.forEach((c,i)=>{
+    const isOut = c[0]==='out', isToday = c[0]==='today';
+    const day = c.length>1 ? c[1] : c[0];
+    const date = '2026-09-' + String(day).padStart(2,'0');
+    const past = !isOut && date < TODAY;
+    const cls = ['cell', isOut?'out':'', isToday?'today':'', past&&!isToday?'past':''].filter(Boolean).join(' ');
+    let tasks = '';
+    if(!isOut){
+      const dayPosts = POSTS.filter(p=>p.date===date && (filter==='all'||p.platform===filter));
+      dayPosts.slice(0,3).forEach(p=>{
+        tasks += `<button class="chip" style="--pc:${PLATFORMS[p.platform].color}" onclick="event.stopPropagation();openDetail(${p.id})">${ICONS[p.platform]}<span class="t">${p.time}</span><span class="n">${p.title}</span></button>`;
+      });
+      if(dayPosts.length>3) tasks += `<span class="chip-more">+${dayPosts.length-3} lainnya</span>`;
+    }
+    const add = (!isOut && !past) ? `<button class="cell-add" title="Tambah task" onclick="event.stopPropagation();openWizard('${date}')">+</button>` : '';
+    const click = (!isOut && !past) ? `onclick="openWizard('${date}')"` : '';
+    cells.push(`<div class="${cls}" ${click}><div class="cell-top"><span class="cell-num">${day}</span>${add}</div><div class="cell-tasks">${tasks}</div></div>`);
+  });
+  wrap.innerHTML = cells.join('');
+
+  // legend + counter
+  const counts = {tiktok:0,instagram:0,youtube:0};
+  POSTS.forEach(p=>counts[p.platform]++);
+  document.getElementById('cal-legend').innerHTML = Object.entries(counts)
+    .map(([k,v])=>`<span><i style="background:${PLATFORMS[k].color}"></i>${PLATFORMS[k].label} (${v})</span>`).join('');
+  document.getElementById('nav-cal-cnt').innerText = POSTS.length;
+  document.getElementById('met-sched').innerText = POSTS.length;
+}
+
+/* ================= SOCIAL ================= */
+function renderAccounts(){
+  const f = document.getElementById('acc-filter').value;
+  const grid = document.getElementById('acc-grid');
+  grid.innerHTML = ACCOUNTS.filter(a=>f==='all'||a.id===f).map(a=>`
+    <div class="acc">
+      <div class="acc-top">
+        <div class="ava" style="background:${a.bg}">${a.ini}
+          <span class="mini" style="background:${a.bg}">${ICONS[a.id]}</span>
+        </div>
+        <div class="acc-id"><div class="acc-name">${a.name}</div><div class="acc-type">${a.type}</div></div>
+        <span class="badge ok">● Aktif</span>
+      </div>
+      <div class="acc-stats">
+        <div><b>${a.stat}</b><small>${a.sl}</small></div>
+        <div><b>${POSTS.filter(p=>p.platform===a.id).length} post</b><small>Terjadwal</small></div>
+        <div><b>${a.sync}</b><small>Sinkron</small></div>
+      </div>
+      <div class="acc-act">
+        <button class="btn btn-ghost btn-sm" onclick="toast('Refresh token ${a.name}…')">Refresh Token</button>
+        <button class="btn btn-danger btn-sm" onclick="toast('Kelola koneksi via branded connect page (Fase 1)')">Manage</button>
+      </div>
+    </div>`).join('');
+}
+
+/* ================= WIZARD ================= */
+let step = 1;
+const TITLES = ['Step 1 · Select Project','Step 2 · Select Clip','Step 3 · Confirm & Virality Score','Step 4 · Schedule Post'];
+const NEXTLBL = ['Lanjut ke Pilih Klip →','Lanjut ke Konfirmasi →','Lanjut ke Schedule Post →','🚀 Jadwalkan Sekarang'];
+function openWizard(date){
+  if(date) document.getElementById('wiz-date').value = date;
+  goStep(1);
+  document.getElementById('m-wiz').classList.add('open');
+}
+function goStep(n){
+  step = n;
+  document.getElementById('wiz-title').innerText = TITLES[n-1];
+  for(let i=1;i<=4;i++){
+    document.getElementById('wp'+i).classList.toggle('on', i===n);
+    const t = document.getElementById('wt'+i);
+    t.classList.toggle('on', i===n);
+    t.classList.toggle('done', i<n);
+    t.querySelector('.n').innerHTML = i<n ? '✓' : i;
+  }
+  document.getElementById('wiz-back').style.visibility = n>1 ? 'visible' : 'hidden';
+  document.getElementById('wiz-next').innerHTML = `<span>${NEXTLBL[n-1]}</span>`;
+}
+function wizNext(){
+  if(step<4){ goStep(step+1); return; }
+  const date = document.getElementById('wiz-date').value || '2026-09-11';
+  const time = document.getElementById('wiz-time').value || '12:00';
+  POSTS.push({ id:Date.now(), date, time, platform:'tiktok', title:'Klip Baru Terjadwal' });
+  closeModal('m-wiz');
+  renderCalendar();
+  toast(`Post dijadwalkan · ${date} ${time} (POST /api/social/post)`);
+}
+function pickOne(el, group){
+  document.querySelectorAll('.'+group).forEach(x=>x.classList.remove('on'));
+  el.classList.add('on');
+}
+document.addEventListener('input', e=>{
+  if(e.target.id==='wiz-caption') document.getElementById('cap-count').innerText = e.target.value.length.toLocaleString('id-ID');
+});
+document.getElementById('cap-count').innerText = document.getElementById('wiz-caption').value.length.toLocaleString('id-ID');
+
+/* ================= DETAIL ================= */
+let detailId = null;
+function openDetail(id){
+  const p = POSTS.find(x=>x.id===id); if(!p) return;
+  detailId = id;
+  document.getElementById('dt-title').innerText = p.title;
+  document.getElementById('dt-sub').innerText = `${PLATFORMS[p.platform].label} · ${p.time}`;
+  document.getElementById('dt-when').innerText = `${p.date} · ${p.time}`;
+  document.getElementById('m-detail').classList.add('open');
+}
+function cancelTask(){
+  POSTS = POSTS.filter(p=>p.id!==detailId);
+  closeModal('m-detail');
+  renderCalendar(); renderAccounts();
+  toast('Task dibatalkan (DELETE /api/social/scheduled/{id})');
+}
+
+/* ================= CONNECT ================= */
+function openConnect(){ document.getElementById('m-connect').classList.add('open'); }
+function simulateConnect(p){
+  closeModal('m-connect');
+  toast(`Menginisiasi URL otentikasi ${p} via Upload-Post gateway…`);
+}
+
+/* ================= SHELL ================= */
+function closeModal(id){ document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.overlay').forEach(o=>o.addEventListener('mousedown', e=>{ if(e.target===o) o.classList.remove('open'); }));
+function switchView(v){
+  document.getElementById('view-calendar').style.display = v==='calendar' ? '' : 'none';
+  document.getElementById('view-social').style.display = v==='social' ? '' : 'none';
+  document.getElementById('nav-cal').classList.toggle('on', v==='calendar');
+  document.getElementById('nav-soc').classList.toggle('on', v==='social');
+  toggleDrawer(false);
+}
+function toggleDrawer(open){
+  document.getElementById('sidebar').classList.toggle('open', open);
+  document.getElementById('scrim').classList.toggle('show', open);
+}
+document.querySelector('.lab-bar').insertAdjacentHTML('afterbegin',
+  '<button class="btn btn-ghost menu-btn" onclick="toggleDrawer(true)" aria-label="menu"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>');
+
+/* ================= THEME ================= */
+const ORDER = ['pro','minimalis','elegan','futuristic'];
+function setTheme(t){
+  document.body.setAttribute('data-theme', t);
+  document.querySelectorAll('.style-btn').forEach(b=>b.classList.toggle('on', b.dataset.t===t));
+  toast('Kategori desain: ' + t.toUpperCase());
+}
+function nextTheme(){
+  const cur = document.body.getAttribute('data-theme');
+  return ORDER[(ORDER.indexOf(cur)+1) % ORDER.length];
+}
+
+/* ================= TOAST ================= */
+let toastT;
+function toast(m){
+  const el = document.getElementById('toast');
+  document.getElementById('toast-msg').innerText = m;
+  el.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(()=>el.classList.remove('show'), 3200);
+}
+
+/* init */
+renderCalendar();
+renderAccounts();
+</script>
+</body>
+</html>

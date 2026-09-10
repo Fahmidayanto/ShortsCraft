@@ -10,6 +10,7 @@ import {
 import type { SubtitleConfig } from "../lib/types";
 import { groupCaptionsIntoBlocks, getActiveWordIndex } from "../lib/captions";
 import { getFontStack } from "../lib/fonts";
+import { DynamicSubtitles } from "./DynamicSubtitles";
 
 interface SubtitlesProps {
   config: SubtitleConfig;
@@ -23,6 +24,7 @@ const POSITION_MAP: Record<string, React.CSSProperties> = {
 
 export const Subtitles: React.FC<SubtitlesProps> = ({ config }) => {
   const { fps } = useVideoConfig();
+  if (config.dynamicPlan) return <DynamicSubtitles plan={config.dynamicPlan} />;
   const blocks = groupCaptionsIntoBlocks(config.captions);
 
   return (

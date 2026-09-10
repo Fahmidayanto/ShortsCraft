@@ -17,6 +17,7 @@ Callers must treat any exception as "fall back to the v1 loop".
 Pure helpers (sendcmd/concat generation, scene slicing) have no heavy imports
 so they stay unit-testable in CI.
 """
+import json
 import os
 import subprocess
 import tempfile
@@ -31,6 +32,7 @@ from ffmpeg_utils import (video_encode_args, escape_filter_value, QUALITY_FAST,
                           METADATA_SCRUB)
 
 ANALYSIS_MAX_WIDTH = 640
+TRACKING_TELEMETRY_HZ = 5
 
 
 # Short-form platforms (TikTok / Reels / Shorts) expect a 1080-wide vertical
@@ -251,8 +253,59 @@ def apply_crop_overrides(xs, strategies, scene_boundaries, overrides,
     return xs, strategies
 
 
+def emit_tracking_telemetry(context, frame_number, fps, orig_w, orig_h,
+                            strategy, faces, target_box, crop_box):
+    """Emit one machine-readable snapshot from the real reframe analysis."""
+    if not context or fps <= 0 or orig_w <= 0 or orig_h <= 0:
+        return
+
+    normalized_faces = []
+    for index, face in enumerate((faces or [])[:8]):
+        box = face.get('box') if isinstance(face, dict) else None
+        if not box or len(box) != 4:
+            continue
+        x, y, width, height = box
+        normalized_faces.append({
+            'id': int(face.get('track_id', index + 1)),
+            'x': round(max(0.0, min(1.0, x / orig_w)), 5),
+            'y': round(max(0.0, min(1.0, y / orig_h)), 5),
+            'width': round(max(0.0, min(1.0, width / orig_w)), 5),
+            'height': round(max(0.0, min(1.0, height / orig_h)), 5),
+            'active': bool(target_box and list(box) == list(target_box)),
+        })
+
+    normalized_crop = None
+    if crop_box and len(crop_box) == 4:
+        x1, y1, x2, y2 = crop_box
+        normalized_crop = {
+            'x': round(max(0.0, min(1.0, x1 / orig_w)), 5),
+            'y': round(max(0.0, min(1.0, y1 / orig_h)), 5),
+            'width': round(max(0.0, min(1.0, (x2 - x1) / orig_w)), 5),
+            'height': round(max(0.0, min(1.0, (y2 - y1) / orig_h)), 5),
+        }
+
+    payload = {
+        'clip_index': int(context.get('clip_index', 0)),
+        'frame': int(frame_number),
+        'source_time': round(float(context.get('source_start', 0)) + frame_number / fps, 3),
+        'strategy': str(strategy).upper(),
+        'faces': normalized_faces,
+        'crop': normalized_crop,
+    }
+    print(f"TRACKING {json.dumps(payload, separators=(',', ':'))}", flush=True)
+
+
+def advance_preview_crop(cameraman, frame_steps, force_snap=False):
+    """Advance camera motion using video-frame time, not HTTP request count."""
+    crop = None
+    for step in range(max(1, frame_steps)):
+        crop = cameraman.get_crop_box(force_snap=force_snap and step == 0)
+    return crop
+
+
 def _analyze_trajectory(input_video, scenes_boundaries, scene_strategies,
-                        fps, orig_w, orig_h, cameraman, tracker):
+                        fps, orig_w, orig_h, cameraman, tracker,
+                        telemetry_context=None):
     """Replays v1's per-frame decision loop on a downscaled ffmpeg-decoded
     stream. Returns xs: crop x per frame (None on GENERAL frames)."""
     import numpy as np
@@ -276,6 +329,9 @@ def _analyze_trajectory(input_video, scenes_boundaries, scene_strategies,
     xs = []
     frame_number = 0
     current_scene_index = 0
+    telemetry_stride = max(1, round(fps / TRACKING_TELEMETRY_HZ))
+    last_faces = []
+    target_box = None
     try:
         while True:
             buf = proc.stdout.read(frame_bytes)
@@ -299,6 +355,9 @@ def _analyze_trajectory(input_video, scenes_boundaries, scene_strategies,
                 cameraman.current_center_x = orig_w / 2
                 cameraman.target_center_x = orig_w / 2
                 xs.append(None)
+                last_faces = []
+                target_box = None
+                crop_box = None
             else:
                 is_scene_start = (
                     current_scene_index < len(scenes_boundaries)
@@ -315,16 +374,24 @@ def _analyze_trajectory(input_video, scenes_boundaries, scene_strategies,
                     for cand in candidates:
                         cand['box'] = [int(v * scale) for v in cand['box']]
                         cand['score'] = cand['box'][2] * cand['box'][3]
-                    target_box = tracker.get_target(candidates, frame_number, orig_w)
-                    if target_box:
-                        cameraman.update_target(target_box)
+                    last_faces = candidates
+                    detected_target = tracker.get_target(candidates, frame_number, orig_w)
+                    if detected_target:
+                        target_box = detected_target
+                        cameraman.update_target(detected_target)
                     elif frame_number % m.YOLO_FALLBACK_STRIDE == 0 or cut:
                         person_box = m.detect_person_yolo(frame)
                         if person_box:
                             cameraman.update_target([int(v * scale) for v in person_box])
 
-                x1, _y1, _x2, _y2 = cameraman.get_crop_box(force_snap=is_scene_start)
+                crop_box = cameraman.get_crop_box(force_snap=is_scene_start)
+                x1, _y1, _x2, _y2 = crop_box
                 xs.append(x1)
+
+            if frame_number % telemetry_stride == 0:
+                emit_tracking_telemetry(
+                    telemetry_context, frame_number, fps, orig_w, orig_h,
+                    strategy, last_faces, target_box, crop_box)
 
             frame_number += 1
     finally:
@@ -342,7 +409,7 @@ def _run(cmd):
 
 
 def render(input_video, final_output_video, aspect_ratio, content_ranges=None,
-           force_strategy=None, crop_overrides=None):
+           force_strategy=None, crop_overrides=None, telemetry_context=None):
     """Full v2 reframe of one clip. Raises on failure (caller falls back).
 
     ``content_ranges`` comes from screencast_layout.detect_content_ranges() on
@@ -486,7 +553,8 @@ def render(input_video, final_output_video, aspect_ratio, content_ranges=None,
     tracker = m.SpeakerTracker(cooldown_frames=30)
 
     xs = _analyze_trajectory(input_video, scene_boundaries, strategies, fps,
-                             orig_w, orig_h, cameraman, tracker)
+                             orig_w, orig_h, cameraman, tracker,
+                             telemetry_context=telemetry_context)
     if not xs:
         raise RuntimeError("analysis produced no frames")
 
@@ -495,7 +563,10 @@ def render(input_video, final_output_video, aspect_ratio, content_ranges=None,
     if punch_in.ENABLED:
         beats = punch_in.emphasis_times(input_video, len(xs) / fps)
         if beats:
-            print(f"   🔍 Punch-in on {len(beats)} beat(s)")
+            mode = "side-caption punch-in" if punch_in.SIDE_ENABLED else "punch-in"
+            print(f"   🔍 {mode} on {len(beats)} beat(s)")
+
+    zoom_peak = punch_in.SIDE_MAX_ZOOM if punch_in.SIDE_ENABLED else punch_in.MAX_ZOOM
 
     crop_w, crop_h = cameraman.crop_width, cameraman.crop_height
 
@@ -552,9 +623,13 @@ def render(input_video, final_output_video, aspect_ratio, content_ranges=None,
                 cmd_path = os.path.join(workdir, f"cmd_{idx:03d}.txt")
                 if beats:
                     zooms = punch_in.zoom_curve(len(seg_xs), fps, beats,
+                                                max_zoom=zoom_peak,
                                                 start_offset=ss)
                     boxes = punch_in.crop_boxes(seg_xs, zooms, crop_w, crop_h,
-                                                orig_w, orig_h)
+                                                orig_w, orig_h,
+                                                subject_x=(punch_in.SIDE_SUBJECT_X
+                                                           if punch_in.SIDE_ENABLED else .5),
+                                                max_zoom=zoom_peak)
                     lines = punch_in.sendcmd_lines(boxes, fps)
                     first = boxes[0]
                     init = f"w={first[0]}:h={first[1]}:x={first[2]}:y={first[3]}"
@@ -605,8 +680,19 @@ def render(input_video, final_output_video, aspect_ratio, content_ranges=None,
         import shutil
         shutil.rmtree(workdir, ignore_errors=True)
 
-    # Tell the caption pass which stretches are stacked (see layout_ranges).
-    layout_ranges.write(final_output_video,
-                        [(s / fps, e / fps, strategy) for s, e, strategy in ranges])
+    # Tell the caption pass which stretches are stacked or leave open space at
+    # the right. Side-punch ranges overlap TRACK scene ranges intentionally.
+    recorded_ranges = [(s / fps, e / fps, strategy) for s, e, strategy in ranges]
+    if punch_in.SIDE_ENABLED and beats:
+        static_layouts = {'INSET', 'SCREENCAST', 'WIDE', 'SPLIT', 'GENERAL'}
+        for punch_start, punch_end in punch_in.active_ranges(beats, len(xs) / fps):
+            for scene_start, scene_end, strategy in ranges:
+                if strategy in static_layouts:
+                    continue
+                start = max(punch_start, scene_start / fps)
+                end = min(punch_end, scene_end / fps)
+                if end > start:
+                    recorded_ranges.append((start, end, 'side_punch'))
+    layout_ranges.write(final_output_video, recorded_ranges)
     print(f"   ✅ Clip saved to {final_output_video}")
     return True

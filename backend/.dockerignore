@@ -56,6 +56,15 @@ docker-compose.yml
 README.md
 *.md
 
+# Runtime & Cache
+.cache/
+.config/
+output/
+uploads/
+downloads/
+temp_*
+
+
 
 
 

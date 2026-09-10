@@ -242,9 +242,38 @@ def _log(message: str) -> None:
         stream.write(safe_text + "\n")
     stream.flush()
 
+class VideoSummaryModel(BaseModel):
+    main_topic: str
+    key_themes: List[str]
+    has_offair_intro: bool
+    intro_end_seconds: float
+    summary_notes: str
+
+
+SUMMARY_PROMPT_TEMPLATE = """
+You are a senior media analyst and video editor.
+Analyze the core subject and context of this video from the title and transcript sample.
+
+VIDEO_TITLE: {video_title}
+TOPIC_FOCUS_HINT: {topic_focus}
+CHAPTERS: {chapters}
+
+TRANSCRIPT_SAMPLE:
+{transcript_sample}
+
+Determine:
+1. `main_topic`: The true dominant topic of the video (e.g. "Diskusi kesehatan & mitos micin/MSG bersama dokter").
+2. `key_themes`: 3-5 main themes discussed.
+3. `has_offair_intro`: true if the first 1-3 minutes contain off-air banter, mic check, casual chit-chat, or greetings before the main interview/topic starts.
+4. `intro_end_seconds`: Estimated timestamp in seconds where the real topic begins (0.0 if discussion starts immediately).
+5. `summary_notes`: 1 concise sentence summarizing what editors should focus on.
+"""
+
 SCORE_PROMPT_TEMPLATE = """
 You are a senior short-form video strategist.
 Select the MOST viral candidate windows from this batch.
+
+{source_context}
 
 Rules:
 - Return only valid JSON.
@@ -253,6 +282,11 @@ Rules:
 - THE 2-SECOND TEST is the main criterion: would the first 2 seconds of this
   moment force a cold viewer (no context) to keep watching? Windows that only
   work with prior context score low.
+- ANTI-BANTER RULE: In podcasts and interviews, do not pick pre-show chit-chat,
+  mic tests, or off-topic warm-up banter from the opening minutes unless it is
+  an exceptionally viral standalone comedic moment. Prioritize core substantive topics.
+- ANTI-HALLUCINATION: Ground scores and reasons strictly in actual statements made.
+  Never infer or invent horror, supernatural, or fictional themes from casual slang.
 - Prefer windows with strong hooks, conflict, surprise, outrage, emotion,
   novelty, big numbers, or a clear payoff.
 - Ignore weak filler, housekeeping, outros, rambling transitions, and
@@ -281,6 +315,8 @@ DETAIL_PROMPT_TEMPLATE = """
 You are a senior short-form video editor and viral copywriter.
 Choose the BEST short clips from these shortlisted candidate windows.
 
+{source_context}
+
 CLIP RULES:
 - Return only valid JSON.
 - Each clip must be {min_secs:g} to {max_secs:g} seconds long, in absolute seconds from the start of the source video.
@@ -308,6 +344,11 @@ CLIP RULES:
   stronger one and drop the other. Two clips on the same broad topic are fine
   as long as each lands its own moment.
 
+FACTUAL GROUNDING & ANTI-HALLUCINATION (CRITICAL):
+- Ground all hooks, titles, and descriptions STRICTLY in what is actually said and the real topic of the video.
+- NEVER invent fictional, horror, or paranormal entities (e.g. jins, ghosts, mystical figures) or fabricated places from casual slang or metaphors (for instance, 'pasminahan' refers to wearing a pashmina scarf/clothing, NOT a mystical creature or place 'Minaan').
+- Avoid framing clips around off-air pre-show banter or mic checks from the opening minutes. Focus on the real topic discussed.
+
 HOOK PLAYBOOK — pick the strongest fitting pattern for `viral_hook_text` (max 10 words):
 - Open question: "Why does everyone get this wrong?"
 - Hot take / controversy: "Stop doing this. Seriously."
@@ -324,7 +365,7 @@ HOOK PLAYBOOK — pick the strongest fitting pattern for `viral_hook_text` (max 
 COPY RULES — ALL text fields (descriptions, title, hook) MUST be written in TRANSCRIPT_LANGUAGE ({language}):
 - Descriptions (TikTok + Instagram): 1-2 punchy sentences that tease the payoff
   without spoiling it, then 3-5 topically relevant hashtags. No generic hashtag spam.
-- `video_title_for_youtube_short`: max 100 chars, curiosity-driven, no fake claims.
+- `video_title_for_youtube_short`: max 100 chars, curiosity-driven, factual, no fake or sensationalized claims.
 - `predicted_score`: honest 0-100 estimate of viral potential.
 
 TRANSCRIPT_LANGUAGE: {language}

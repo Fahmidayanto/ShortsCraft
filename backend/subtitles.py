@@ -229,31 +229,27 @@ def generate_srt(transcript, clip_start, clip_end, output_path, max_chars=20, ma
 SAFE_MARGIN_V = 43
 
 
-# The caption look applied automatically to every generated clip. Chosen by
-# rendering four candidates on a real clip and comparing them (25-jul-2026):
-# white Anton uppercase with a yellow active word, heavy black outline, gentle
-# pop. Yellow because it is the one colour that almost never occurs in footage,
-# so the active word reads instantly on any background; the base text stays
-# fully opaque (dimming it tested worse over bright scenes). This is a starting
-# point, not a cage — the subtitle modal still overrides every field.
+# The default kinetic preset varies phrase layout, emphasis and accent color.
+# The editor uses the same planner for its live preview and exported captions.
 AUTO_CAPTION_STYLE = {
     "style": "karaoke",
     "alignment": "bottom",
-    "font_name": "Anton",
+    "font_name": "Arial",
     "font_size": 44,
     "font_color": "#FFFFFF",
-    "highlight_color": "#FFE500",
+    "highlight_color": "#F8FF62",
     "border_color": "#000000",
-    "border_width": 4,
-    "effect": "pop",
+    "border_width": 2,
+    "effect": "dynamic",
     "base_opacity": 1.0,
-    "uppercase": True,
+    "uppercase": False,
     "max_chars": 16,
     "max_duration": 1.4,
 }
 
 CAPTION_PRESETS = {
     "kinetic": AUTO_CAPTION_STYLE,
+    "dynamic": AUTO_CAPTION_STYLE,
     "minimalist": {
         "style": "karaoke",
         "alignment": "bottom",
@@ -346,7 +342,8 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
                  border_color="#000000", border_width=2,
                  highlight_color="#FFD700", bg_color="#000000", bg_opacity=0.0,
                  effect="none", base_opacity=1.0, uppercase=False,
-                 margin_v=SAFE_MARGIN_V, split_ranges=None):
+                 margin_v=SAFE_MARGIN_V, split_ranges=None, side_punch_ranges=None,
+                 canvas_width=1080, canvas_height=1920):
     """
     Generates a karaoke-style ASS file: each block is shown like the SRT path,
     but the currently spoken word is rendered in highlight_color (modern
@@ -358,6 +355,16 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
     base_opacity: opacity of the non-active words — dimmed base text is the
     modern captioneer look (e.g. 0.4).
     """
+    if effect == "dynamic":
+        from dynamic_captions import build_dynamic_plan, write_dynamic_ass
+        plan = build_dynamic_plan(
+            transcript, clip_start, clip_end, width=canvas_width, height=canvas_height,
+            alignment=alignment, fontsize=fontsize, font_name=font_name,
+            font_color=font_color, highlight_color=highlight_color,
+            border_color=border_color, border_width=border_width, uppercase=uppercase,
+            bg_color=bg_color, bg_opacity=bg_opacity, split_ranges=split_ranges,
+            side_punch_ranges=side_punch_ranges)
+        return write_dynamic_ass(plan, output_path)
     blocks = _collect_word_blocks(transcript, clip_start, clip_end, max_chars, max_duration)
     if not blocks:
         return False

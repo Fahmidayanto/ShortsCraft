@@ -321,6 +321,8 @@ class SpeakerTracker:
             if best_match_id == -1:
                 best_match_id = self.next_id
                 self.next_id += 1
+
+            face['track_id'] = best_match_id
             
             # Update known face
             self.known_faces = [kf for kf in self.known_faces if kf['id'] != best_match_id]
@@ -723,6 +725,22 @@ def plan_download_attempts(direct_first, statics, paid, have_hd, youtube=True):
     return plan
 
 
+def _parse_chapters_from_description(desc: str):
+    if not desc:
+        return []
+    chapters = []
+    for line in desc.splitlines():
+        line = line.strip()
+        m = re.search(r'\[?(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\]?\s+[-–—]?\s*(.+)', line)
+        if m:
+            h, mm, ss, title = m.groups()
+            sec = int(h or 0) * 3600 + int(mm) * 60 + int(ss)
+            clean_title = title.strip().strip('-–— ')
+            if clean_title:
+                chapters.append({"start_time": float(sec), "title": clean_title})
+    return chapters
+
+
 def download_youtube_video(url, output_dir="."):
     """
     Downloads a YouTube video using yt-dlp.
@@ -845,6 +863,27 @@ def download_youtube_video(url, output_dir="."):
         with yt_dlp.YoutubeDL(_base_opts(extractor_args, proxy, cookies)) as ydl:
             info = ydl.extract_info(url, download=False)
         sanitized = sanitize_filename(info.get('title', 'youtube_video'))
+
+        # Save source video metadata (title, description, chapters) for LLM context grounding
+        raw_title = info.get('title', '')
+        raw_desc = info.get('description', '')
+        chapters = info.get('chapters') or []
+        if not chapters and raw_desc:
+            chapters = _parse_chapters_from_description(raw_desc)
+
+        meta_payload = {
+            "title": raw_title,
+            "description": raw_desc[:2500] if raw_desc else "",
+            "chapters": chapters
+        }
+        if raw_title:
+            os.environ["SOURCE_VIDEO_TITLE"] = raw_title
+        try:
+            with open(os.path.join(output_dir, "source_metadata.json"), "w", encoding="utf-8") as mf:
+                json.dump(meta_payload, mf, ensure_ascii=False, indent=2)
+            print(f"📋 Saved source video metadata with {len(chapters)} chapter(s)")
+        except Exception as e:
+            print(f"⚠️ Could not save source_metadata.json: {e}")
         expected = os.path.join(output_dir, f'{sanitized}.mp4')
         if os.path.exists(expected):
             os.remove(expected)
@@ -984,7 +1023,7 @@ def finalize_clip_passthrough(input_video, final_output_video):
 
 
 def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=None,
-                      caption_preset=None):
+                      side_punch_ranges=None):
     """Burn the default caption style onto a finished clip.
 
     ``split_ranges``: (start, end) stretches, in clip seconds, rendered with
@@ -1011,8 +1050,7 @@ def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=
         return None  # silent video: nothing to caption
     try:
         import subtitles as _subs
-        preset = (caption_preset or os.environ.get("CAPTION_PRESET", "kinetic")).strip().lower()
-        style = _subs.get_caption_style(preset)
+        style = _subs.get_caption_style(os.environ.get("CAPTION_PRESET"))
         output_dir = os.path.dirname(clip_path)
         stem = os.path.basename(clip_path)
         generation_id = int(time.time())
@@ -1044,17 +1082,13 @@ def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=
 
         if split_ranges is None:
             import layout_ranges as _layouts
-            split_ranges = _layouts.split_ranges(_layouts.read(clip_path))
-        if preset == "phrase-story":
-            from phrase_story import render_phrase_story
-            if render_phrase_story(clip_path, transcript, clip_start, clip_end,
-                                   ass_path, out_path, split_ranges):
-                print(f"   Phrase Story rendered: {os.path.basename(out_path)}")
-                return out_path
-            return None
+            recorded = _layouts.read(clip_path)
+            split_ranges = _layouts.split_ranges(recorded)
+            if side_punch_ranges is None:
+                side_punch_ranges = _layouts.side_punch_ranges(recorded)
         if not _subs.generate_ass(
                 transcript, clip_start, clip_end, ass_path,
-                split_ranges=split_ranges,
+                split_ranges=split_ranges, side_punch_ranges=side_punch_ranges,
                 max_chars=style["max_chars"], max_duration=style["max_duration"],
                 alignment=style["alignment"], fontsize=style["font_size"],
                 font_name=style["font_name"], font_color=style["font_color"],
@@ -1116,7 +1150,8 @@ def auto_hook_clip(clip_path, clip):
 
 
 def render_clip(input_video, final_output_video, output_format="auto",
-                force_strategy=None, crop_overrides=None):
+                force_strategy=None, crop_overrides=None,
+                telemetry_context=None):
     """Route a cut clip through the right renderer for the chosen output format.
     vertical/auto -> 9:16 reframe, square -> 1:1 reframe, horizontal -> keep.
     ``force_strategy`` (e.g. 'WIDE'/'TRACK') pins every scene's layout — the
@@ -1128,7 +1163,8 @@ def render_clip(input_video, final_output_video, output_format="auto",
     aspect = 1.0 if output_format == "square" else ASPECT_RATIO
     return process_video_to_vertical(input_video, final_output_video, aspect_ratio=aspect,
                                      force_strategy=force_strategy,
-                                     crop_overrides=crop_overrides)
+                                     crop_overrides=crop_overrides,
+                                     telemetry_context=telemetry_context)
 
 
 # Watermark geometry, as fractions of the clip width/height.
@@ -1146,7 +1182,7 @@ WATERMARK_OPACITY = 0.85
 
 
 def apply_watermark(video_path):
-    """Burn the ShortsCraft watermark into a finished clip (free plan).
+    """Burn the OpenShorts watermark into a finished clip (free plan).
 
     One re-encode pass on the final file so every output format (TRACK,
     GENERAL, horizontal passthrough) gets the mark, and later subtitle/hook
@@ -1197,7 +1233,8 @@ def apply_watermark(video_path):
 
 
 def process_video_to_vertical(input_video, final_output_video, aspect_ratio=ASPECT_RATIO,
-                              force_strategy=None, crop_overrides=None):
+                              force_strategy=None, crop_overrides=None,
+                              telemetry_context=None):
     """
     Core logic to reframe a horizontal video to a target aspect ratio using
     scene detection and Active Speaker Tracking (MediaPipe).
@@ -1214,7 +1251,8 @@ def process_video_to_vertical(input_video, final_output_video, aspect_ratio=ASPE
             t0 = time.time()
             result = reframe_v2.render(input_video, final_output_video, aspect_ratio,
                                        force_strategy=force_strategy,
-                                       crop_overrides=crop_overrides)
+                                       crop_overrides=crop_overrides,
+                                       telemetry_context=telemetry_context)
             print(f"   ⏱️ Reframe v2 total: {time.time() - t0:.1f}s")
             return result
         except Exception as e:
@@ -1261,7 +1299,7 @@ def process_video_to_vertical(input_video, final_output_video, aspect_ratio=ASPE
     # Same delivery floor as the v2 engine — a fallback render is still the clip
     # the user posts, so it must not ship sub-HD. The frame loop below already
     # resizes every cropped frame to these dims, so nothing else changes.
-    from reframe_v2 import delivery_size
+    from reframe_v2 import delivery_size, emit_tracking_telemetry
     OUTPUT_WIDTH, OUTPUT_HEIGHT = delivery_size(original_width, original_height,
                                                 aspect_ratio)
 
@@ -1290,6 +1328,9 @@ def process_video_to_vertical(input_video, final_output_video, aspect_ratio=ASPE
     
     frame_number = 0
     current_scene_index = 0
+    telemetry_stride = max(1, round(float(fps) / 5))
+    last_candidates = []
+    last_target_box = None
     
     # Pre-calculate scene boundaries
     scene_boundaries = []
@@ -1326,6 +1367,9 @@ def process_video_to_vertical(input_video, final_output_video, aspect_ratio=ASPE
                 # Reset cameraman/tracker so they don't drift while inactive
                 cameraman.current_center_x = original_width / 2
                 cameraman.target_center_x = original_width / 2
+                last_candidates = []
+                last_target_box = None
+                crop_box = None
                 
             else:
                 # "Single Speaker" -> Track & Crop
@@ -1343,8 +1387,10 @@ def process_video_to_vertical(input_video, final_output_video, aspect_ratio=ASPE
                 if frame_number % DETECT_STRIDE == 0 or (is_scene_start and SCENE_CUT_RESET):
                     t_det = time.time()
                     candidates = detect_face_candidates(frame)
+                    last_candidates = candidates
                     target_box = speaker_tracker.get_target(candidates, frame_number, original_width)
                     if target_box:
+                        last_target_box = target_box
                         cameraman.update_target(target_box)
                     elif frame_number % YOLO_FALLBACK_STRIDE == 0 or (is_scene_start and SCENE_CUT_RESET):
                         person_box = detect_person_yolo(frame)
@@ -1352,7 +1398,8 @@ def process_video_to_vertical(input_video, final_output_video, aspect_ratio=ASPE
                             cameraman.update_target(person_box)
                     stage_seconds['detect'] += time.time() - t_det
 
-                x1, y1, x2, y2 = cameraman.get_crop_box(force_snap=is_scene_start)
+                crop_box = cameraman.get_crop_box(force_snap=is_scene_start)
+                x1, y1, x2, y2 = crop_box
 
                 # Crop
                 if y2 > y1 and x2 > x1:
@@ -1360,6 +1407,12 @@ def process_video_to_vertical(input_video, final_output_video, aspect_ratio=ASPE
                     output_frame = cv2.resize(cropped, (OUTPUT_WIDTH, OUTPUT_HEIGHT), interpolation=cv2.INTER_LINEAR)
                 else:
                     output_frame = cv2.resize(frame, (OUTPUT_WIDTH, OUTPUT_HEIGHT), interpolation=cv2.INTER_LINEAR)
+
+            if frame_number % telemetry_stride == 0:
+                emit_tracking_telemetry(
+                    telemetry_context, frame_number, float(fps),
+                    original_width, original_height, current_strategy,
+                    last_candidates, last_target_box, crop_box)
 
             t_wr = time.time()
             encoder.stdin.write(output_frame.tobytes())
@@ -1625,7 +1678,7 @@ def score_batch_size():
     return 15 if llm_backend.active() else 8
 
 
-def get_viral_clips(transcript_result, video_duration):
+def get_viral_clips(transcript_result, video_duration, output_dir="."):
     """Two-pass clip selection: score transcript windows, then detail the best.
 
     Windowing gives even coverage on long videos (a single call over the whole
@@ -1670,6 +1723,69 @@ def get_viral_clips(transcript_result, video_duration):
         print(f"   Built {len(windows)} scoring window(s).")
         costs = []
 
+        # Build ground-truth context from metadata, chapters, topic focus, and auto-summary
+        video_title = os.environ.get("SOURCE_VIDEO_TITLE", "").strip()
+        topic_focus = os.environ.get("TOPIC_FOCUS", "").strip()
+        chapters = []
+
+        meta_file = os.path.join(output_dir, "source_metadata.json")
+        if os.path.exists(meta_file):
+            try:
+                with open(meta_file, "r", encoding="utf-8") as mf:
+                    sm = json.load(mf)
+                    if not video_title and sm.get("title"):
+                        video_title = sm.get("title")
+                    chapters = sm.get("chapters") or []
+            except Exception:
+                pass
+
+        # Auto-Summary Pass if transcript has enough material
+        summary_obj = None
+        intro_cutoff = 0.0
+        if len(transcript_result.get('segments', [])) >= 6 and video_duration >= 120:
+            try:
+                all_text_words = (transcript_result.get('text') or "").split()
+                if len(all_text_words) > 800:
+                    mid_idx = len(all_text_words) // 2
+                    sample_text = " ".join(all_text_words[:400]) + "\n[...]\n" + " ".join(all_text_words[mid_idx:mid_idx+400])
+                else:
+                    sample_text = " ".join(all_text_words)
+
+                chapters_str = json.dumps(chapters, ensure_ascii=False) if chapters else "None"
+                sum_prompt = gemini_worker.SUMMARY_PROMPT_TEMPLATE.format(
+                    video_title=video_title or "Unknown",
+                    topic_focus=topic_focus or "None",
+                    chapters=chapters_str,
+                    transcript_sample=sample_text
+                )
+                print("🧠 Running Auto-Summary Pass to ground video topic & identify banter...", flush=True)
+                sum_res, sum_cost = _run_gemini_stage(client, model_name, sum_prompt, gemini_worker.VideoSummaryModel)
+                if sum_cost:
+                    costs.append(sum_cost)
+                if isinstance(sum_res, dict) and sum_res.get("main_topic"):
+                    summary_obj = sum_res
+                    if sum_res.get("has_offair_intro"):
+                        intro_cutoff = float(sum_res.get("intro_end_seconds") or 0.0)
+                        print(f"   💡 Auto-Summary: Main topic '{sum_res.get('main_topic')}'. Off-air intro detected until {intro_cutoff:.1f}s.", flush=True)
+                    else:
+                        print(f"   💡 Auto-Summary: Main topic '{sum_res.get('main_topic')}'. No off-air intro detected.", flush=True)
+            except Exception as e:
+                print(f"⚠️ Auto-Summary Pass skipped: {e}", flush=True)
+
+        context_lines = ["SOURCE VIDEO CONTEXT & GROUND TRUTH:"]
+        if video_title:
+            context_lines.append(f"- Video Title: {video_title}")
+        if summary_obj and summary_obj.get("main_topic"):
+            context_lines.append(f"- Core Subject: {summary_obj.get('main_topic')}")
+            if summary_obj.get("key_themes"):
+                context_lines.append(f"- Key Themes: {', '.join(summary_obj.get('key_themes'))}")
+        if topic_focus:
+            context_lines.append(f"- User Topic Focus: {topic_focus} (HIGH PRIORITY)")
+        if chapters:
+            ch_list = [f"{ch.get('start_time', 0):.0f}s: {ch.get('title', '')}" for ch in chapters[:8]]
+            context_lines.append(f"- Chapters/Outline: {'; '.join(ch_list)}")
+        source_context = "\n".join(context_lines)
+
         # --- Pass 1: score windows in batches, keep the highest-scoring ---
         scored = []
         # Local models usually run with a 4-8k context (Ollama defaults to
@@ -1681,6 +1797,7 @@ def get_viral_clips(transcript_result, video_duration):
 
         def _score_prompt(ws):
             return gemini_worker.SCORE_PROMPT_TEMPLATE.format(
+                source_context=source_context,
                 video_duration=video_duration, language=language,
                 windows_json=json.dumps(_payload(ws), ensure_ascii=False))
 
@@ -1688,6 +1805,11 @@ def get_viral_clips(transcript_result, video_duration):
             scored.extend(_run_stage_split(
                 client, model_name, windows[b:b + SCORE_BATCH], _score_prompt,
                 gemini_worker.ScoreResponse, "windows", costs, "score"))
+
+        if intro_cutoff > 0:
+            for w in scored:
+                if w.get("end", 0) <= intro_cutoff and not topic_focus:
+                    w["score"] = max(0, w.get("score", 0) - 35)
 
         # Shortlist the top windows; scale with duration so long videos surface
         # more candidates without exploding the detail call.
@@ -1722,6 +1844,7 @@ def get_viral_clips(transcript_result, video_duration):
             b_min = max(1, min_clips // ratio) if len(ws) < len(shortlist) else min_clips
             b_max = max(2, max_clips // ratio) if len(ws) < len(shortlist) else max_clips
             base_prompt = gemini_worker.DETAIL_PROMPT_TEMPLATE.format(
+                source_context=source_context,
                 video_duration=video_duration, language=language,
                 min_clips=b_min, max_clips=b_max,
                 min_secs=min_secs, max_secs=max_secs,
@@ -2044,7 +2167,7 @@ if __name__ == '__main__':
 
         # 4. Gemini Analysis (transcript-driven, or vision for silent videos)
         if transcript is not None:
-            clips_data = get_viral_clips(transcript, duration)
+            clips_data = get_viral_clips(transcript, duration, output_dir)
         else:
             clips_data = get_visual_clips(input_video, duration)
 
@@ -2097,7 +2220,9 @@ if __name__ == '__main__':
                     ]
                     subprocess.run(cut_command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
-                    success = render_clip(clip_temp_path, clip_final_path, output_format)
+                    success = render_clip(
+                        clip_temp_path, clip_final_path, output_format,
+                        telemetry_context={'clip_index': i, 'source_start': start})
                     # Layer order: watermark burns into the canonical (so any
                     # later hook replacement, which re-derives from it, keeps
                     # the branding), the hook is a derived hooked_ file, and
@@ -2121,10 +2246,10 @@ if __name__ == '__main__':
                         if hooked:
                             deliver_path, clip['auto_hook'] = hooked
                     if success:
-                        clip['caption_preset'] = os.environ.get("CAPTION_PRESET", "kinetic")
                         captioned = auto_caption_clip(
                             deliver_path, transcript, start, end,
-                            split_ranges=_layouts.split_ranges(clip['layout_ranges']))
+                            split_ranges=_layouts.split_ranges(clip['layout_ranges']),
+                            side_punch_ranges=_layouts.side_punch_ranges(clip['layout_ranges']))
                         print(f"   ✅ Clip {i+1} ready: {clip_final_path}")
                         # Hand the API the file to actually serve for this clip.
                         # Without it the status poller guesses the clean reframe
@@ -2155,7 +2280,7 @@ if __name__ == '__main__':
 
             # Persist per-clip render results added by the workers (auto_hook)
             # so the editor can see what is already burned into each clip.
-            if any('auto_hook' in c or 'hook_grounding' in c or 'caption_preset' in c for c in shorts):
+            if any('auto_hook' in c or 'hook_grounding' in c for c in shorts):
                 with open(metadata_file, 'w') as f:
                     json.dump(clips_data, f, indent=2)
 

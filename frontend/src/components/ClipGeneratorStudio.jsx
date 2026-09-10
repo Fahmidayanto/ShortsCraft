@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 
 const getYouTubeVideoId = (inputUrl) => {
   if (!inputUrl || typeof inputUrl !== 'string') return null;
@@ -6,6 +6,21 @@ const getYouTubeVideoId = (inputUrl) => {
   const match = inputUrl.trim().match(regExp);
   return match ? match[1] : null;
 };
+
+const AUTOSAVE_KEY = 'shortscraft_clip_draft_prefs';
+const AUTOSAVE_TOGGLE_KEY = 'shortscraft_clip_autosave_enabled';
+
+const loadSavedDraft = () => {
+  try {
+    const isEnabled = localStorage.getItem(AUTOSAVE_TOGGLE_KEY);
+    if (isEnabled === 'false') return null;
+    const raw = localStorage.getItem(AUTOSAVE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
+};
+
 import {
   Upload,
   Link2,
@@ -20,7 +35,8 @@ import {
   ArrowRight,
   ArrowLeft,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  RotateCcw
 } from 'lucide-react';
 
 export default function ClipGeneratorStudio({
@@ -32,17 +48,28 @@ export default function ClipGeneratorStudio({
   plan,
   me
 }) {
-  const [sourceTab, setSourceTab] = useState('url'); // 'url' | 'file'
-  const [url, setUrl] = useState('');
+  const [autoSaveEnabled, setAutoSaveEnabled] = useState(() => {
+    try {
+      return localStorage.getItem(AUTOSAVE_TOGGLE_KEY) !== 'false';
+    } catch (_) {
+      return true;
+    }
+  });
+
+  const savedDraft = useMemo(() => loadSavedDraft(), []);
+
+  const [sourceTab, setSourceTab] = useState(() => savedDraft?.sourceTab || 'url');
+  const [url, setUrl] = useState(() => savedDraft?.url || '');
   const [file, setFile] = useState(null);
-  const [outputFormat, setOutputFormat] = useState('9:16');
-  const [layout, setLayout] = useState('speaker');
-  const [captionPreset, setCaptionPreset] = useState('kinetic');
-  const [clipCount, setClipCount] = useState('auto');
-  const [customClipCount, setCustomClipCount] = useState(4);
-  const [clipLang, setClipLang] = useState('en');
-  const [clipLength, setClipLength] = useState('30-60');
-  const [clipTone, setClipTone] = useState('hook');
+  const [outputFormat, setOutputFormat] = useState(() => savedDraft?.outputFormat || '9:16');
+  const [layout, setLayout] = useState(() => savedDraft?.layout || 'speaker');
+  const [captionPreset, setCaptionPreset] = useState(() => savedDraft?.captionPreset || 'kinetic');
+  const [clipCount, setClipCount] = useState(() => savedDraft?.clipCount || 'auto');
+  const [customClipCount, setCustomClipCount] = useState(() => savedDraft?.customClipCount || 4);
+  const [clipLang, setClipLang] = useState(() => savedDraft?.clipLang || 'en');
+  const [clipLength, setClipLength] = useState(() => savedDraft?.clipLength || '30-60');
+  const [clipTone, setClipTone] = useState(() => savedDraft?.clipTone || 'hook');
+  const [topicFocus, setTopicFocus] = useState(() => savedDraft?.topicFocus || '');
   const [termsAccepted, setTermsAccepted] = useState(true);
   const [toast, setToast] = useState(null);
   const [inputError, setInputError] = useState(null);
@@ -50,6 +77,64 @@ export default function ClipGeneratorStudio({
   const [fileThumbnail, setFileThumbnail] = useState(null);
   const [fileDuration, setFileDuration] = useState(null);
   const [thumbnailLoading, setThumbnailLoading] = useState(false);
+
+  // Auto-save draft changes to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(AUTOSAVE_TOGGLE_KEY, String(autoSaveEnabled));
+      if (!autoSaveEnabled) {
+        localStorage.removeItem(AUTOSAVE_KEY);
+        return;
+      }
+      const draft = {
+        sourceTab,
+        url,
+        outputFormat,
+        layout,
+        captionPreset,
+        clipCount,
+        customClipCount,
+        clipLang,
+        clipLength,
+        clipTone,
+        topicFocus,
+        updatedAt: Date.now()
+      };
+      localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(draft));
+    } catch (_) {}
+  }, [
+    autoSaveEnabled,
+    sourceTab,
+    url,
+    outputFormat,
+    layout,
+    captionPreset,
+    clipCount,
+    customClipCount,
+    clipLang,
+    clipLength,
+    clipTone,
+    topicFocus
+  ]);
+
+  const handleResetDraft = () => {
+    setUrl('');
+    setFile(null);
+    setSourceTab('url');
+    setOutputFormat('9:16');
+    setLayout('speaker');
+    setCaptionPreset('kinetic');
+    setClipCount('auto');
+    setCustomClipCount(4);
+    setClipLang('en');
+    setClipLength('30-60');
+    setClipTone('hook');
+    setTopicFocus('');
+    try {
+      localStorage.removeItem(AUTOSAVE_KEY);
+    } catch (_) {}
+    showToast('Pengaturan dan URL di-reset ke default.');
+  };
 
   useEffect(() => {
     const videoId = getYouTubeVideoId(url);
@@ -227,6 +312,7 @@ export default function ClipGeneratorStudio({
     const payloadData = {
       type: sourceTab,
       payload: sourceTab === 'url' ? url : file,
+      thumbnail: sourceTab === 'url' ? (videoMeta?.thumbnail || null) : (fileThumbnail || null),
       outputFormat,
       layout,
       captionPreset,
@@ -238,6 +324,7 @@ export default function ClipGeneratorStudio({
       clipLang,
       clipLength,
       clipTone,
+      topicFocus: topicFocus.trim() || null,
       acknowledged: true
     };
 
@@ -542,7 +629,7 @@ export default function ClipGeneratorStudio({
               <span>AI Face Tracking &amp; Layout (9:16)</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
               {[
                 {
                   id: 'speaker',
@@ -561,6 +648,12 @@ export default function ClipGeneratorStudio({
                   Icon: Zap,
                   title: 'Dynamic Punch-in',
                   desc: 'Dynamic punch-in zooms automatically on hooks and punchlines.'
+                },
+                {
+                  id: 'side_punch',
+                  Icon: Zap,
+                  title: 'Side Caption Punch-in',
+                  desc: 'Punches the speaker left and places dynamic captions in the open right side.'
                 }
               ].map((opt) => {
                 const isSelected = layout === opt.id;
@@ -568,7 +661,10 @@ export default function ClipGeneratorStudio({
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => setLayout(opt.id)}
+                    onClick={() => {
+                      setLayout(opt.id);
+                      if (opt.id === 'side_punch') setCaptionPreset('kinetic');
+                    }}
                     className={`p-4 rounded-xl border text-left transition-all ${
                       isSelected
                         ? 'border-[#0284c7] bg-[#0284c7]/[0.04] ring-1 ring-[#0284c7]'
@@ -613,8 +709,8 @@ export default function ClipGeneratorStudio({
                 {
                   id: 'kinetic',
                   Icon: Flame,
-                  title: 'Kinetic Pop',
-                  desc: 'High-contrast word-by-word bold kinetic pop (Hormozi style).'
+                  title: 'Dynamic Captions',
+                  desc: 'Variasi per frasa: kata besar, teks bertingkat, aksen warna, dan badge angka.'
                 },
                 {
                   id: 'minimalist',
@@ -630,13 +726,18 @@ export default function ClipGeneratorStudio({
                 }
               ].map((opt) => {
                 const isSelected = captionPreset === opt.id;
+                const sidePunchLocked = layout === 'side_punch' && opt.id !== 'kinetic';
                 return (
                   <button
                     key={opt.id}
                     type="button"
+                    disabled={sidePunchLocked}
+                    title={sidePunchLocked ? 'Side Caption Punch-in membutuhkan Dynamic Captions.' : undefined}
                     onClick={() => setCaptionPreset(opt.id)}
                     className={`p-4 rounded-xl border text-left transition-all ${
-                      isSelected
+                      sidePunchLocked
+                        ? 'border-[#0f172a]/[0.06] bg-white opacity-45 cursor-not-allowed'
+                        : isSelected
                         ? 'border-[#0284c7] bg-[#0284c7]/[0.04] ring-1 ring-[#0284c7]'
                         : 'border-[#0f172a]/[0.08] bg-white hover:border-[#0284c7]/40'
                     }`}
@@ -745,6 +846,24 @@ export default function ClipGeneratorStudio({
               </div>
             </div>
 
+            {/* Topic Focus / Keyword Input (Optional) */}
+            <div className="mb-4">
+              <label className="block text-[11px] font-mono font-semibold uppercase text-[#64748b] mb-1.5 flex items-center justify-between">
+                <span>Fokus Topik / Kata Kunci (Opsional)</span>
+                <span className="text-[10px] text-[#0284c7] font-sans font-medium lowercase">panduan konteks ai</span>
+              </label>
+              <input
+                type="text"
+                value={topicFocus}
+                onChange={(e) => setTopicFocus(e.target.value)}
+                placeholder="Contoh: Halda nanya dokter soal micin, bahaya MSG, mitos micin"
+                className="w-full bg-white border border-[#0f172a]/[0.08] focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7] rounded-lg px-3 py-2 text-xs text-[#0f172a] placeholder-[#94a3b8] outline-none shadow-sm transition-all"
+              />
+              <p className="text-[10px] text-[#64748b] mt-1">
+                Membantu Whisper dan LLM fokus pada inti bahasan &amp; menyaring obrolan pembuka (basa-basi).
+              </p>
+            </div>
+
             {/* Terms Confirmation Checkbox */}
             <div className="bg-[#0f172a]/[0.02] border border-[#0f172a]/[0.08] rounded-xl p-3.5 mb-4">
               <label className="flex items-start gap-2.5 text-xs text-[#475569] leading-relaxed cursor-pointer select-none">
@@ -842,12 +961,55 @@ export default function ClipGeneratorStudio({
               </p>
             </div>
 
+            {/* Auto-save Preferences Toggle & Reset */}
+            <div className="bg-slate-50 border border-[#0f172a]/[0.08] rounded-xl p-3 mb-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autoSaveEnabled}
+                  onClick={() => {
+                    const next = !autoSaveEnabled;
+                    setAutoSaveEnabled(next);
+                    showToast(next ? 'Auto-save aktif: URL & preferensi tersimpan.' : 'Auto-save dinonaktifkan.');
+                  }}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                    autoSaveEnabled ? 'bg-[#0284c7]' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                      autoSaveEnabled ? 'translate-x-4' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+                <div className="min-w-0">
+                  <span className="block text-xs font-semibold text-[#0f172a] leading-tight">
+                    Ingat Pengaturan
+                  </span>
+                  <span className="block text-[10px] text-[#64748b] leading-tight">
+                    {autoSaveEnabled ? 'Auto-save draft aktif' : 'Draft tidak disimpan'}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleResetDraft}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#64748b] hover:text-rose-600 transition-colors shrink-0 cursor-pointer"
+                title="Kembalikan semua pilihan ke pengaturan awal"
+              >
+                <RotateCcw size={11} />
+                <span>Reset Default</span>
+              </button>
+            </div>
+
             {/* Action Buttons */}
             <button
               type="button"
               disabled={isProcessing}
               onClick={handleSubmit}
-              className="w-full py-3.5 px-4 bg-[#0284c7] hover:bg-[#0369a1] active:scale-[0.98] disabled:opacity-60 text-white font-bold text-xs rounded-xl shadow-[0_6px_20px_rgba(2,132,199,0.25)] transition-all flex items-center justify-center gap-2 mb-2.5"
+              className="w-full py-3.5 px-4 bg-[#0284c7] hover:bg-[#0369a1] active:scale-[0.98] disabled:opacity-60 text-white font-bold text-xs rounded-xl shadow-[0_6px_20px_rgba(2,132,199,0.25)] transition-all flex items-center justify-center gap-2 mb-2.5 cursor-pointer"
             >
               {isProcessing ? (
                 <>
@@ -865,12 +1027,31 @@ export default function ClipGeneratorStudio({
             <button
               type="button"
               onClick={() => {
-                showToast('Clip Generator draft saved successfully.');
-                setTimeout(() => onBack && onBack(), 800);
+                try {
+                  const draft = {
+                    sourceTab,
+                    url,
+                    outputFormat,
+                    layout,
+                    captionPreset,
+                    clipCount,
+                    customClipCount,
+                    clipLang,
+                    clipLength,
+                    clipTone,
+                    topicFocus,
+                    updatedAt: Date.now()
+                  };
+                  localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(draft));
+                  showToast('Draft pengaturan berhasil disimpan!');
+                } catch (_) {
+                  showToast('Gagal menyimpan draft.');
+                }
+                setTimeout(() => onBack && onBack(), 700);
               }}
-              className="w-full py-2.5 px-4 bg-white border border-[#0f172a]/[0.08] hover:border-[#0284c7]/40 text-[#64748b] hover:text-[#0f172a] font-semibold text-xs rounded-xl transition-colors"
+              className="w-full py-2.5 px-4 bg-white border border-[#0f172a]/[0.08] hover:border-[#0284c7]/40 text-[#64748b] hover:text-[#0f172a] font-semibold text-xs rounded-xl transition-colors cursor-pointer"
             >
-              Save as Draft
+              Simpan Sebagai Draft
             </button>
           </div>
         </div>

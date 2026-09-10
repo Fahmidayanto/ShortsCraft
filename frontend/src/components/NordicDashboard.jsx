@@ -11,8 +11,174 @@ import {
   ArrowRight,
   Search,
   Folder,
-  ArrowUpRight
+  ArrowUpRight,
+  X
 } from 'lucide-react';
+import { getApiUrl } from '../config';
+
+const WORKFLOW_CONFIG = {
+  all: {
+    id: 'all',
+    label: 'All',
+    tag: 'ALL PROJECTS',
+    color: '#0284c7',
+    tagClass: 'bg-slate-900/85 border-white/15 text-white/90',
+    badgeClass: 'bg-[#0284c7]/10 text-[#0284c7] border-[#0284c7]/30',
+    icon: LayoutGrid,
+    emptyTitle: 'Belum ada proyek yang dibuat',
+    emptyDesc: 'Mulai dengan membuat klip otomatis atau mencoba AI Shorts.',
+    createLabel: 'Buat Proyek Pertama',
+    workflow: 'clip'
+  },
+  clip: {
+    id: 'clip',
+    label: 'Clip Generator',
+    tag: 'CLIP GENERATOR',
+    color: '#0284c7',
+    tagClass: 'bg-sky-950/85 border-sky-400/40 text-sky-200',
+    badgeClass: 'bg-sky-500/10 text-sky-600 border-sky-500/30',
+    icon: Scissors,
+    emptyTitle: 'Belum ada proyek Clip Generator',
+    emptyDesc: 'Generate klip pendek viral otomatis dari video YouTube atau rekaman lokal.',
+    createLabel: 'Buka Clip Generator',
+    workflow: 'clip'
+  },
+  ugc: {
+    id: 'ugc',
+    label: 'AI Shorts',
+    tag: 'AI SHORTS',
+    color: '#9333ea',
+    tagClass: 'bg-purple-950/85 border-purple-400/40 text-purple-200',
+    badgeClass: 'bg-purple-500/10 text-purple-600 border-purple-500/30',
+    icon: Sparkles,
+    emptyTitle: 'Belum ada video AI Shorts',
+    emptyDesc: 'Buat video promosi UGC otomatis dengan AI actor dan text-to-speech dinamis.',
+    createLabel: 'Buat AI Shorts',
+    workflow: 'ugc'
+  },
+  agent: {
+    id: 'agent',
+    label: 'AI Agent',
+    tag: 'AI AGENT',
+    color: '#d97706',
+    tagClass: 'bg-amber-950/85 border-amber-400/40 text-amber-200',
+    badgeClass: 'bg-amber-500/10 text-amber-600 border-amber-500/30',
+    icon: Bot,
+    emptyTitle: 'Belum ada sesi AI Agent',
+    emptyDesc: 'Jalankan agen mandiri untuk riset topik viral, skrip, dan ide konten otomatis.',
+    createLabel: 'Mulai AI Agent',
+    workflow: 'agent'
+  },
+  gallery: {
+    id: 'gallery',
+    label: 'UGC Gallery',
+    tag: 'UGC GALLERY',
+    color: '#059669',
+    tagClass: 'bg-emerald-950/85 border-emerald-400/40 text-emerald-200',
+    badgeClass: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30',
+    icon: Folder,
+    emptyTitle: 'Galeri UGC masih kosong',
+    emptyDesc: 'Jelajahi template video, aktor AI, dan kreasi komunitas ShortsCraft.',
+    createLabel: 'Buka UGC Gallery',
+    workflow: 'gallery'
+  },
+  youtube: {
+    id: 'youtube',
+    label: 'YouTube Studio',
+    tag: 'YOUTUBE STUDIO',
+    color: '#e11d48',
+    tagClass: 'bg-rose-950/85 border-rose-400/40 text-rose-200',
+    badgeClass: 'bg-rose-500/10 text-rose-600 border-rose-500/30',
+    icon: Play,
+    emptyTitle: 'Belum ada proyek YouTube Studio',
+    emptyDesc: 'Jadwalkan dan publikasikan klip video langsung ke channel YouTube Anda.',
+    createLabel: 'Buka YouTube Studio',
+    workflow: 'youtube'
+  }
+};
+
+function ProjectCardThumbnail({ thumbnail, videoUrl, name, duration, type = 'clip' }) {
+  const [imgError, setImgError] = useState(false);
+  const cfg = WORKFLOW_CONFIG[type] || WORKFLOW_CONFIG.clip;
+  const TagIcon = cfg.icon;
+
+  const hasMedia = (thumbnail && !imgError) || Boolean(videoUrl);
+
+  return (
+    <div className="h-48 sm:h-52 relative overflow-hidden bg-slate-950 group/thumb flex items-center justify-center">
+      {/* Ambient background blur: mengisi ruang samping secara elegan */}
+      {thumbnail && !imgError ? (
+        <img
+          src={thumbnail}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-40 scale-125 pointer-events-none"
+        />
+      ) : videoUrl ? (
+        <video
+          src={`${videoUrl}#t=0.5`}
+          preload="metadata"
+          muted
+          playsInline
+          className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-40 scale-125 pointer-events-none"
+        />
+      ) : null}
+
+      {/* Main frame: object-contain agar 100% utuh dan tidak ada yang terpotong */}
+      {thumbnail && !imgError ? (
+        <img
+          src={thumbnail}
+          alt={name}
+          onError={() => setImgError(true)}
+          className="relative z-10 max-h-full max-w-full object-contain drop-shadow-md group-hover:scale-105 transition-transform duration-500 ease-out"
+          loading="lazy"
+        />
+      ) : videoUrl ? (
+        <video
+          src={`${videoUrl}#t=0.5`}
+          preload="metadata"
+          muted
+          playsInline
+          className="relative z-10 max-h-full max-w-full object-contain drop-shadow-md group-hover:scale-105 transition-transform duration-500 ease-out pointer-events-none"
+        />
+      ) : (
+        <div className="w-full h-full flex items-center justify-center text-center bg-gradient-to-br from-[#e0f2fe] to-[#bae6fd] p-3">
+          <div className="font-extrabold text-sm leading-tight text-[#0c4a6e] line-clamp-2 px-2">
+            {name}
+          </div>
+        </div>
+      )}
+
+      {hasMedia ? (
+        <>
+          <div className="absolute inset-0 z-20 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent pointer-events-none" />
+          <div className="absolute top-2.5 left-2.5 z-20 bg-slate-900/80 backdrop-blur-md border border-white/15 text-white/90 text-[9px] font-mono font-bold tracking-wider px-2 py-0.5 rounded shadow-sm uppercase pointer-events-none">
+            PROJECT CLIP
+          </div>
+          
+          {/* Badge pembeda workflow per kategori dengan warna & ikon khusus */}
+          <div className={`absolute top-2.5 left-2.5 z-20 backdrop-blur-md border text-[9px] font-mono font-bold tracking-wider px-2 py-0.5 rounded shadow-sm uppercase pointer-events-none inline-flex items-center gap-1.5 ${cfg.tagClass}`}>
+            <TagIcon size={11} />
+            <span>{cfg.tag}</span>
+          </div>
+
+          <div className="absolute inset-0 z-20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/25 pointer-events-none">
+            <div className="w-10 h-10 rounded-full bg-white/95 text-[#0284c7] flex items-center justify-center shadow-xl transform scale-90 group-hover:scale-100 transition-transform">
+              <Play size={18} className="fill-current ml-0.5" />
+            </div>
+          </div>
+          <span className="absolute bottom-2.5 right-2.5 z-20 bg-slate-950/85 backdrop-blur-sm border border-white/15 text-white text-[10px] font-mono font-semibold px-2 py-0.5 rounded shadow-sm pointer-events-none">
+            {duration}
+          </span>
+        </>
+      ) : (
+        <span className="absolute bottom-2 right-2 bg-slate-900/80 text-white text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded">
+          {duration}
+        </span>
+      )}
+    </div>
+  );
+}
 
 export default function NordicDashboard({
   userName,
@@ -36,6 +202,11 @@ export default function NordicDashboard({
 }) {
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [showAllProjectsModal, setShowAllProjectsModal] = useState(false);
+  const [modalFilter, setModalFilter] = useState('all');
+  const [modalSearch, setModalSearch] = useState('');
+
+  const DASHBOARD_MAX_PROJECTS = 6;
 
   // Group historyVideos by job_id into dynamic projects
   const projects = React.useMemo(() => {
@@ -44,9 +215,22 @@ export default function NordicDashboard({
     historyVideos.forEach(v => {
       const jid = v.job_id || v.id || 'recent';
       if (!grouped[jid]) {
+        let detectedType = v.type || 'clip';
+        const strId = String(jid).toLowerCase();
+        const strFile = String(v.filename || '').toLowerCase();
+        if (strId.includes('saas') || strId.includes('ugc') || strFile.includes('saas')) {
+          detectedType = 'ugc';
+        } else if (strId.includes('agent') || strFile.includes('agent')) {
+          detectedType = 'agent';
+        } else if (strId.includes('gallery') || strFile.includes('gallery')) {
+          detectedType = 'gallery';
+        } else if (strId.includes('yt') || strId.includes('youtube')) {
+          detectedType = 'youtube';
+        }
+
         grouped[jid] = {
           id: jid,
-          type: 'clip',
+          type: detectedType,
           name: v.title || v.original_title || `Project #${String(jid).slice(-6)}`,
           clipsCount: 0,
           date: v.created_at || v.timestamp ? new Date(v.created_at || v.timestamp).toLocaleDateString() : 'Recent',
@@ -57,21 +241,50 @@ export default function NordicDashboard({
       grouped[jid].clipsCount += 1;
     });
 
-    return Object.values(grouped).map(g => ({
-      id: g.id,
-      type: 'clip',
-      name: g.name,
-      meta: `Clip Generator · ${g.clipsCount} clip${g.clipsCount > 1 ? 's' : ''} · ${g.date}`,
-      status: 'Completed',
-      detail: `${g.clipsCount} clips ready`,
-      duration: g.duration,
-      raw: g.firstVideo
-    }));
+    return Object.values(grouped).map(g => {
+      const first = g.firstVideo || {};
+      const thumb = first.thumbnail_url || first.thumbnail || null;
+      const rawUrl = first.view_url || first.download_url || null;
+      const cfg = WORKFLOW_CONFIG[g.type] || WORKFLOW_CONFIG.clip;
+      return {
+        id: g.id,
+        type: g.type,
+        typeConfig: cfg,
+        name: g.name,
+        meta: `${cfg.label} · ${g.clipsCount} clip${g.clipsCount > 1 ? 's' : ''} · ${g.date}`,
+        status: 'Completed',
+        detail: `${g.clipsCount} clips ready`,
+        duration: g.duration,
+        raw: first,
+        thumbnail: thumb ? getApiUrl(thumb) : null,
+        videoUrl: rawUrl ? getApiUrl(rawUrl) : null,
+      };
+    });
   }, [historyVideos]);
+
+  const tabCounts = React.useMemo(() => {
+    const counts = { all: projects.length, clip: 0, ugc: 0, agent: 0, gallery: 0, youtube: 0 };
+    projects.forEach(p => {
+      if (counts[p.type] !== undefined) {
+        counts[p.type] += 1;
+      } else {
+        counts.clip += 1;
+      }
+    });
+    return counts;
+  }, [projects]);
 
   const filteredProjects = projects.filter(p => {
     const matchesFilter = filter === 'all' || p.type === filter;
     const matchesSearch = p.name.toLowerCase().includes(search.toLowerCase());
+    return matchesFilter && matchesSearch;
+  });
+
+  const dashboardProjects = filteredProjects.slice(0, DASHBOARD_MAX_PROJECTS);
+
+  const modalFilteredProjects = projects.filter(p => {
+    const matchesFilter = modalFilter === 'all' || p.type === modalFilter;
+    const matchesSearch = p.name.toLowerCase().includes(modalSearch.toLowerCase());
     return matchesFilter && matchesSearch;
   });
 
@@ -168,7 +381,7 @@ export default function NordicDashboard({
                 </span>
               </div>
               <small className="text-[11px] text-[#64748b] block mt-1.5">
-                Self-hosted Docker Stack :8000
+                Self-hosted Docker Stack :8001
               </small>
             </div>
 
@@ -239,14 +452,26 @@ export default function NordicDashboard({
             onClick={onOpenClip}
             className="group relative text-left bg-white/85 backdrop-blur-md border border-[#0f172a]/[0.08] hover:border-[#0284c7]/40 rounded-2xl overflow-hidden hover:-translate-y-0.5 transition-all shadow-sm flex flex-col cursor-pointer"
           >
-            <div className="h-[120px] w-full bg-gradient-to-br from-[#0284c7]/15 to-[#e0f2fe] flex items-center justify-center relative overflow-hidden">
-              <div className="w-[108px] h-[64px] rounded-lg bg-white border border-[#0284c7]/25 -rotate-6 shadow-[0_6px_16px_rgba(2,132,199,0.12)] grid place-items-center text-[#0284c7] relative">
-                <Play size={18} fill="currentColor" stroke="none" />
-                <span className="absolute bottom-2 left-2.5 w-12 h-1 bg-[#0284c7]/30 rounded-full" />
+            <div className="h-[120px] w-full bg-gradient-to-br from-[#0284c7]/15 to-[#e0f2fe] relative overflow-hidden">
+              <video
+                src="/jadikan_video_yang_awalnya_ada.mp4"
+                autoPlay
+                muted
+                loop
+                playsInline
+                preload="metadata"
+                aria-hidden="true"
+                className="absolute inset-0 h-full w-full object-cover"
+                onError={event => {
+                  event.currentTarget.style.display = 'none';
+                }}
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/20 via-transparent to-white/10 pointer-events-none" />
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity">
+                <span className="w-9 h-9 rounded-full bg-white/90 text-[#0284c7] grid place-items-center shadow-lg">
+                  <Play size={16} fill="currentColor" stroke="none" />
+                </span>
               </div>
-              <ArrowRight size={14} className="mx-2 text-[#64748b]" />
-              <div className="w-9 h-[68px] border-2 border-white rounded-lg bg-[#0284c7]/20 shadow-[0_6px_14px_rgba(2,132,199,0.15)] rotate-6" />
-              <div className="w-9 h-[60px] border-2 border-white rounded-lg bg-[#7dd3fc]/35 rotate-12 -ml-3" />
             </div>
             <div className="p-4 flex-1 flex flex-col justify-between">
               <div>
@@ -441,14 +666,20 @@ export default function NordicDashboard({
 
       {/* Recent Projects Section */}
       <section className="mb-8">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-base font-bold text-[#020617] m-0">Recent Projects</h2>
+        <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-base font-bold text-[#020617] m-0">Recent Projects</h2>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#0284c7]/10 text-[#0284c7]">
+              {projects.length} Total
+            </span>
+          </div>
           <button
             type="button"
-            onClick={() => onSelectWorkflow && onSelectWorkflow('projects')}
-            className="text-xs font-semibold text-[#0284c7] hover:underline cursor-pointer"
+            onClick={() => setShowAllProjectsModal(true)}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0284c7] hover:text-[#0369a1] bg-[#0284c7]/10 hover:bg-[#0284c7]/15 px-3 py-1.5 rounded-lg transition-all cursor-pointer"
           >
-            View all projects
+            <span>Lihat Semua Riwayat ({projects.length})</span>
+            <ArrowRight size={13} />
           </button>
         </div>
 
@@ -495,78 +726,263 @@ export default function NordicDashboard({
           <div className="bg-white/85 backdrop-blur-md border border-[#0f172a]/[0.08] rounded-2xl p-8 sm:p-12 text-center shadow-sm">
             <div className="w-12 h-12 rounded-xl bg-[#0284c7]/10 text-[#0284c7] inline-grid place-items-center mb-3.5 mx-auto">
               <Folder size={24} />
+              {React.createElement(WORKFLOW_CONFIG[filter]?.icon || Folder, { size: 24 })}
             </div>
             <h3 className="text-base font-bold text-[#020617] m-0 mb-1">
               {search ? 'No matching projects found' : 'Your first idea starts here'}
+              {search
+                ? `Tidak ada proyek yang sesuai dengan "${search}"`
+                : (WORKFLOW_CONFIG[filter]?.emptyTitle || 'Belum ada proyek')}
             </h3>
             <p className="text-xs text-[#64748b] max-w-md mx-auto m-0 mb-5">
               {search ? `No projects matched "${search}". Try another search term or filter.` : 'No projects created yet. Paste a YouTube URL or upload a video file to generate your first viral clips.'}
+              {search
+                ? 'Coba gunakan kata kunci pencarian lain atau pilih tab kategori lain.'
+                : (WORKFLOW_CONFIG[filter]?.emptyDesc || 'Mulai dengan membuat proyek baru.')}
             </p>
             {!search && (
               <button
                 type="button"
-                onClick={onOpenClip}
+                onClick={() => {
+                  const targetWf = WORKFLOW_CONFIG[filter]?.workflow || 'clip';
+                  if (onSelectWorkflow) onSelectWorkflow(targetWf);
+                  else onOpenClip();
+                }}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-bold rounded-lg shadow-sm cursor-pointer"
               >
                 <Plus size={14} />
                 <span>Create First Project</span>
+                <span>{WORKFLOW_CONFIG[filter]?.createLabel || 'Buat Proyek Baru'}</span>
               </button>
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredProjects.map(p => (
-              <article
-                key={p.id}
-                className="group bg-white/85 backdrop-blur-md border border-[#0f172a]/[0.08] hover:border-[#0284c7]/30 rounded-2xl overflow-hidden hover:-translate-y-0.5 transition-all shadow-sm"
-              >
-                <div className="h-32 relative overflow-hidden flex items-center justify-center text-center bg-gradient-to-br from-[#e0f2fe] to-[#bae6fd]">
-                  <div className="p-3">
-                    <span className="block text-[9px] font-mono font-bold tracking-widest text-[#0369a1] uppercase mb-1">
-                      PROJECT CLIP
-                    </span>
-                    <div className="font-extrabold text-sm sm:text-base leading-tight text-[#0c4a6e] line-clamp-2 px-2">
-                      {p.name}
-                    </div>
-                  </div>
-                  <span className="absolute bottom-2 right-2 bg-slate-900/80 text-white text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded">
-                    {p.duration}
-                  </span>
-                </div>
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {dashboardProjects.map(p => (
+                <article
+                  key={p.id}
+                  className="group bg-white/85 backdrop-blur-md border border-[#0f172a]/[0.08] hover:border-[#0284c7]/30 rounded-2xl overflow-hidden hover:-translate-y-0.5 transition-all shadow-sm"
+                >
+                  <ProjectCardThumbnail
+                    thumbnail={p.thumbnail}
+                    videoUrl={p.videoUrl}
+                    name={p.name}
+                    duration={p.duration}
+                    type={p.type}
+                  />
 
-                <div className="p-4">
-                  <button
-                    type="button"
-                    onClick={() => onReopenProject ? onReopenProject(p.id) : onOpenClip()}
-                    className="block w-full text-left font-semibold text-xs sm:text-sm text-[#020617] hover:text-[#0284c7] truncate m-0 cursor-pointer"
-                  >
-                    {p.name}
-                  </button>
-                  <p className="text-[11px] text-[#64748b] m-0 mt-1 mb-3">
-                    {p.meta}
-                  </p>
-
-                  <div className="flex items-center justify-between border-t border-[#0f172a]/[0.08] pt-2.5 text-xs">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-700">
-                      <Check size={11} />
-                      {p.status}
-                    </span>
-
+                  <div className="p-4">
                     <button
                       type="button"
                       onClick={() => onReopenProject ? onReopenProject(p.id) : onOpenClip()}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#64748b] group-hover:text-[#0284c7] cursor-pointer"
+                      className="block w-full text-left font-semibold text-xs sm:text-sm text-[#020617] hover:text-[#0284c7] line-clamp-2 leading-snug min-h-[2.5rem] break-words m-0 cursor-pointer"
+                      title={p.name}
                     >
-                      <span>Open project</span>
-                      <ArrowRight size={12} />
+                      {p.name}
                     </button>
+                    <p className="text-[11px] text-[#64748b] m-0 mt-1 mb-3">
+                      {p.meta}
+                    </p>
+
+                    <div className="flex items-center justify-between border-t border-[#0f172a]/[0.08] pt-2.5 text-xs">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-700">
+                        <Check size={11} />
+                        {p.status}
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => onReopenProject ? onReopenProject(p.id) : onOpenClip()}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#64748b] group-hover:text-[#0284c7] cursor-pointer"
+                      >
+                        <span>Open project</span>
+                        <ArrowRight size={12} />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </article>
-            ))}
-          </div>
+                </article>
+              ))}
+            </div>
+
+            {filteredProjects.length > DASHBOARD_MAX_PROJECTS && (
+              <div className="mt-6 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllProjectsModal(true)}
+                  className="group inline-flex items-center gap-2.5 px-6 py-3 bg-white/95 hover:bg-white border border-[#0f172a]/10 hover:border-[#0284c7]/30 text-[#0f172a] hover:text-[#0284c7] text-xs font-bold rounded-xl shadow-sm hover:shadow-md transition-all cursor-pointer"
+                >
+                  <span>Buka Semua Riwayat Proyek ({filteredProjects.length})</span>
+                  <ArrowRight size={14} className="transform group-hover:translate-x-1 transition-transform text-[#0284c7]" />
+                </button>
+              </div>
+            )}
+          </>
         )}
       </section>
+
+      {/* Pop-up Modal: All Projects History */}
+      {showAllProjectsModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-4 sm:p-8 lg:p-12 overflow-y-auto animate-fade"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowAllProjectsModal(false);
+          }}
+        >
+          <div className="bg-[#f8fafc] border border-white/20 rounded-2xl sm:rounded-3xl max-w-5xl w-full max-h-[80vh] my-auto flex flex-col shadow-2xl overflow-hidden">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between p-4 sm:p-6 border-b border-[#0f172a]/[0.08] bg-white/90 backdrop-blur-md">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#0284c7]/10 text-[#0284c7] flex items-center justify-center">
+                  <Folder size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-extrabold text-[#020617] m-0">
+                    Semua Riwayat Proyek
+                  </h3>
+                  <p className="text-xs text-[#64748b] m-0 mt-0.5">
+                    Total {projects.length} proyek tersimpan dalam memori
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowAllProjectsModal(false)}
+                className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#64748b] hover:text-[#0f172a] flex items-center justify-center transition-colors cursor-pointer"
+                title="Tutup (Esc)"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Modal Toolbar: Search & Filter */}
+            <div className="p-4 sm:px-6 bg-white/60 border-b border-[#0f172a]/[0.06] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'clip', label: 'Clip Generator' },
+                  { id: 'ugc', label: 'AI Shorts' },
+                  { id: 'agent', label: 'AI Agent' }
+                ].map(t => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setModalFilter(t.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                      modalFilter === t.id
+                        ? 'bg-[#0284c7]/10 text-[#0284c7] border border-[#0284c7]/30'
+                        : 'bg-white border border-[#0f172a]/[0.08] text-[#64748b] hover:text-[#0f172a]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 bg-white border border-[#0f172a]/[0.08] focus-within:border-[#0284c7] rounded-lg px-3 py-1.5 sm:w-64">
+                <Search size={14} className="text-[#64748b]" />
+                <input
+                  type="search"
+                  value={modalSearch}
+                  onChange={e => setModalSearch(e.target.value)}
+                  placeholder="Cari dalam riwayat..."
+                  className="w-full bg-transparent border-0 outline-none text-xs text-[#0f172a]"
+                />
+              </div>
+            </div>
+
+            {/* Modal Scrollable Body */}
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-4 sm:p-6">
+              {modalFilteredProjects.length === 0 ? (
+                <div className="text-center py-12">
+                  <p className="text-sm text-[#64748b]">Tidak ada proyek yang sesuai dengan pencarian.</p>
+                  <div className="w-12 h-12 rounded-xl bg-[#0284c7]/10 text-[#0284c7] inline-grid place-items-center mb-3.5 mx-auto">
+                    {React.createElement(WORKFLOW_CONFIG[modalFilter]?.icon || Folder, { size: 24 })}
+                  </div>
+                  <h4 className="text-sm font-bold text-[#020617] mb-1">
+                    {modalSearch ? `Tidak ada proyek untuk "${modalSearch}"` : (WORKFLOW_CONFIG[modalFilter]?.emptyTitle || 'Belum ada proyek')}
+                  </h4>
+                  <p className="text-xs text-[#64748b]">
+                    {modalSearch ? 'Coba kata kunci pencarian lain.' : (WORKFLOW_CONFIG[modalFilter]?.emptyDesc || 'Pilih tab kategori lain untuk melihat riwayat.')}
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {modalFilteredProjects.map(p => (
+                    <article
+                      key={p.id}
+                      className="group bg-white border border-[#0f172a]/[0.08] hover:border-[#0284c7]/30 rounded-2xl overflow-hidden hover:-translate-y-0.5 transition-all shadow-sm"
+                    >
+                      <ProjectCardThumbnail
+                        thumbnail={p.thumbnail}
+                        videoUrl={p.videoUrl}
+                        name={p.name}
+                        duration={p.duration}
+                        type={p.type}
+                      />
+
+                      <div className="p-4">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAllProjectsModal(false);
+                            if (onReopenProject) onReopenProject(p.id);
+                            else onOpenClip();
+                          }}
+                          className="block w-full text-left font-semibold text-xs sm:text-sm text-[#020617] hover:text-[#0284c7] line-clamp-2 leading-snug min-h-[2.5rem] break-words m-0 cursor-pointer"
+                          title={p.name}
+                        >
+                          {p.name}
+                        </button>
+                        <p className="text-[11px] text-[#64748b] m-0 mt-1 mb-3">
+                          {p.meta}
+                        </p>
+
+                        <div className="flex items-center justify-between border-t border-[#0f172a]/[0.08] pt-2.5 text-xs">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-700">
+                            <Check size={11} />
+                            {p.status}
+                          </span>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowAllProjectsModal(false);
+                              if (onReopenProject) onReopenProject(p.id);
+                              else onOpenClip();
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#64748b] group-hover:text-[#0284c7] cursor-pointer"
+                          >
+                            <span>Open project</span>
+                            <ArrowRight size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 border-t border-[#0f172a]/[0.08] bg-white flex items-center justify-between">
+              <span className="text-xs text-[#64748b]">
+                Menampilkan {modalFilteredProjects.length} dari {projects.length} proyek
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAllProjectsModal(false)}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-[#0f172a] text-xs font-bold rounded-lg transition-colors cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Footer */}
       <footer className="flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] font-mono text-[#64748b] border-t border-[#0f172a]/[0.08] pt-5">

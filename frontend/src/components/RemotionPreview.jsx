@@ -20,6 +20,8 @@ export default function RemotionPreview({
     subtitles = null,
     hook = null,
     effects = null,
+    width = 1080,
+    height = 1920,
     className = '',
 }) {
     const fps = 30;
@@ -30,13 +32,13 @@ export default function RemotionPreview({
             videoUrl,
             durationInFrames,
             fps,
-            width: 1080,
-            height: 1920,
+            width,
+            height,
             subtitles,
             hook,
             effects,
         }),
-        [videoUrl, durationInFrames, subtitles, hook, effects]
+        [videoUrl, durationInFrames, subtitles, hook, effects, width, height]
     );
 
     return (
@@ -46,8 +48,8 @@ export default function RemotionPreview({
                 inputProps={inputProps}
                 durationInFrames={durationInFrames}
                 fps={fps}
-                compositionWidth={1080}
-                compositionHeight={1920}
+                compositionWidth={width}
+                compositionHeight={height}
                 style={{
                     width: '100%',
                     height: '100%',

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Upload, Sparkles, Youtube, Instagram, Share2, ChevronDown, Check, Activity, LayoutDashboard, Settings, Plus, History, X, Terminal, Shield, LayoutGrid, Image, Globe, RotateCcw, Calendar, AlertTriangle, KeyRound, Bot, Users, Smartphone, ExternalLink, Copy, CheckCircle2, Mail, Loader2, Download, Menu, Lock, Scissors, Bell, CreditCard, ChevronRight, Folder, Zap, PanelLeft, PanelLeftClose, Square, RefreshCw } from 'lucide-react';
+import { Upload, Sparkles, Youtube, Instagram, Share2, ChevronDown, Check, Activity, LayoutDashboard, Settings, Plus, History, X, Terminal, Shield, LayoutGrid, Image, Globe, RotateCcw, Calendar, AlertTriangle, KeyRound, Bot, Users, Smartphone, ExternalLink, Copy, CheckCircle2, Mail, Loader2, Download, Menu, Lock, Scissors, Bell, CreditCard, ChevronRight, Folder, Zap, PanelLeft, PanelLeftClose, Square, RefreshCw, Home, BarChart3 } from 'lucide-react';
 import KeyInput from './components/KeyInput';
 import MediaInput from './components/MediaInput';
 import ClipGeneratorStudio from './components/ClipGeneratorStudio';
@@ -26,11 +26,15 @@ import LoginModal from './components/LoginModal';
 import TrialGate from './components/TrialGate';
 import AdvancedBanner from './components/AdvancedBanner';
 import HistoryTab from './components/HistoryTab';
+import CalendarView from './components/CalendarView';
+import SocialAccountsView from './components/SocialAccountsView';
+import AnalyticsView from './components/AnalyticsView';
 import ProfileMenu from './components/ProfileMenu';
 import Modal from './components/ui/Modal';
 import { useAuth } from './contexts/AuthContext';
 import { apiFetch, apiJson, QuotaError } from './lib/api';
 import { track } from './lib/analytics';
+import { getApiUrl } from './config';
 
 // Enhanced "Encryption" using XOR + Base64 with a Salt
 // This is better than plain Base64 but still client-side.
@@ -253,6 +257,7 @@ function App() {
   const [jobId, setJobId] = useState(null);
   const [status, setStatus] = useState('idle'); // idle, processing, complete, error
   const [results, setResults] = useState(null);
+  const [lastProcessRequest, setLastProcessRequest] = useState(null);
 
   const [historyVideos, setHistoryVideos] = useState([]);
   const [historyCount, setHistoryCount] = useState(0);
@@ -302,6 +307,10 @@ function App() {
   // screen and it was pushing the actual clips a full scroll down.
   const [processingMedia, setProcessingMedia] = useState(null);
   const [activeTab, setActiveTab] = useState('dashboard'); // dashboard, settings
+  // Sub-view inside 'clip' tab: 'studio' (results/editor) or 'generator' (upload/create form)
+  const [clipSubView, setClipSubView] = useState('studio');
+  const [showOverwriteWarning, setShowOverwriteWarning] = useState(false);
+  const [pendingProcessData, setPendingProcessData] = useState(null);
   // Mobile only: the full nav lives in a drawer behind the header's menu button.
   const [navOpen, setNavOpen] = useState(false);
 
@@ -500,7 +509,8 @@ function App() {
     setProcessingMedia(null);
     setQualityGate(null);
     setStatus('complete');
-    setActiveTab('dashboard');
+    setActiveTab('clip');
+    setClipSubView('studio');
   };
 
   // Apply one subtitle style to every clip of the job, sequentially.
@@ -893,7 +903,31 @@ function App() {
     }
   };
 
+  const handleProcessRequest = (data, forceLowQuality = false) => {
+    // Jika masih ada sesi klip aktif, cegah penimpaan tanpa konfirmasi user
+    if (status === 'complete' && results?.clips?.length > 0) {
+      setPendingProcessData({ data, forceLowQuality });
+      setShowOverwriteWarning(true);
+      return;
+    }
+    setClipSubView('studio');
+    handleProcess(data, forceLowQuality);
+  };
+
+  const handleConfirmOverwrite = () => {
+    const pending = pendingProcessData;
+    setShowOverwriteWarning(false);
+    setPendingProcessData(null);
+    handleReset();
+    if (pending?.data) {
+      setClipSubView('studio');
+      handleProcess(pending.data, pending.forceLowQuality);
+    }
+  };
+
   const handleProcess = async (data, forceLowQuality = false) => {
+    setLastProcessRequest({ data, forceLowQuality });
+    setClipSubView('studio');
     // Hosted: must be signed in AND on an active plan/trial. Self-host: BYOK keys.
     if (billingEnabled) {
       if (!isSignedIn) { setShowLogin(true); return; }
@@ -1002,8 +1036,23 @@ function App() {
           ...Object.fromEntries(Object.entries(advanced).filter(([, v]) => v != null)),
         });
       } else {
+        let fileBlob = data.payload;
+        if (typeof fileBlob === 'string' && fileBlob.includes('/api/source/')) {
+          setLogs(l => [...l, 'Mengambil kembali video sumber dari server untuk coba lagi...']);
+          const sourceResp = await fetch(getApiUrl(fileBlob));
+          if (!sourceResp.ok) {
+            throw new Error('Video sumber sebelumnya sudah tidak tersedia di server. Silakan upload ulang file video Anda.');
+          }
+          fileBlob = await sourceResp.blob();
+        }
+
+        if (!(fileBlob instanceof Blob)) {
+          throw new Error('File video sumber belum dipilih atau tidak valid. Silakan pilih kembali file video Anda.');
+        }
+
         const formData = new FormData();
-        formData.append('file', data.payload);
+        const safeName = data.sourceName || data.payload?.name || 'source_video.mp4';
+        formData.append('file', fileBlob, safeName);
         formData.append('acknowledged', data.acknowledged ? 'true' : 'false');
         formData.append('output_format', data.outputFormat || 'auto');
         if (curProvider && curProvider !== 'gemini') {
@@ -1020,7 +1069,26 @@ function App() {
 
       const res = await apiFetch('/api/process', { method: 'POST', headers, body });
 
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        const errorText = await res.text();
+        try {
+          const errObj = JSON.parse(errorText);
+          if (errObj?.detail) {
+            if (Array.isArray(errObj.detail)) {
+              throw new Error(errObj.detail.map(d => d.msg || JSON.stringify(d)).join(', '));
+            }
+            if (typeof errObj.detail === 'string') {
+              throw new Error(errObj.detail);
+            }
+            if (errObj.detail.message) {
+              throw new Error(errObj.detail.message);
+            }
+          }
+        } catch (parseErr) {
+          if (parseErr.message && !parseErr.message.includes('JSON')) throw parseErr;
+        }
+        throw new Error(errorText);
+      }
       const resData = await res.json();
 
       // Quality gate: the source is below the min resolution — ask before burning
@@ -1057,6 +1125,14 @@ function App() {
     }
   };
 
+  const handleRetryProcess = () => {
+    if (lastProcessRequest?.data) {
+      handleProcess(lastProcessRequest.data, lastProcessRequest.forceLowQuality);
+    } else if (processingMedia) {
+      handleProcess(processingMedia);
+    }
+  };
+
   const handleCancelJob = async () => {
     if (!jobId) return;
     const data = await apiJson(`/api/job/${jobId}/cancel`, { method: 'POST' });
@@ -1078,22 +1154,44 @@ function App() {
     setProjectState(null);
     setNoSource(false);
     localStorage.removeItem(SESSION_KEY);
+    setClipSubView('generator');
   };
 
   // --- UI Components ---
 
-  // One nav definition drives all three surfaces: the desktop rail, the mobile
-  // drawer, and the bottom tab bar. `short` is the tab-bar label — the full one
-  // wraps to two lines in a 5-up bar on a 360px phone.
-  const mainNavItems = [
-    { id: 'dashboard', ord: '01', icon: LayoutGrid, label: 'Dashboard', short: 'overview', primary: true },
-    { id: 'clip', ord: '02', icon: Scissors, label: 'Clip Generator', short: 'clips', primary: true },
-    { id: 'saasshorts', ord: '03', icon: Sparkles, label: 'AI Shorts', short: 'ai shorts', byok: true, primary: true },
-    { id: 'ai-agent', ord: '04', icon: Bot, label: 'AI Agent', short: 'agent', byok: true },
-    { id: 'ugc-gallery', ord: '05', icon: Image, label: 'UGC Gallery', short: 'gallery', primary: true },
-    { id: 'thumbnails', ord: '06', icon: Youtube, label: 'YouTube Studio', short: 'studio', primary: true },
-    { id: 'history', ord: '07', icon: Folder, label: 'My Projects', short: 'projects', count: historyCount > 0 ? historyCount : undefined },
+  // Nav definitions organized into 3 clear groups: Create, Post, and Analysis
+  const navGroups = [
+    {
+      id: 'create',
+      label: 'Create',
+      items: [
+        { id: 'dashboard', ord: '01', icon: Home, label: 'Home', short: 'home', primary: true },
+        { id: 'clip', ord: '02', icon: Scissors, label: 'Clip Generator', short: 'clips', primary: true },
+        { id: 'saasshorts', ord: '03', icon: Sparkles, label: 'AI Shorts', short: 'ai shorts', byok: true, primary: true },
+        { id: 'ai-agent', ord: '04', icon: Bot, label: 'AI Agent', short: 'agent', byok: true },
+        { id: 'history', ord: '05', icon: Folder, label: 'My projects', short: 'projects', count: historyCount > 0 ? historyCount : undefined, primary: true },
+        { id: 'ugc-gallery', ord: '06', icon: Image, label: 'Asset library', short: 'assets' },
+      ],
+    },
+    {
+      id: 'post',
+      label: 'Post',
+      items: [
+        { id: 'calendar', ord: '07', icon: Calendar, label: 'Calendar', short: 'calendar' },
+        { id: 'social-accounts', ord: '08', icon: Share2, label: 'Social accounts', short: 'socials' },
+      ],
+    },
+    {
+      id: 'analysis',
+      label: 'Analysis',
+      items: [
+        { id: 'analytics', ord: '09', icon: BarChart3, label: 'Analytics', short: 'analytics' },
+        { id: 'thumbnails', ord: '10', icon: Youtube, label: 'YouTube Studio', short: 'studio' },
+      ],
+    },
   ];
+
+  const mainNavItems = navGroups.flatMap((g) => g.items);
 
   const bottomNavItems = [
     { id: 'billing', icon: CreditCard, label: 'Plans & Billing', action: () => setShowPlanChoice(true) },
@@ -1162,48 +1260,57 @@ function App() {
         )}
       </div>
 
-      {/* Eyebrow */}
-      {!sidebarCollapsed && (
-        <p className="text-[10px] font-mono font-bold uppercase tracking-[1.5px] text-[#64748b] px-5 my-2">
-          WORKSPACE
-        </p>
-      )}
+      {/* Grouped Navigation */}
+      <div className="flex-1 overflow-y-auto custom-scrollbar px-3 space-y-3 py-1">
+        {navGroups.map((group, groupIdx) => (
+          <div key={group.id} className="space-y-1">
+            {!sidebarCollapsed ? (
+              <div className="px-3.5 pt-2 pb-0.5 flex items-center justify-between">
+                <span className="text-[12px] font-semibold text-[#64748b] tracking-wide">
+                  {group.label}
+                </span>
+              </div>
+            ) : groupIdx > 0 ? (
+              <div className="my-2 border-t border-[#0f172a]/[0.08] mx-2" />
+            ) : null}
 
-      {/* Main Navigation */}
-      <nav className="px-3 space-y-1">
-        {mainNavItems.map((item) => {
-          const NavIcon = item.icon;
-          const isActive = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              data-tutorial={item.id === 'dashboard' ? 'nav-clips' : undefined}
-              onClick={() => goToTab(item.id)}
-              title={tabLocked(item.id) ? 'Finish your first clips to unlock' : item.label}
-              disabled={tabLocked(item.id)}
-              className={`relative w-full flex items-center ${sidebarCollapsed ? 'justify-center px-2 py-2.5' : 'gap-3 px-3.5 py-2.5'} rounded-xl text-[13px] font-medium transition-all ${
-                isActive
-                  ? 'bg-[#0284c7]/10 text-[#0284c7] border border-[#0284c7]/30 font-semibold shadow-[0_2px_8px_rgba(2,132,199,0.06)]'
-                  : 'text-[#475569] hover:bg-[#0284c7]/[0.06] hover:text-[#020617] border border-transparent'
-              } ${tabLocked(item.id) ? 'opacity-40 cursor-not-allowed hover:bg-transparent hover:text-muted' : ''}`}
-            >
-              <NavIcon size={18} className={`shrink-0 ${isActive ? 'text-[#0284c7]' : 'text-[#475569]'}`} />
-              {!sidebarCollapsed && (
-                <>
-                  <span className="flex-1 text-left truncate">{item.label}</span>
-                  {tabLocked(item.id) ? (
-                    <Lock size={12} className="shrink-0 text-[#94a3b8]" />
-                  ) : item.count !== undefined ? (
-                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded border border-[#e2e8f0] bg-white/60 text-[#64748b]">
-                      {item.count}
-                    </span>
-                  ) : null}
-                </>
-              )}
-            </button>
-          );
-        })}
-      </nav>
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const NavIcon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    data-tutorial={item.id === 'dashboard' ? 'nav-clips' : undefined}
+                    onClick={() => goToTab(item.id)}
+                    title={sidebarCollapsed ? `${group.label}: ${item.label}` : (tabLocked(item.id) ? 'Finish your first clips to unlock' : item.label)}
+                    disabled={tabLocked(item.id)}
+                    className={`relative w-full flex items-center ${sidebarCollapsed ? 'justify-center px-2 py-2.5' : 'gap-3 px-3.5 py-2.5'} rounded-xl text-[13px] font-medium transition-all ${
+                      isActive
+                        ? 'bg-[#0284c7]/10 text-[#0284c7] border border-[#0284c7]/30 font-semibold shadow-[0_2px_8px_rgba(2,132,199,0.06)]'
+                        : 'text-[#475569] hover:bg-[#0284c7]/[0.06] hover:text-[#020617] border border-transparent'
+                    } ${tabLocked(item.id) ? 'opacity-40 cursor-not-allowed hover:bg-transparent hover:text-muted' : ''}`}
+                  >
+                    <NavIcon size={18} className={`shrink-0 ${isActive ? 'text-[#0284c7]' : 'text-[#475569]'}`} />
+                    {!sidebarCollapsed && (
+                      <>
+                        <span className="flex-1 text-left truncate">{item.label}</span>
+                        {tabLocked(item.id) ? (
+                          <Lock size={12} className="shrink-0 text-[#94a3b8]" />
+                        ) : item.count !== undefined ? (
+                          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded border border-[#e2e8f0] bg-white/60 text-[#64748b]">
+                            {item.count}
+                          </span>
+                        ) : null}
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
 
       {/* Bottom Section: Plans & Billing, Settings, and Help Box */}
       <div className="mt-auto pt-2 flex flex-col">
@@ -1279,31 +1386,42 @@ function App() {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto custom-scrollbar px-3 py-3 space-y-1">
-          {mainNavItems.map((item) => {
-            const NavIcon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => goToTab(item.id)}
-                disabled={tabLocked(item.id)}
-                aria-current={isActive ? 'page' : undefined}
-                title={tabLocked(item.id) ? 'Finish your first clips to unlock' : undefined}
-                className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors ${isActive ? 'bg-[#0284c7]/10 text-[#0284c7] font-semibold' : 'text-[#475569] active:bg-[#0284c7]/10'} ${tabLocked(item.id) ? 'opacity-40 cursor-not-allowed' : ''}`}
-              >
-                <NavIcon size={18} className={`shrink-0 ${isActive ? 'text-[#0284c7]' : ''}`} />
-                <span className="text-sm flex-1 text-left truncate">{item.label}</span>
-                {tabLocked(item.id) ? (
-                  <Lock size={12} className="shrink-0" />
-                ) : item.count !== undefined ? (
-                  <span className="font-mono text-xs px-1.5 py-0.5 rounded border border-[#e2e8f0] text-[#64748b]">
-                    {item.count}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
+        <nav className="flex-1 overflow-y-auto custom-scrollbar px-3 py-3 space-y-4">
+          {navGroups.map((group) => (
+            <div key={group.id} className="space-y-1">
+              <div className="px-3 pt-1 pb-0.5">
+                <span className="text-[12px] font-semibold text-[#64748b] tracking-wide">
+                  {group.label}
+                </span>
+              </div>
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const NavIcon = item.icon;
+                  const isActive = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => goToTab(item.id)}
+                      disabled={tabLocked(item.id)}
+                      aria-current={isActive ? 'page' : undefined}
+                      title={tabLocked(item.id) ? 'Finish your first clips to unlock' : undefined}
+                      className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors ${isActive ? 'bg-[#0284c7]/10 text-[#0284c7] font-semibold' : 'text-[#475569] active:bg-[#0284c7]/10'} ${tabLocked(item.id) ? 'opacity-40 cursor-not-allowed' : ''}`}
+                    >
+                      <NavIcon size={18} className={`shrink-0 ${isActive ? 'text-[#0284c7]' : ''}`} />
+                      <span className="text-sm flex-1 text-left truncate">{item.label}</span>
+                      {tabLocked(item.id) ? (
+                        <Lock size={12} className="shrink-0" />
+                      ) : item.count !== undefined ? (
+                        <span className="font-mono text-xs px-1.5 py-0.5 rounded border border-[#e2e8f0] text-[#64748b]">
+                          {item.count}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
 
           <div className="pt-3 mt-3 border-t border-rule space-y-1">
             {bottomNavItems.map((item) => {
@@ -1401,21 +1519,31 @@ function App() {
               <ChevronRight size={13} className="text-[#94a3b8] hidden sm:inline" />
               {activeTab === 'clip' ? (
                 <>
-                  {(status === 'complete' || status === 'error') ? (
-                    <button
-                      type="button"
-                      onClick={() => { handleReset(); }}
-                      className="text-[#64748b] hover:text-[#0284c7] font-medium transition-colors"
-                    >
-                      Clip Generator
-                    </button>
-                  ) : (
-                    <b className="text-[#020617] font-semibold">Clip Generator</b>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setClipSubView('generator')}
+                    className={`transition-colors ${
+                      (clipSubView === 'generator' || status === 'idle')
+                        ? 'text-[#020617] font-semibold'
+                        : 'text-[#64748b] hover:text-[#0284c7] font-medium'
+                    }`}
+                  >
+                    Clip Generator
+                  </button>
                   {['processing', 'complete', 'error'].includes(status) && (
                     <>
                       <ChevronRight size={13} className="text-[#94a3b8]" />
-                      <b className="text-[#020617] font-semibold">Studio Clip</b>
+                      <button
+                        type="button"
+                        onClick={() => setClipSubView('studio')}
+                        className={`transition-colors ${
+                          clipSubView === 'studio'
+                            ? 'text-[#020617] font-semibold'
+                            : 'text-[#64748b] hover:text-[#0284c7] font-medium'
+                        }`}
+                      >
+                        Studio Clip
+                      </button>
                     </>
                   )}
                 </>
@@ -1924,6 +2052,43 @@ function App() {
             </div>
           )}
 
+          {/* View: Calendar */}
+          {activeTab === 'calendar' && (
+            <div className="h-full overflow-y-auto custom-scrollbar animate-fade">
+              <CalendarView
+                jobId={jobId}
+                results={results}
+                historyVideos={historyVideos}
+                uploadPostKey={uploadPostKey}
+                uploadUserId={uploadUserId}
+                isManaged={isManaged}
+                onConnectSocials={isManaged ? handleConnectSocials : () => setActiveTab('settings')}
+              />
+            </div>
+          )}
+
+          {/* View: Social Accounts */}
+          {activeTab === 'social-accounts' && (
+            <div className="h-full overflow-y-auto custom-scrollbar animate-fade">
+              <SocialAccountsView
+                userProfiles={userProfiles}
+                uploadUserId={uploadUserId}
+                isManaged={isManaged}
+                onConnectSocials={isManaged ? handleConnectSocials : () => setActiveTab('settings')}
+              />
+            </div>
+          )}
+
+          {/* View: Analytics */}
+          {activeTab === 'analytics' && (
+            <div className="h-full overflow-y-auto custom-scrollbar animate-fade">
+              <AnalyticsView
+                onOpenYouTubeStudio={() => setActiveTab('thumbnails')}
+                onOpenProjects={() => setActiveTab('history')}
+              />
+            </div>
+          )}
+
           {activeTab === 'thumbnails' && (
             <ThumbnailStudio
               geminiApiKey={apiKey}
@@ -1944,8 +2109,8 @@ function App() {
             <Gallery />
           )} */}
 
-          {/* View: Nordic Glacier Dashboard (Idle) */}
-          {activeTab === 'dashboard' && status === 'idle' && (
+          {/* View: Nordic Glacier Dashboard */}
+          {activeTab === 'dashboard' && (
             <div className="h-full overflow-y-auto custom-scrollbar animate-fade">
               <NordicDashboard
                 userName={userName}
@@ -1980,10 +2145,29 @@ function App() {
           )}
 
           {/* View: Clip Generator Studio (Dedicated Page) */}
-          {activeTab === 'clip' && status === 'idle' && (
+          {activeTab === 'clip' && (status === 'idle' || clipSubView === 'generator') && (
             <div className="h-full overflow-y-auto custom-scrollbar animate-fade">
+              {status === 'complete' && results?.clips?.length > 0 && (
+                <div className="max-w-[1240px] mx-auto px-4 sm:px-9 pt-6">
+                  <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs shadow-sm">
+                    <div className="flex items-center gap-2">
+                      <Scissors size={15} className="text-sky-600 shrink-0" />
+                      <span>
+                        Sesi Studio Clip aktif tersedia (<b>{results.clips.length} klip</b>).
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setClipSubView('studio')}
+                      className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-medium text-xs transition-colors shrink-0 flex items-center gap-1"
+                    >
+                      Buka Studio Clip →
+                    </button>
+                  </div>
+                </div>
+              )}
               <ClipGeneratorStudio
-                onProcess={handleProcess}
+                onProcess={handleProcessRequest}
                 isProcessing={status === 'processing'}
                 onBack={() => setActiveTab('dashboard')}
                 billingEnabled={billingEnabled}
@@ -1995,7 +2179,7 @@ function App() {
           )}
 
           {/* Studio Pro uses the live job and existing editing/publishing contracts. */}
-          {(activeTab === 'dashboard' || activeTab === 'clip') && ['processing', 'complete', 'error'].includes(status) && (
+          {activeTab === 'clip' && ['processing', 'complete', 'error'].includes(status) && clipSubView !== 'generator' && (
             <StudioClip
               key={jobId || 'starting'}
               jobId={jobId}
@@ -2009,7 +2193,8 @@ function App() {
               plan={plan}
               minutes={me?.minutes}
               onCancel={handleCancelJob}
-              onReset={handleReset}
+              onReset={() => setClipSubView('generator')}
+              onRetry={handleRetryProcess}
               onDownloadAll={handleDownloadAll}
               downloadingAll={downloadingAll}
               onSchedule={() => setShowScheduleWeek(true)}
@@ -2185,6 +2370,53 @@ function App() {
         uploadUserId={uploadUserId}
         isManaged={isManaged}
       />
+
+      {/* Overwrite Active Clips Confirmation Warning Modal */}
+      {showOverwriteWarning && (
+        <Modal
+          isOpen={true}
+          onClose={() => {
+            setShowOverwriteWarning(false);
+            setPendingProcessData(null);
+          }}
+          size="md"
+          eyebrow="PERINGATAN · SESI KLIP AKTIF"
+          title="Buat Klip Baru & Ganti Klip Sekarang?"
+        >
+          <div className="space-y-4 text-[#0f172a]">
+            <div className="flex items-start gap-3 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
+              <AlertTriangle className="text-amber-600 shrink-0 mt-0.5" size={20} />
+              <div className="text-xs leading-relaxed">
+                <p className="font-semibold text-sm text-amber-950 mb-1">Klip saat ini akan digantikan</p>
+                Studio Clip saat ini memiliki <b>{results?.clips?.length || 0} klip aktif</b> dari video sebelumnya. Memulai pembuatan klip baru akan menghapus klip yang ada dari sesi aktif ini.
+              </div>
+            </div>
+            <p className="text-xs text-[#64748b] leading-relaxed">
+              Pastikan Anda sudah mengunduh atau mengekspor klip penting sebelum melanjutkan. Klip yang belum diekspor tidak dapat dikembalikan setelah sesi baru dimulai.
+            </p>
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#0f172a]/[0.08]">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOverwriteWarning(false);
+                  setPendingProcessData(null);
+                  setClipSubView('studio');
+                }}
+                className="px-4 py-2 rounded-lg text-xs font-medium text-[#475569] hover:bg-slate-100 border border-[#e2e8f0] transition-colors"
+              >
+                Batal & Buka Studio Clip
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmOverwrite}
+                className="px-4 py-2 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition-colors"
+              >
+                Ya, Buat Baru & Hapus Klip Lama
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {/* Pre-flight quality gate */}
       {qualityGate && (
