@@ -1,0 +1,34 @@
+[
+  {
+    "name": "include_missing_tau",
+    "tokens": ["Ada", "yang", "kelihatan", "tahu", "kariernya", "seperti", "apa,", "tapi", "lu", "masih", "belum", "tau.", "Hidup", "lu", "mau", "dibawa", "ke", "mana?"],
+    "proposed_start_index": 0,
+    "proposed_end_index": 10,
+    "expected_start_index": 0,
+    "expected_end_index": 11
+  },
+  {
+    "name": "include_payoff_not_left_behind",
+    "tokens": ["Hidup", "lu", "mau", "dibawa", "ke", "mana?", "Kalau", "lu", "merasakan", "itu,", "gua", "kasih", "tau", "lu", "di", "sini,", "lu", "tuh", "masih", "belum", "ketinggalan.", "Ambil", "langkah", "kecil."] ,
+    "proposed_start_index": 0,
+    "proposed_end_index": 17,
+    "expected_start_index": 0,
+    "expected_end_index": 20
+  },
+  {
+    "name": "finish_bad_path_sentence",
+    "tokens": ["Contohnya", "apa", "jalan", "bodoh?", "Lu", "bikin", "hidup", "seperti", "pertunjukan.", "Akhirnya", "beban", "bertambah,", "hutang", "makin", "banyak,", "hidup", "hancur.", "Itu", "jalan", "bodoh,", "gua", "bilang", "ya.", "Jadi", "jangan", "ambil", "jalan", "itu."] ,
+    "proposed_start_index": 3,
+    "proposed_end_index": 20,
+    "expected_start_index": 0,
+    "expected_end_index": 22
+  },
+  {
+    "name": "include_responsibility_object",
+    "tokens": ["Semua", "itu", "harus", "lu", "akui.", "Memang", "5", "tahun", "lalu", "gua", "itu", "sampah,", "lu", "akui.", "Gua", "pengen", "bertanggung", "jawab", "terhadap", "diri", "gua", "sendiri.", "Kalau", "semuanya", "salah", "orang", "lain."] ,
+    "proposed_start_index": 8,
+    "proposed_end_index": 18,
+    "expected_start_index": 5,
+    "expected_end_index": 21
+  }
+]
