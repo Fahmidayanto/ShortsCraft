@@ -99,6 +99,31 @@ async def publish_to_youtube(
         }
 
 
+def _tiktok_post_info(title: str, creator_info: Dict[str, Any]) -> Dict[str, Any]:
+    """Build a compliant public-post payload from TikTok's live capabilities."""
+    privacy_options = creator_info.get("privacy_level_options") or []
+    if "PUBLIC_TO_EVERYONE" not in privacy_options:
+        raise ValueError("This TikTok account does not permit public direct posts.")
+    return {
+        "title": title,
+        "privacy_level": "PUBLIC_TO_EVERYONE",
+        "disable_duet": bool(creator_info.get("duet_disabled")),
+        "disable_comment": bool(creator_info.get("comment_disabled")),
+        "disable_stitch": bool(creator_info.get("stitch_disabled")),
+        "video_cover_timestamp_ms": 1000,
+    }
+
+
+def _tiktok_upload_mode(creator_payload: Dict[str, Any]) -> str:
+    """Use Direct Post when authorized, otherwise preserve upload-only OAuth."""
+    error_code = (creator_payload.get("error") or {}).get("code")
+    if error_code in (None, "", "ok"):
+        return "direct"
+    if error_code == "scope_not_authorized":
+        return "inbox"
+    return "error"
+
+
 async def publish_to_tiktok(
     video_path: str,
     title: str,
@@ -116,26 +141,70 @@ async def publish_to_tiktok(
     file_size = path.stat().st_size
     post_title = (description or title or "Viral Short")[:150]
 
-    init_payload = {
-        "post_info": {
-            "title": post_title,
-            "privacy_level": "PUBLIC_TO_EVERYONE",
-            "disable_duet": False,
-            "disable_comment": False,
-            "disable_stitch": False,
-            "video_cover_timestamp_ms": 1000,
-        },
-        "source_info": {
-            "source": "FILE_UPLOAD",
-            "video_size": file_size,
-            "chunk_size": file_size,
-            "total_chunk_count": 1,
-        },
-    }
-
     async with httpx.AsyncClient(timeout=180.0) as client:
+        creator_resp = await client.post(
+            "https://open.tiktokapis.com/v2/post/publish/creator_info/query/",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json; charset=UTF-8",
+            },
+        )
+        try:
+            creator_payload = creator_resp.json()
+        except ValueError:
+            creator_payload = {}
+        creator_error = creator_payload.get("error") or {}
+        if creator_error.get("code") == "access_token_invalid":
+            refreshed_token = await get_valid_token("tiktok", force_refresh=True)
+            if refreshed_token and refreshed_token != token:
+                token = refreshed_token
+                creator_resp = await client.post(
+                    "https://open.tiktokapis.com/v2/post/publish/creator_info/query/",
+                    headers={
+                        "Authorization": f"Bearer {token}",
+                        "Content-Type": "application/json; charset=UTF-8",
+                    },
+                )
+                try:
+                    creator_payload = creator_resp.json()
+                except ValueError:
+                    creator_payload = {}
+                creator_error = creator_payload.get("error") or {}
+        upload_mode = _tiktok_upload_mode(creator_payload)
+        if creator_resp.status_code != 200 and upload_mode != "inbox":
+            return {
+                "platform": "tiktok",
+                "success": False,
+                "error": f"TikTok creator check failed: {creator_resp.text}",
+            }
+        if upload_mode == "error":
+            return {
+                "platform": "tiktok",
+                "success": False,
+                "error": creator_error.get("message") or creator_error.get("code"),
+            }
+        init_payload = {
+            "source_info": {
+                "source": "FILE_UPLOAD",
+                "video_size": file_size,
+                "chunk_size": file_size,
+                "total_chunk_count": 1,
+            },
+        }
+        if upload_mode == "direct":
+            try:
+                init_payload["post_info"] = _tiktok_post_info(
+                    post_title, creator_payload.get("data") or {}
+                )
+            except ValueError as exc:
+                return {"platform": "tiktok", "success": False, "error": str(exc)}
+
         # Step 1: Initialize post
-        init_url = "https://open.tiktokapis.com/v2/post/publish/video/init/"
+        init_url = (
+            "https://open.tiktokapis.com/v2/post/publish/video/init/"
+            if upload_mode == "direct"
+            else "https://open.tiktokapis.com/v2/post/publish/inbox/video/init/"
+        )
         headers = {
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json; charset=UTF-8",
@@ -144,11 +213,19 @@ async def publish_to_tiktok(
         if init_resp.status_code not in (200, 201):
             return {"platform": "tiktok", "success": False, "error": f"TikTok init gagal: {init_resp.text}"}
 
-        data = init_resp.json().get("data", {})
+        init_data = init_resp.json()
+        init_error = init_data.get("error") or {}
+        if init_error.get("code") not in (None, "", "ok"):
+            return {
+                "platform": "tiktok",
+                "success": False,
+                "error": init_error.get("message") or init_error.get("code"),
+            }
+        data = init_data.get("data", {})
         publish_id = data.get("publish_id")
         upload_url = data.get("upload_url")
 
-        if not upload_url:
+        if not upload_url or not publish_id:
             return {"platform": "tiktok", "success": False, "error": f"TikTok tidak mengembalikan upload_url: {init_resp.text}"}
 
         # Step 2: Put video chunks to upload_url
@@ -163,12 +240,87 @@ async def publish_to_tiktok(
         if put_resp.status_code not in (200, 201, 206):
             return {"platform": "tiktok", "success": False, "error": f"Upload chunk TikTok gagal: {put_resp.text}"}
 
+        return await fetch_tiktok_publish_status(publish_id, token)
+
+
+def _tiktok_status_result(data: Dict[str, Any], publish_id: str) -> Dict[str, Any]:
+    """Translate TikTok's asynchronous status into the scheduler contract."""
+    provider_status = str(data.get("status") or "UNKNOWN").upper()
+    base = {
+        "platform": "tiktok",
+        "publish_id": publish_id,
+        "provider_status": provider_status,
+        "success": provider_status == "PUBLISH_COMPLETE",
+        "pending": provider_status in {
+            "PROCESSING_UPLOAD",
+            "PROCESSING_DOWNLOAD",
+            "SEND_TO_USER_INBOX",
+            "UNKNOWN",
+        },
+        "requires_user_action": provider_status == "SEND_TO_USER_INBOX",
+    }
+    if provider_status == "PUBLISH_COMPLETE":
+        base["post_ids"] = data.get("publicaly_available_post_id") or []
+        base["message"] = "Published to TikTok."
+    elif provider_status == "FAILED":
+        base["error"] = data.get("fail_reason") or "TikTok publishing failed"
+    return base
+
+
+async def fetch_tiktok_publish_status(
+    publish_id: str, token: Optional[str] = None
+) -> Dict[str, Any]:
+    """Fetch the final or processing state for one TikTok publish request."""
+    token = token or await get_valid_token("tiktok")
+    if not token:
         return {
             "platform": "tiktok",
-            "success": True,
             "publish_id": publish_id,
-            "message": "Berhasil dikirim ke TikTok!",
+            "success": False,
+            "pending": False,
+            "error": "TikTok account is no longer connected.",
         }
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        response = await client.post(
+            "https://open.tiktokapis.com/v2/post/publish/status/fetch/",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json; charset=UTF-8",
+            },
+            json={"publish_id": publish_id},
+        )
+    if response.status_code != 200:
+        return {
+            "platform": "tiktok",
+            "publish_id": publish_id,
+            "provider_status": "UNKNOWN",
+            "success": False,
+            "pending": True,
+            "error": f"TikTok status check failed: {response.text}",
+        }
+
+    payload = response.json()
+    api_error = payload.get("error") or {}
+    if api_error.get("code") not in (None, "", "ok"):
+        return {
+            "platform": "tiktok",
+            "publish_id": publish_id,
+            "provider_status": "UNKNOWN",
+            "success": False,
+            "pending": True,
+            "error": api_error.get("message") or api_error.get("code"),
+        }
+    return _tiktok_status_result(payload.get("data") or {}, publish_id)
+
+
+async def refresh_platform_publish_status(
+    platform: str, result: Dict[str, Any]
+) -> Dict[str, Any]:
+    """Refresh an asynchronous provider result without uploading again."""
+    if platform.lower() == "tiktok" and result.get("publish_id"):
+        return await fetch_tiktok_publish_status(result["publish_id"])
+    return result
 
 
 async def publish_to_instagram(
@@ -273,4 +425,3 @@ async def publish_clip_native(
         "success": all_success,
         "results": results,
     }
-

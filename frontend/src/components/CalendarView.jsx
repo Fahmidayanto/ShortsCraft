@@ -127,7 +127,7 @@ export default function CalendarView({
 }) {
   const [posts, setPosts] = useState([]);
   const [internalFilter, setInternalFilter] = useState('all');
-  const [internalTimezone, setInternalTimezone] = useState('GMT+07:00 · Jakarta');
+  const [internalTimezone, setInternalTimezone] = useState('Asia/Jakarta');
 
   const filter = propFilter !== undefined ? propFilter : internalFilter;
   const setFilter = setPropFilter || setInternalFilter;
@@ -172,7 +172,7 @@ export default function CalendarView({
       const resp = await apiJson('/api/social/scheduled');
       const realRows = resp?.scheduled_posts || resp?.data || [];
       if (Array.isArray(realRows)) {
-        const formatted = realRows.map((r, i) => {
+        const formatted = realRows.flatMap((r, i) => {
           const rawDate = r.scheduled_date || r.date || '';
           let dStr = '';
           let tStr = '12:00';
@@ -182,22 +182,30 @@ export default function CalendarView({
           } else if (rawDate.length >= 10) {
             dStr = rawDate.slice(0, 10);
           }
-          let plat = 'tiktok';
-          if (r.platforms && r.platforms.length > 0) plat = r.platforms[0].toLowerCase();
-          else if (r.platform) plat = r.platform.toLowerCase();
+          const platforms = r.platforms?.length
+            ? r.platforms.map((platform) => platform.toLowerCase())
+            : [(r.platform || 'tiktok').toLowerCase()];
 
-          return {
-            id: r.job_id || r.id || `sched-${i}`,
+          const scheduleId = r.job_id || r.id || `sched-${i}`;
+          return platforms.map((platform) => {
+            const platformResult = r.platform_results?.[platform];
+            const platformStatus = platformResult?.success
+              ? 'published'
+              : (platformResult && r.status === 'failed' ? 'failed' : (r.status || 'pending'));
+            return {
+            id: `${scheduleId}-${platform}`,
+            scheduleId,
             date: dStr,
             time: tStr,
-            platform: plat,
+            platform,
             title: r.title || r.caption || 'Scheduled Video Post',
             caption: r.caption || r.description || '',
-            status: r.status || 'pending',
-            error: r.error || null,
+            status: platformStatus,
+            error: platformResult?.error || r.error || null,
             isReal: true,
             raw: r,
-          };
+            };
+          });
         }).filter(p => !!p.date);
         setPosts(formatted);
       }
@@ -208,6 +216,8 @@ export default function CalendarView({
 
   useEffect(() => {
     loadScheduledPosts();
+    const intervalId = window.setInterval(loadScheduledPosts, 30000);
+    return () => window.clearInterval(intervalId);
   }, [loadScheduledPosts]);
 
   // Compute active projects list for Wizard Step 1
@@ -376,8 +386,8 @@ export default function CalendarView({
         platforms: targetPlatforms,
         title: activeClip.title,
         description: wizCaption,
-        scheduled_date: new Date(scheduledDateTime).toISOString(),
-        timezone: timezone.split('·')[0].trim(),
+        scheduled_date: scheduledDateTime,
+        timezone,
       };
       if (uploadPostKey) payload.api_key = uploadPostKey;
       if (uploadUserId) payload.user_id = uploadUserId;
@@ -392,20 +402,7 @@ export default function CalendarView({
       setWizOpen(false);
       loadScheduledPosts();
     } catch (e) {
-      // If backend fails (e.g. mock environment / test without external Upload-Post key),
-      // persist locally to calendar state so user's interaction succeeds without friction
-      const localNewPost = {
-        id: `local-${Date.now()}`,
-        date: wizDate,
-        time: wizTime,
-        platform: targetPlatforms[0],
-        title: activeClip.title,
-        caption: wizCaption,
-        isReal: false
-      };
-      setPosts(prev => [...prev, localNewPost]);
-      setWizOpen(false);
-      showToast(`Post scheduled to queue · ${wizDate} ${wizTime}`);
+      showToast(`Scheduling failed · ${e.message || 'Please try again'}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -421,10 +418,10 @@ export default function CalendarView({
   const handleCancelTask = async () => {
     if (!detailPost) return;
     try {
-      if (detailPost.isReal && detailPost.id && !detailPost.id.startsWith('local-') && !detailPost.id.startsWith('fb-')) {
-        await apiJson(`/api/social/scheduled/${detailPost.id}`, { method: 'DELETE' });
+      if (detailPost.isReal && detailPost.scheduleId && !detailPost.scheduleId.startsWith('local-') && !detailPost.scheduleId.startsWith('fb-')) {
+        await apiJson(`/api/social/scheduled/${detailPost.scheduleId}`, { method: 'DELETE' });
       }
-      setPosts(prev => prev.filter(p => p.id !== detailPost.id));
+      setPosts(prev => prev.filter(p => p.scheduleId !== detailPost.scheduleId));
       setDetailOpen(false);
       showToast(`Task cancelled successfully (${detailPost.title})`);
     } catch (e) {
@@ -869,10 +866,10 @@ export default function CalendarView({
                         size="sm"
                         aria-label="Timezone"
                       >
-                        <option>GMT+07:00 · Jakarta</option>
-                        <option>GMT+08:00 · Singapore</option>
-                        <option>UTC</option>
-                        <option>GMT-04:00 · New York</option>
+                        <option value="Asia/Jakarta">GMT+07:00 · Jakarta</option>
+                        <option value="Asia/Singapore">GMT+08:00 · Singapore</option>
+                        <option value="UTC">UTC</option>
+                        <option value="America/New_York">GMT-04:00 · New York</option>
                       </CustomSelect>
                     </div>
                   </div>
@@ -930,8 +927,10 @@ export default function CalendarView({
                 </div>
                 {detailPost.status === 'published' ? (
                   <span className="badge ok">Published</span>
-                ) : detailPost.status === 'publishing' ? (
-                  <span className="badge" style={{ background: 'rgba(2,132,199,.15)', color: '#0284c7' }}>Publishing...</span>
+                ) : detailPost.status === 'publishing' || detailPost.status === 'processing' ? (
+                  <span className="badge" style={{ background: 'rgba(2,132,199,.15)', color: '#0284c7' }}>Processing...</span>
+                ) : detailPost.status === 'awaiting_user' ? (
+                  <span className="badge" style={{ background: 'rgba(245,158,11,.15)', color: '#b45309' }}>Action required</span>
                 ) : detailPost.status === 'failed' ? (
                   <span className="badge danger" title={detailPost.error || 'Publishing failed'}>Failed</span>
                 ) : (

@@ -82,7 +82,7 @@ TIME CONTRACT — STRICT:
 - Cut on visual scene changes, never mid-motion.
 
 For each clip write catchy copy in {language} (a scroll-stopping hook targeting
-5-8 words, hard-limited to 10 words and 60 characters, with at most 1 relevant
+5-8 words, hard-limited to 10 words and 60 characters, with exactly 1 relevant
 emoji, a TikTok and an Instagram description, and a YouTube title ≤100 chars). Order clips best
 to worst by how likely they are to stop a viewer scrolling.
 """
@@ -106,7 +106,7 @@ meaning is on the screen, not in the face.
    document, code, chart or on-screen text — as specifically as the frames
    allow (read visible titles and labels).
 2. `viral_hook_text`: target 5-8 words; hard limit 10 words and 60 characters;
-   maximum 1 relevant emoji (optional); in TRANSCRIPT_LANGUAGE. It MUST mention
+   exactly 1 relevant emoji (required); in TRANSCRIPT_LANGUAGE. It MUST mention
    the thing you named in `on_screen` (or the action being done to it: set
    up, connect, compare, fix, type) AND keep the strongest concrete fact of
    the clip: a number, a multiplier, a price, a name ("7x faster", "$136 a
@@ -126,7 +126,7 @@ TRANSCRIPT:
 {transcript}
 
 Return only:
-{{"on_screen": "<one line>", "viral_hook_text": "<5-8 words; max 10 words/60 chars; max 1 emoji>", "video_title_for_youtube_short": "<max 100 chars>"}}
+{{"on_screen": "<one line>", "viral_hook_text": "<5-8 words; max 10 words/60 chars; exactly 1 emoji>", "video_title_for_youtube_short": "<max 100 chars>"}}
 """
 
 
@@ -373,8 +373,8 @@ FACTUAL GROUNDING & ANTI-HALLUCINATION (CRITICAL):
 - Avoid framing clips around off-air pre-show banter or mic checks from the opening minutes. Focus on the real topic discussed.
 
 HOOK PLAYBOOK — pick the strongest fitting pattern for `viral_hook_text`
-(target 5-8 words; hard limit 10 words and 60 characters; maximum 1 relevant
-emoji, optional):
+(target 5-8 words; hard limit 10 words and 60 characters; exactly 1 relevant
+emoji, required):
 - Open question: "Why does everyone get this wrong?"
 - Hot take / controversy: "Stop doing this. Seriously."
 - Number / fact shock: "97% of people miss this."
@@ -425,7 +425,7 @@ Return only:
       "video_description_for_tiktok": "<description + hashtags>",
       "video_description_for_instagram": "<description + hashtags>",
       "video_title_for_youtube_short": "<title max 100 chars>",
-      "viral_hook_text": "<short overlay; 5-8 words; max 10 words/60 chars; max 1 emoji>"
+      "viral_hook_text": "<short overlay; 5-8 words; max 10 words/60 chars; exactly 1 emoji>"
     }}
   ]
 }}

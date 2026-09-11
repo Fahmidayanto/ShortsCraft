@@ -94,12 +94,14 @@ class DetailClipContractTest(unittest.TestCase):
 
     def test_detail_prompt_prioritizes_complete_thought_over_clip_count(self):
         prompt = gemini_worker.DETAIL_PROMPT_TEMPLATE
+        normalized_prompt = " ".join(prompt.lower().split())
 
         self.assertIn("opening_quote", prompt)
         self.assertIn("closing_quote", prompt)
         self.assertIn("complete_thought", prompt)
         self.assertIn("quality and completeness", prompt.lower())
         self.assertIn("skip", prompt.lower())
+        self.assertIn("exactly 1 relevant emoji", normalized_prompt)
 
 
 if __name__ == "__main__":

@@ -6124,6 +6124,9 @@ async def social_scheduled(request: Request, user: Optional[str] = None):
             "created_at": r.get("created_at"),
             "published_at": r.get("published_at"),
             "error": r.get("error"),
+            "attempts": r.get("attempts", 0),
+            "next_attempt_at": r.get("next_attempt_at"),
+            "platform_results": r.get("platform_results", {}),
             "is_native": True,
         })
 

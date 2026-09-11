@@ -491,7 +491,7 @@ async def exchange_code_for_token(platform: str, code: str, redirect_uri: str) -
     raise ValueError(f"Platform tidak didukung: {platform}")
 
 
-async def get_valid_token(platform: str) -> Optional[str]:
+async def get_valid_token(platform: str, force_refresh: bool = False) -> Optional[str]:
     """Retrieve active access token, automatically refreshing if expired or near expiry."""
     tokens_store = _load_json(TOKENS_FILE)
     acc = tokens_store.get(platform)
@@ -500,7 +500,7 @@ async def get_valid_token(platform: str) -> Optional[str]:
 
     # Check expiration (buffer 5 minutes)
     expires_at = acc.get("expires_at", 0)
-    if time.time() < (expires_at - 300):
+    if not force_refresh and time.time() < (expires_at - 300):
         return acc.get("access_token")
 
     # Refresh token
@@ -544,7 +544,8 @@ async def get_valid_token(platform: str) -> Optional[str]:
                     },
                 )
                 if resp.status_code == 200:
-                    data = resp.json().get("data", {})
+                    payload = resp.json()
+                    data = payload.get("data") or payload
                     acc["access_token"] = data.get("access_token", acc["access_token"])
                     acc["refresh_token"] = data.get("refresh_token", refresh_token)
                     acc["expires_at"] = time.time() + data.get("expires_in", 86400)
@@ -660,4 +661,3 @@ def disconnect_account(platform: str) -> bool:
         _save_json(TOKENS_FILE, tokens_store)
         return True
     return False
-

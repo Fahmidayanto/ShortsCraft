@@ -8,6 +8,12 @@ import hooks
 
 
 class HookHeadlineTest(unittest.TestCase):
+    def test_adds_fallback_emoji_when_llm_omits_it(self):
+        headline = hooks.normalize_hook_headline("Gagal itu murah, penyesalan itu mahal")
+
+        self.assertEqual(headline, "Gagal itu murah, penyesalan itu mahal 🔥")
+        self.assertEqual(len(hooks._EMOJI_RE.findall(headline)), 1)
+
     def test_keeps_only_one_when_llm_returns_adjacent_emojis(self):
         self.assertEqual(hooks.normalize_hook_headline("Fakta penting 🔥🚀"), "Fakta penting 🔥")
 
@@ -23,6 +29,21 @@ class HookHeadlineTest(unittest.TestCase):
         self.assertEqual(len(hooks._EMOJI_RE.findall(headline)), 1)
         self.assertTrue(headline.startswith("🔥 Hook ini"))
         self.assertNotIn("  ", headline)
+
+    def test_reserves_word_and_character_budget_for_required_emoji(self):
+        headline = hooks.normalize_hook_headline(
+            "satu dua tiga empat lima enam tujuh delapan sembilan sepuluh sebelas",
+            max_words=10,
+            max_chars=35,
+        )
+
+        self.assertLessEqual(len(headline), 35)
+        self.assertLessEqual(len(headline.split()), 10)
+        self.assertEqual(len(hooks._EMOJI_RE.findall(headline)), 1)
+
+    def test_headline_card_has_wide_minimum_and_never_exceeds_target(self):
+        self.assertEqual(hooks._headline_box_width(180, 900, padding_x=30), 765)
+        self.assertEqual(hooks._headline_box_width(880, 900, padding_x=30), 900)
 
 
 if __name__ == "__main__":

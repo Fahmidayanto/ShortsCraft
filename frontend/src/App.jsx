@@ -318,7 +318,7 @@ function App() {
 
   // Calendar Topbar Contextual States (Unified Header)
   const [calFilter, setCalFilter] = useState('all');
-  const [calTimezone, setCalTimezone] = useState('GMT+07:00 · Jakarta');
+  const [calTimezone, setCalTimezone] = useState('Asia/Jakarta');
   const [calOpenWizardTrigger, setCalOpenWizardTrigger] = useState(0);
 
   // Social Accounts Topbar Contextual States (Unified Header - Option 1)
@@ -1587,10 +1587,10 @@ function App() {
                   title="Timezone"
                   aria-label="Timezone"
                 >
-                  <option>GMT+07:00 · Jakarta</option>
-                  <option>GMT+08:00 · Singapore</option>
-                  <option>UTC</option>
-                  <option>GMT-04:00 · New York</option>
+                  <option value="Asia/Jakarta">GMT+07:00 · Jakarta</option>
+                  <option value="Asia/Singapore">GMT+08:00 · Singapore</option>
+                  <option value="UTC">UTC</option>
+                  <option value="America/New_York">GMT-04:00 · New York</option>
                 </CustomSelect>
                 <CustomSelect
                   value={calFilter}

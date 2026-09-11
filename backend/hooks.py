@@ -38,13 +38,14 @@ _EMOJI_RE = re.compile(
 )
 
 
-def normalize_hook_headline(text, max_words=10, max_chars=60):
-    """Keep LLM hook copy within the safe five-second overlay budget."""
+def normalize_hook_headline(text, max_words=10, max_chars=60, fallback_emoji="🔥"):
+    """Keep hook copy within budget and guarantee exactly one emoji."""
     normalized = " ".join(str(text or "").split())
     kept_emoji = False
+    selected_emoji = None
 
     def keep_first_emoji(match):
-        nonlocal kept_emoji
+        nonlocal kept_emoji, selected_emoji
         if kept_emoji:
             return ""
         kept_emoji = True
@@ -65,6 +66,7 @@ def normalize_hook_headline(text, max_words=10, max_chars=60):
                 index += 2
             else:
                 break
+        selected_emoji = cluster
         return cluster
 
     normalized = " ".join(_EMOJI_RE.sub(keep_first_emoji, normalized).split())
@@ -76,9 +78,29 @@ def normalize_hook_headline(text, max_words=10, max_chars=60):
         if len(candidate) > max_chars:
             break
         kept.append(word)
-    if kept:
-        return " ".join(kept)
-    return normalized[:max_chars].rstrip()
+    headline = " ".join(kept) if kept else normalized[:max_chars].rstrip()
+    if _EMOJI_RE.search(headline):
+        return headline
+
+    required_emoji = selected_emoji or fallback_emoji
+    words = headline.split()
+    while words and (
+        len(words) >= max_words
+        or len(" ".join(words) + " " + required_emoji) > max_chars
+    ):
+        words.pop()
+    base = " ".join(words)
+    if not base:
+        return required_emoji[:max_chars]
+    return f"{base} {required_emoji}"
+
+
+def _headline_box_width(max_line_width, target_width, padding_x=30,
+                        min_width_ratio=0.85):
+    """Return a wide, stable headline card bounded by the video target."""
+    content_width = int(max_line_width) + (2 * int(padding_x))
+    minimum_width = int(int(target_width) * float(min_width_ratio))
+    return min(int(target_width), max(content_width, minimum_width))
 
 # Emoji-capable fonts, probed at runtime (Windows, WSL, Linux/Docker, macOS).
 _EMOJI_FONT_CANDIDATES = [
@@ -351,8 +373,8 @@ def create_hook_image(text, target_width, output_image_path="hook_overlay.png", 
     
     # Box dimensions
     # We want the box to fit the text exactly + padding
-    # Ensure min width for aesthetic reasons if text is short (at least 30% of target)
-    box_width = max(max_line_width + (2 * padding_x), int(target_width * 0.3))
+    # Keep short headlines visually substantial while respecting the safe target width.
+    box_width = _headline_box_width(max_line_width, target_width, padding_x)
     
     # Total Text Height: sum(heights) + spacing * (n-1)
     if not text_heights:

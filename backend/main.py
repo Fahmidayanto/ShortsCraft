@@ -75,7 +75,7 @@ OUTPUT — RETURN ONLY VALID JSON (no markdown, no comments). Order clips by pre
       "video_description_for_tiktok": "<description for TikTok oriented to get views>",
       "video_description_for_instagram": "<description for Instagram oriented to get views>",
       "video_title_for_youtube_short": "<title for YouTube Short oriented to get views 100 chars max>",
-      "viral_hook_text": "<SHORT punchy text overlay. Target 5-8 words; hard limit 10 words and 60 characters; maximum 1 relevant emoji (optional). MUST BE IN THE SAME LANGUAGE AS THE VIDEO TRANSCRIPT. Examples: 'POV: You realized... 😳', 'Did you know?', 'Stop doing this! 🚫'>"
+      "viral_hook_text": "<SHORT punchy text overlay. Target 5-8 words; hard limit 10 words and 60 characters; exactly 1 relevant emoji (required). MUST BE IN THE SAME LANGUAGE AS THE VIDEO TRANSCRIPT. Examples: 'POV: You realized... 😳', 'Did you know? 🤔', 'Stop doing this! 🚫'>"
     }}
   ]
 }}
