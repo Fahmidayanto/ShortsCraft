@@ -5,6 +5,303 @@ Standard-library only so both main.py and gemini_worker.py can import it and
 the logic stays unit-testable without the heavy video dependencies.
 """
 
+import re
+
+
+_TERMINAL_PUNCTUATION = re.compile(r"[.!?\u2026]+[\"'\)\]\}]*$")
+_DANGLING_END_WORDS = {
+    # Indonesian
+    "agar", "akan", "atau", "bahwa", "bisa", "dalam", "dan", "dari",
+    "dengan", "di", "gua", "harus", "karena", "ke", "ketika", "kalau",
+    "lu", "maka", "oleh", "sama", "sehingga", "supaya", "tapi", "terhadap",
+    "untuk", "yang",
+    # English
+    "a", "an", "and", "as", "at", "because", "but", "by", "for", "from",
+    "if", "in", "into", "of", "or", "so", "that", "the", "then", "to",
+    "when", "which", "with",
+}
+
+
+def _normalise_timed_words(words):
+    """Return valid words in one internal shape without mutating the input."""
+    normalised = []
+    for source_index, word in enumerate(words or []):
+        text = str(word.get("w", word.get("word", "")) or "").strip()
+        if not text:
+            continue
+        try:
+            start = float(word.get("s", word.get("start", 0)))
+            end = float(word.get("e", word.get("end", start)))
+        except (TypeError, ValueError):
+            continue
+        if end < start:
+            continue
+        normalised.append({
+            "text": text,
+            "start": start,
+            "end": end,
+            "source_index": source_index,
+        })
+    return sorted(normalised, key=lambda item: (item["start"], item["end"]))
+
+
+def _plain_word(text):
+    return re.sub(r"[^\w]+", "", str(text or "").lower(), flags=re.UNICODE)
+
+
+def _normalise_quote(text):
+    return " ".join(re.findall(r"\w+", str(text or "").lower(), flags=re.UNICODE))
+
+
+def quote_is_grounded(quote, source_text):
+    """Whether a short LLM quote occurs verbatim after harmless normalisation."""
+    needle = _normalise_quote(quote)
+    haystack = _normalise_quote(source_text)
+    return bool(needle and haystack and needle in haystack)
+
+
+def build_semantic_units(words, pause_threshold=0.65):
+    """Group timed words into sentence-like units.
+
+    Punctuation is the strongest signal. A meaningful silence gap is the
+    fallback for ASR output that omitted punctuation. The returned timestamps
+    always come from the real word timings, never estimated character counts.
+    """
+    timed = _normalise_timed_words(words)
+    if not timed:
+        return []
+
+    units = []
+    current = []
+    current_start_index = 0
+    for index, word in enumerate(timed):
+        if not current:
+            current_start_index = index
+        current.append(word)
+        is_terminal = bool(_TERMINAL_PUNCTUATION.search(word["text"]))
+        is_last = index == len(timed) - 1
+        next_gap = 0.0 if is_last else max(0.0, timed[index + 1]["start"] - word["end"])
+        silence_boundary = not is_last and next_gap >= float(pause_threshold)
+        if not (is_terminal or silence_boundary or is_last):
+            continue
+
+        if is_terminal:
+            boundary_type = "sentence"
+        elif silence_boundary:
+            boundary_type = "silence"
+        else:
+            boundary_type = "eof"
+        units.append({
+            "start": current[0]["start"],
+            "end": current[-1]["end"],
+            "text": " ".join(item["text"] for item in current),
+            "boundary_type": boundary_type,
+            "word_start_index": current_start_index,
+            "word_end_index": index,
+            "ends_dangling": _plain_word(current[-1]["text"]) in _DANGLING_END_WORDS,
+        })
+        current = []
+    return units
+
+
+def resolve_clip_boundaries(start, end, words, video_duration,
+                            min_duration=15.0, max_duration=60.0,
+                            pause_threshold=0.65,
+                            max_lead=0.35, max_tail=0.45):
+    """Resolve approximate LLM timestamps to complete semantic units.
+
+    The LLM timestamps are anchors only. A candidate is expanded to contain
+    the full sentence-like unit at both edges. If the complete thought cannot
+    fit within the requested duration, it is rejected instead of cutting the
+    final sentence at an arbitrary word.
+    """
+    try:
+        proposed_start = max(0.0, float(start))
+        proposed_end = min(float(video_duration), float(end))
+        minimum = max(0.0, float(min_duration))
+        maximum = max(minimum, float(max_duration))
+    except (TypeError, ValueError):
+        return {
+            "valid": False, "status": "invalid", "reason": "INVALID_TIMESTAMP",
+            "repair_actions": [],
+        }
+    if proposed_end <= proposed_start:
+        return {
+            "valid": False, "status": "invalid", "reason": "INVALID_TIMESTAMP",
+            "repair_actions": [],
+        }
+
+    timed = _normalise_timed_words(words)
+    units = build_semantic_units(words, pause_threshold=pause_threshold)
+    if not timed or not units:
+        return {
+            "valid": False, "status": "invalid", "reason": "NO_WORDS",
+            "repair_actions": [],
+        }
+
+    def containing_unit(anchor):
+        for index, unit in enumerate(units):
+            if unit["start"] - 1e-6 <= anchor <= unit["end"] + 1e-6:
+                return index
+        return min(
+            range(len(units)),
+            key=lambda index: min(abs(anchor - units[index]["start"]),
+                                  abs(anchor - units[index]["end"])),
+        )
+
+    # The old snapper deliberately placed start a little BEFORE its first word
+    # and end a little AFTER its final word. Honour those padding anchors before
+    # falling back to a containing unit; overlapping ASR word timings otherwise
+    # make a lead-in look like it belongs to the previous sentence.
+    upcoming = [
+        index for index, unit in enumerate(units)
+        if proposed_start <= unit["start"] <= proposed_start + float(max_lead) + 1e-6
+    ]
+    start_index = upcoming[0] if upcoming else containing_unit(proposed_start)
+
+    completed = [
+        index for index, unit in enumerate(units)
+        if proposed_end - float(max_tail) - 1e-6 <= unit["end"] <= proposed_end + 1e-6
+    ]
+    end_index = completed[-1] if completed else containing_unit(proposed_end)
+    end_index = max(start_index, end_index)
+    actions = []
+
+    # A pause-only unit ending on a connector is not a finished thought. Grow
+    # only by whole units for either semantic completion or minimum duration.
+    while (units[end_index]["ends_dangling"]
+           or units[end_index]["end"] - units[start_index]["start"] < minimum):
+        if end_index + 1 >= len(units):
+            reason = ("DANGLING_END" if units[end_index]["ends_dangling"]
+                      else "BELOW_MIN_DURATION")
+            return {
+                "valid": False, "status": "invalid", "reason": reason,
+                "repair_actions": actions,
+            }
+        was_dangling = units[end_index]["ends_dangling"]
+        end_index += 1
+        if was_dangling and "dangling_end" not in actions:
+            actions.append("dangling_end")
+        if (units[end_index]["end"] - units[start_index]["start"] >= minimum
+                and not was_dangling):
+            actions.append("minimum_duration")
+
+    # Preserve the ending/payoff. If necessary, discard earlier complete units
+    # rather than clamping the ending to an arbitrary word before max_duration.
+    while (units[end_index]["end"] - units[start_index]["start"] > maximum
+           and start_index < end_index):
+        start_index += 1
+        if "shift_start_for_duration" not in actions:
+            actions.append("shift_start_for_duration")
+
+    content_start = units[start_index]["start"]
+    content_end = units[end_index]["end"]
+    content_duration = content_end - content_start
+    if content_duration > maximum + 1e-6:
+        return {
+            "valid": False, "status": "invalid", "reason": "DURATION_OVERFLOW",
+            "repair_actions": actions,
+        }
+    if content_duration < minimum - 1e-6:
+        return {
+            "valid": False, "status": "invalid", "reason": "BELOW_MIN_DURATION",
+            "repair_actions": actions,
+        }
+
+    first_word_index = units[start_index]["word_start_index"]
+    last_word_index = units[end_index]["word_end_index"]
+    if first_word_index:
+        before_gap = max(0.0, content_start - timed[first_word_index - 1]["end"])
+        lead = min(float(max_lead), before_gap / 2)
+    else:
+        lead = min(float(max_lead), content_start)
+    if last_word_index + 1 < len(timed):
+        after_gap = max(0.0, timed[last_word_index + 1]["start"] - content_end)
+        tail = min(float(max_tail), after_gap / 2)
+    else:
+        tail = min(float(max_tail), max(0.0, float(video_duration) - content_end))
+
+    resolved_start = max(0.0, content_start - lead)
+    resolved_end = min(float(video_duration), content_end + tail)
+    if resolved_end - resolved_start > maximum:
+        # Padding is optional; spoken content is not.
+        resolved_start, resolved_end = content_start, content_end
+
+    if (abs(resolved_start - proposed_start) > 1e-3
+            or abs(resolved_end - proposed_end) > 1e-3):
+        actions.insert(0, "semantic_boundary")
+
+    return {
+        "valid": True,
+        "status": "repaired" if actions else "valid",
+        "reason": None,
+        "start": round(resolved_start, 3),
+        "end": round(resolved_end, 3),
+        "repair_actions": actions,
+        "opening_text": units[start_index]["text"],
+        "closing_text": units[end_index]["text"],
+    }
+
+
+def resolve_short_candidates(shorts, words, video_duration,
+                             min_duration=15.0, max_duration=60.0,
+                             pause_threshold=0.65,
+                             max_lead=0.35, max_tail=0.45,
+                             window_text_by_id=None):
+    """Resolve, validate, and filter LLM candidates independently."""
+    valid_shorts = []
+    diagnostics = []
+    window_text_by_id = window_text_by_id or {}
+
+    for index, source in enumerate(shorts or []):
+        clip = dict(source)
+        original_start = clip.get("start")
+        original_end = clip.get("end")
+
+        if clip.get("complete_thought") is False:
+            result = {
+                "valid": False, "status": "invalid", "reason": "INCOMPLETE_THOUGHT",
+                "repair_actions": [],
+            }
+        else:
+            source_text = window_text_by_id.get(str(clip.get("source_window_id") or ""))
+            ungrounded = False
+            if source_text:
+                for field in ("opening_quote", "closing_quote"):
+                    quote = clip.get(field)
+                    if quote and not quote_is_grounded(quote, source_text):
+                        ungrounded = True
+                        break
+            if ungrounded:
+                result = {
+                    "valid": False, "status": "invalid", "reason": "QUOTE_NOT_GROUNDED",
+                    "repair_actions": [],
+                }
+            else:
+                result = resolve_clip_boundaries(
+                    original_start, original_end, words, video_duration,
+                    min_duration=min_duration, max_duration=max_duration,
+                    pause_threshold=pause_threshold,
+                    max_lead=max_lead, max_tail=max_tail,
+                )
+
+        diagnostic = {
+            "candidate_index": index,
+            "source_window_id": clip.get("source_window_id"),
+            "original_start": original_start,
+            "original_end": original_end,
+            **result,
+        }
+        diagnostics.append(diagnostic)
+        if not result.get("valid"):
+            continue
+
+        clip["start"] = result["start"]
+        clip["end"] = result["end"]
+        valid_shorts.append(clip)
+
+    return valid_shorts, diagnostics
+
 # USD per 1M tokens (input, output incl. thinking), from ai.google.dev pricing and provider pricing.
 MODEL_PRICES = {
     "gemini-3.5-flash": (1.50, 9.00),

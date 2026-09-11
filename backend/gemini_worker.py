@@ -34,6 +34,11 @@ class DetailClipModel(BaseModel):
     start: float
     end: float
     source_window_id: str
+    opening_quote: Optional[str] = None
+    closing_quote: Optional[str] = None
+    core_message: Optional[str] = None
+    payoff: Optional[str] = None
+    complete_thought: Optional[bool] = None
     predicted_score: int
     video_description_for_tiktok: str
     video_description_for_instagram: str
@@ -325,8 +330,20 @@ CLIP RULES:
 - Stay within the candidate window boundaries.
 - THE 2-SECOND RULE: the clip MUST open on its strongest moment. If the first
   2 seconds would not stop a cold viewer from scrolling, move the start or skip the clip.
+- Treat timestamps as approximate anchors. The backend will resolve them to
+  transcript sentence boundaries, so anchor them inside the intended opening
+  and closing sentences rather than guessing silence to the millisecond.
+- A valid clip contains ONE COMPLETE THOUGHT: hook, enough context to understand
+  it, and a payoff or conclusion. The final spoken words must sound complete
+  when playback stops.
 - Start slightly before the hook and end slightly after the payoff when possible.
-- Do not cut in the middle of a word or phrase.
+- Do not cut in the middle of a word, clause, sentence, question/answer pair,
+  story beat, or explanation/payoff pair.
+- Never end on dangling language such as "but", "because", "that", "and",
+  "tapi", "karena", "yang", "terhadap", or a subject still waiting for its
+  predicate/object.
+- If a complete thought cannot fit inside the duration limit, skip it. Never
+  shorten the ending or remove the payoff to satisfy duration or clip-count targets.
 - No generic intros/outros unless they are the hook.
 - STANDS ALONE: the clip must make sense to someone who has seen nothing else.
   If it opens on a pronoun, a "that", a "so anyway", or an answer whose question
@@ -334,13 +351,14 @@ CLIP RULES:
   A brilliant moment that needs the previous five minutes is not a clip.
   Fix this by moving the START earlier, never by cutting the ending short: a
   clip that loses its payoff to gain context has traded down.
-- HOW MANY: return {min_clips} to {max_clips} clips. Work through EVERY candidate
+- HOW MANY: aim for {min_clips} to {max_clips} clips. Work through EVERY candidate
   window — they were already scored as the best moments in the video, so a window
   that yields nothing should be the exception, not the norm. Two or three clips
   from one window are fine when they are genuinely different moments. The rules
   above let you skip a weak clip; they are not a licence to return one clip and
-  stop. Only fall short of {min_clips} when the material truly does not hold
-  them, and never pad with a clip you would not publish yourself.
+  stop. Quality and completeness always outrank clip count. Fall short of
+  {min_clips} whenever the remaining material cannot produce a complete,
+  standalone thought, and never pad with a clip you would not publish yourself.
 - DIVERSITY: never return two clips that make the same point, tell the same
   story, or land the same joke — even across different windows. Pick the
   stronger one and drop the other. Two clips on the same broad topic are fine
@@ -372,6 +390,17 @@ COPY RULES — ALL text fields (descriptions, title, hook) MUST be written in TR
 - `video_title_for_youtube_short`: max 100 chars, curiosity-driven, factual, no fake or sensationalized claims.
 - `predicted_score`: honest 0-100 estimate of viral potential.
 
+BOUNDARY EVIDENCE (CRITICAL):
+- `opening_quote`: copy the first complete spoken sentence/clause VERBATIM from
+  the candidate transcript. Do not paraphrase it.
+- `closing_quote`: copy the final complete spoken sentence/clause VERBATIM. It
+  must contain the payoff/conclusion and sound final when playback stops.
+- `core_message`: one concise sentence stating the clip's single main idea.
+- `payoff`: the answer, conclusion, reveal, result, or completed point delivered
+  before the clip ends.
+- `complete_thought`: true only when hook, required context, and payoff are all
+  inside the proposed boundaries. Return only clips where this is true.
+
 TRANSCRIPT_LANGUAGE: {language}
 VIDEO_DURATION_SECONDS: {video_duration}
 CANDIDATE_WINDOWS_JSON:
@@ -384,6 +413,11 @@ Return only:
       "start": <number>,
       "end": <number>,
       "source_window_id": "<window id>",
+      "opening_quote": "<verbatim opening sentence or clause>",
+      "closing_quote": "<verbatim final sentence or clause containing the payoff>",
+      "core_message": "<one concise main idea>",
+      "payoff": "<answer, conclusion, reveal, or result>",
+      "complete_thought": true,
       "predicted_score": <integer 0-100>,
       "video_description_for_tiktok": "<description + hashtags>",
       "video_description_for_instagram": "<description + hashtags>",

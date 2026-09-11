@@ -26,7 +26,7 @@ import hook_grounding
 import layout_picker
 import llm_backend
 from clip_selection import (build_transcript_windows, clip_count_targets,
-                            clip_duration_bounds, snap_clip_to_words,
+                            clip_duration_bounds, resolve_short_candidates,
                             trim_to_best)
 from ffmpeg_utils import (video_encode_args, audio_encode_args, QUALITY,
                           QUALITY_FAST, METADATA_SCRUB)
@@ -1874,6 +1874,30 @@ def get_viral_clips(transcript_result, video_duration, output_dir="."):
         else:
             shorts = _run_stage_split(client, model_name, shortlist, _detail_prompt,
                                       gemini_worker.DetailResponse, "shorts", costs, "detail")
+        # LLM timestamps are approximate anchors. Resolve them to complete
+        # sentence-like units before ranking or rendering; reject only the bad
+        # candidate so one malformed boundary cannot fail the whole job.
+        shorts, boundary_diagnostics = resolve_short_candidates(
+            shorts, words, video_duration,
+            min_duration=min_secs, max_duration=max_secs,
+            window_text_by_id={str(w["id"]): w["text"] for w in shortlist},
+        )
+        for diagnostic in boundary_diagnostics:
+            if diagnostic.get("valid"):
+                print(
+                    "   Boundary candidate "
+                    f"{diagnostic['candidate_index'] + 1}: {diagnostic['status']} "
+                    f"{diagnostic.get('original_start')}–{diagnostic.get('original_end')} -> "
+                    f"{diagnostic.get('start')}–{diagnostic.get('end')} "
+                    f"[{','.join(diagnostic.get('repair_actions') or []) or 'none'}]"
+                )
+            else:
+                print(
+                    "   Boundary candidate "
+                    f"{diagnostic['candidate_index'] + 1}: rejected "
+                    f"[{diagnostic.get('reason') or 'INVALID'}]"
+                )
+
         if len(shorts) > max_clips:
             # By score, never by position: the results arrive in transcript
             # order, so slicing kept the earliest clips and silently dropped
@@ -1882,11 +1906,6 @@ def get_viral_clips(transcript_result, video_duration, output_dir="."):
             shorts = trim_to_best(shorts, max_clips)
             print(f"   Kept the {max_clips} best-scoring clip(s) of "
                   f"{max_clips + dropped}.")
-        # Snap each proposed clip onto real word boundaries (+ a bit of silence).
-        for s in shorts:
-            ns, ne = snap_clip_to_words(s.get("start", 0), s.get("end", 0), words, video_duration,
-                                        min_duration=min_secs, max_duration=max_secs)
-            s["start"], s["end"] = ns, ne
 
         # Aggregate cost across both passes.
         cost_analysis = None
@@ -1904,7 +1923,10 @@ def get_viral_clips(transcript_result, video_duration, output_dir="."):
             print("⚠️ 2-pass returned no clips.")
             return None
 
-        result = {"shorts": shorts}
+        result = {
+            "shorts": shorts,
+            "boundary_diagnostics": boundary_diagnostics,
+        }
         if cost_analysis:
             result["cost_analysis"] = cost_analysis
         return result

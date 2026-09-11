@@ -6,7 +6,12 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from clip_selection import build_semantic_units, resolve_clip_boundaries
+from clip_selection import (
+    build_semantic_units,
+    quote_is_grounded,
+    resolve_clip_boundaries,
+    resolve_short_candidates,
+)
 
 
 FIXTURE = Path(__file__).parent / "fixtures" / "clip_boundary_latest.json"
@@ -68,8 +73,12 @@ class BoundaryRegressionTest(unittest.TestCase):
                 )
 
                 self.assertTrue(result["valid"], result)
-                self.assertEqual(result["start"], words[case["expected_start_index"]]["s"])
-                self.assertEqual(result["end"], words[case["expected_end_index"]]["e"])
+                self.assertAlmostEqual(
+                    result["start"], words[case["expected_start_index"]]["s"], places=3,
+                )
+                self.assertAlmostEqual(
+                    result["end"], words[case["expected_end_index"]]["e"], places=3,
+                )
                 self.assertIn("semantic_boundary", result["repair_actions"])
 
     def test_extends_by_whole_units_to_reach_minimum_duration(self):
@@ -116,11 +125,83 @@ class BoundaryRegressionTest(unittest.TestCase):
         self.assertEqual((result["start"], result["end"]), (0.0, 0.8))
         self.assertEqual(result["status"], "valid")
 
+    def test_start_anchor_lead_in_selects_the_upcoming_sentence(self):
+        words = timed_words(["Previous.", "New", "thought."])
+
+        result = resolve_clip_boundaries(
+            0.2, 1.2, words, video_duration=1.2,
+            min_duration=0, max_duration=10,
+            max_lead=0.35, max_tail=0,
+        )
+
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["opening_text"], "New thought.")
+        self.assertEqual(result["start"], 0.4)
+
+    def test_end_anchor_tail_selects_the_previous_sentence(self):
+        words = timed_words(
+            ["First", "done.", "Next", "thought."],
+            gaps={2: 0.4},
+        )
+
+        result = resolve_clip_boundaries(
+            0, 1.0, words, video_duration=2.0,
+            min_duration=0, max_duration=10,
+            max_lead=0, max_tail=0.45,
+        )
+
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["closing_text"], "First done.")
+        self.assertEqual(result["end"], 1.0)
+
     def test_returns_no_words_reason_for_empty_transcript(self):
         result = resolve_clip_boundaries(1, 10, [], video_duration=20)
 
         self.assertFalse(result["valid"])
         self.assertEqual(result["reason"], "NO_WORDS")
+
+    def test_rejects_dangling_end_when_no_completion_exists(self):
+        words = timed_words(["Gua", "bertanggung", "jawab", "terhadap"])
+
+        result = resolve_clip_boundaries(
+            0, 1.6, words, video_duration=1.6,
+            min_duration=0, max_duration=10,
+        )
+
+        self.assertFalse(result["valid"])
+        self.assertEqual(result["reason"], "DANGLING_END")
+
+    def test_resolves_valid_candidates_and_drops_only_invalid_candidate(self):
+        words = timed_words([
+            "Hook", "pertama.", "Penjelasan", "selesai.",
+            "Satu", "gagasan", "yang", "sangat", "panjang", "tanpa", "jeda", "selesai.",
+        ], step=1.0)
+        shorts = [
+            {"start": 0, "end": 1, "predicted_score": 80},
+            {"start": 5, "end": 7, "predicted_score": 90},
+        ]
+
+        valid, diagnostics = resolve_short_candidates(
+            shorts, words, video_duration=12,
+            min_duration=2, max_duration=4,
+            max_lead=0, max_tail=0,
+        )
+
+        self.assertEqual(len(valid), 1)
+        self.assertEqual((valid[0]["start"], valid[0]["end"]), (0.0, 2.0))
+        self.assertEqual(len(diagnostics), 2)
+        self.assertEqual(diagnostics[0]["status"], "repaired")
+        self.assertEqual(diagnostics[1]["reason"], "DURATION_OVERFLOW")
+
+    def test_quote_grounding_ignores_case_spacing_and_outer_punctuation(self):
+        self.assertTrue(quote_is_grounded(
+            '  "Lu tuh masih belum ketinggalan!" ',
+            "Kalau lu lagi merasakan itu, lu tuh masih belum ketinggalan!",
+        ))
+        self.assertFalse(quote_is_grounded(
+            "Lu sudah pasti gagal.",
+            "Lu tuh masih belum ketinggalan.",
+        ))
 
 
 if __name__ == "__main__":
