@@ -96,21 +96,33 @@ async def create_session(session, user_id, remember, request, response):
         await session.execute(delete(BrowserSession).where(BrowserSession.token_hash == digest(previous)))
     await session.execute(delete(BrowserSession).where(BrowserSession.expires_at < now()))
     token = secrets.token_urlsafe(32)
-    ttl = (30 * 24 if remember else 12) * 3600
+    ttl = (30 * 24 if remember else 7 * 24) * 3600
     session.add(BrowserSession(token_hash=digest(token), user_id=user_id, expires_at=now() + timedelta(seconds=ttl)))
     response.set_cookie(COOKIE, token, httponly=True, secure=settings.frontend_url.startswith("https://"),
-                        samesite="strict", path="/", max_age=ttl if remember else None)
+                        samesite="lax", path="/", max_age=ttl)
     response.headers["Cache-Control"] = "no-store"
+    return token
 
 
-async def session_user_id(request):
-    token = request.cookies.get(COOKIE)
+async def session_user_id(request, explicit_token=None):
+    token = explicit_token or request.cookies.get(COOKIE)
     if not token or len(token) > 128:
         return None
     async with database.session() as session:
-        return (await session.execute(select(BrowserSession.user_id).where(
+        session_row = (await session.execute(select(BrowserSession).where(
             BrowserSession.token_hash == digest(token), BrowserSession.expires_at > now(),
         ))).scalar_one_or_none()
+        if session_row is None:
+            return None
+        # Sliding session window: extend active sessions when < 24 hours remain
+        try:
+            remaining_seconds = (session_row.expires_at - now()).total_seconds()
+            if remaining_seconds < 86400:
+                session_row.expires_at = now() + timedelta(days=7)
+                await session.commit()
+        except Exception:
+            pass
+        return session_row.user_id
 
 
 @router.post("/api/auth/sign-up", status_code=201)
@@ -132,10 +144,11 @@ async def sign_up(payload: SignUp, request: Request, response: Response):
                 session.add(user)
                 await session.flush()
                 session.add(PasswordCredential(user_id=user.id, name=payload.name, password_hash=encoded))
-                await create_session(session, user.id, payload.remember, request, response)
+                token = await create_session(session, user.id, payload.remember, request, response)
+                user_data = {"id": str(user.id), "email": user.email, "name": payload.name}
     except IntegrityError:
         raise HTTPException(409, "An account with this email already exists. Please sign in.") from None
-    return {"ok": True}
+    return {"ok": True, "token": token, "user": user_data}
 
 
 @router.post("/api/auth/sign-in")
@@ -152,18 +165,23 @@ async def sign_in(payload: SignIn, request: Request, response: Response):
             if not row or not valid:
                 raise HTTPException(401, "Email or password is incorrect. Please try again.")
             row[0].last_login_at = now()
-            await create_session(session, row[0].id, payload.remember, request, response)
-    return {"ok": True}
+            token = await create_session(session, row[0].id, payload.remember, request, response)
+            user_data = {"id": str(row[0].id), "email": row[0].email, "name": row[1].name}
+    return {"ok": True, "token": token, "user": user_data}
 
 
 @router.post("/api/auth/logout")
 async def logout(request: Request, response: Response):
     validate_origin(request)
-    token = request.cookies.get(COOKIE)
-    if token:
+    auth = request.headers.get("Authorization", "")
+    bearer_token = auth[7:].strip() if auth.lower().startswith("bearer ") else None
+    cookie_token = request.cookies.get(COOKIE)
+    tokens_to_revoke = [t for t in (bearer_token, cookie_token) if t]
+    if tokens_to_revoke:
         async with database.session() as session:
             async with session.begin():
-                await session.execute(delete(BrowserSession).where(BrowserSession.token_hash == digest(token)))
-    response.delete_cookie(COOKIE, path="/", httponly=True, samesite="strict", secure=settings.frontend_url.startswith("https://"))
+                for t in tokens_to_revoke:
+                    await session.execute(delete(BrowserSession).where(BrowserSession.token_hash == digest(t)))
+    response.delete_cookie(COOKIE, path="/", httponly=True, samesite="lax", secure=settings.frontend_url.startswith("https://"))
     response.headers["Cache-Control"] = "no-store"
     return {"ok": True}

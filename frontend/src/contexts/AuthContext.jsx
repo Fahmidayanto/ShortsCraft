@@ -149,22 +149,26 @@ export function AuthProvider({ children }) {
 
   const passwordAuth = useCallback(async (action, payload) => {
     try {
-      await apiJson(`/api/auth/${action}`, {
+      const res = await apiJson(`/api/auth/${action}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...payload, ...(action === 'sign-up' ? { terms_accepted: true } : {}) }),
       });
-      clearToken();
+      if (res?.token) {
+        setToken(res.token);
+      }
       setAuthError('');
       const account = await refreshMe();
       if (!account?.user) throw new Error('Your session could not be started. Please sign in again.');
       return account;
     } catch (error) {
-      throw new Error(error.detail || 'Could not connect to your account. Please try again.');
+      throw new Error(error.detail || error.message || 'Could not connect to your account. Please try again.');
     }
   }, [refreshMe]);
 
   const logout = useCallback(async () => {
-    if (config.passwordAuthEnabled) await apiJson('/api/auth/logout', { method: 'POST' });
+    try {
+      if (config.passwordAuthEnabled) await apiJson('/api/auth/logout', { method: 'POST' });
+    } catch (_) { /* ignore network error on logout */ }
     clearToken();
     setMe(null);
     resetAnalytics();

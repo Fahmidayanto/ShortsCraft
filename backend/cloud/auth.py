@@ -128,8 +128,14 @@ async def get_current_user_optional(request: Request) -> Optional[CurrentUser]:
             return None
         async with database.session() as session:
             return await _load_current_user(session, user_id)
+
     payload = _decode_jwt(token)
     if not payload:
+        from .password_auth import session_user_id
+        user_id = await session_user_id(request, explicit_token=token)
+        if user_id is not None:
+            async with database.session() as session:
+                return await _load_current_user(session, user_id)
         return None
     try:
         import uuid
@@ -149,7 +155,6 @@ async def get_current_user_required(request: Request) -> CurrentUser:
 
 # --------------------------------------------------------------------------- #
 # Magic link
-# --------------------------------------------------------------------------- #
 class MagicLinkRequest(BaseModel):
     email: EmailStr
 

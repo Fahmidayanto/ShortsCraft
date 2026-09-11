@@ -23,6 +23,21 @@ export default function AuthPage({ initialMode = 'signin', onSuccess, embedded =
   const [error, setError] = useState(initialError || authError || '');
 
   const cardsRef = useRef([]);
+  const videoRef = useRef(null);
+
+  // Force DOM property muted for reliable background video autoplay
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.defaultMuted = true;
+    video.muted = true;
+    const playPromise = video.play();
+    if (playPromise !== undefined) {
+      playPromise.catch(() => {
+        // Ignored if browser strictly blocks autoplay
+      });
+    }
+  }, []);
 
   // Auto-redirect to workspace if already signed in
   useEffect(() => {
@@ -261,6 +276,7 @@ export default function AuthPage({ initialMode = 'signin', onSuccess, embedded =
       <div className="auth-bg-canvas-wrap">
         <div className="auth-bg-layer-video">
           <video
+            ref={videoRef}
             className="auth-bg-video-el"
             autoPlay
             loop

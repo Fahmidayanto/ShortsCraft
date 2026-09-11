@@ -56,9 +56,15 @@ export async function apiJson(path, options = {}) {
     const text = await res.text().catch(() => '');
     let detail = '';
     try {
-      const d = JSON.parse(text).detail;
-      // FastAPI details are strings here, but validation errors arrive as objects.
-      if (typeof d === 'string') detail = d;
+      const parsed = JSON.parse(text);
+      const d = parsed.detail !== undefined ? parsed.detail : (parsed.message || parsed.error);
+      if (typeof d === 'string') {
+        detail = d;
+      } else if (Array.isArray(d)) {
+        detail = d.map((item) => (item?.msg || item?.message || (typeof item === 'string' ? item : JSON.stringify(item)))).join('. ');
+      } else if (d && typeof d === 'object') {
+        detail = d.msg || d.message || JSON.stringify(d);
+      }
     } catch (_) { /* not JSON — leave detail empty and fall back to the caller's copy */ }
     throw new ApiError(res.status, detail, text);
   }
