@@ -37,6 +37,7 @@ import { useAuth } from './contexts/AuthContext';
 import { apiFetch, apiJson, QuotaError } from './lib/api';
 import { track } from './lib/analytics';
 import { getApiUrl } from './config';
+import { loadUserPreferences, saveUserPreferences, loadUserKeys, saveUserKey, loadUserJobs } from './lib/userStore';
 
 // Enhanced "Encryption" using XOR + Base64 with a Salt
 // This is better than plain Base64 but still client-side.
@@ -277,6 +278,54 @@ function App() {
       .catch(() => {});
     return () => { cancelled = true; };
   }, [jobId, status]);
+
+  // Hydrate User Preferences, BYOK Keys, and Session State from Neon DB
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([loadUserPreferences(), loadUserKeys()])
+      .then(([prefs, keys]) => {
+        if (cancelled) return;
+        if (prefs) {
+          if (prefs.sidebar_collapsed !== undefined) setSidebarCollapsed(prefs.sidebar_collapsed);
+          if (prefs.hook_prefs?.social_nudge_dismissed !== undefined) {
+            setSocialNudgeDismissed(prefs.hook_prefs.social_nudge_dismissed);
+          }
+          if (prefs.editor_settings?.jobId && prefs.editor_settings?.status && prefs.editor_settings.status !== 'idle') {
+            const es = prefs.editor_settings;
+            setJobId(es.jobId);
+            setResults(es.results || null);
+            if (es.processingMedia) setProcessingMedia(es.processingMedia);
+            else if (!es.noSource) setProcessingMedia({ type: 'server', payload: `/api/source/${es.jobId}` });
+            if (es.noSource) setNoSource(true);
+            if (es.projectState) setProjectState(es.projectState);
+            if (es.activeTab) setActiveTab(es.activeTab);
+            setStatus(es.status === 'processing' ? 'processing' : es.status);
+          }
+        }
+        if (keys && Array.isArray(keys)) {
+          keys.forEach((k) => {
+            if (k.provider === 'gemini') {
+              if (k.masked_key && !apiKey) setApiKey(k.masked_key);
+            } else if (k.provider === 'elevenlabs') {
+              if (k.masked_key) setElevenLabsKey(k.masked_key);
+            } else if (k.provider === 'fal') {
+              if (k.masked_key) setFalKey(k.masked_key);
+            } else if (k.provider === 'uploadpost') {
+              if (k.masked_key) setUploadPostKey(k.masked_key);
+              if (k.extra_config?.upload_user_id) setUploadUserId(k.extra_config.upload_user_id);
+            } else {
+              setLlmProvider(k.provider);
+              if (k.base_url) setLlmBaseUrl(k.base_url);
+              if (k.model_name) setLlmModel(k.model_name);
+              if (k.masked_key) setLlmApiKey(k.masked_key);
+            }
+          });
+        }
+      })
+      .catch((e) => console.warn('[App] Could not load state from DB:', e));
+    return () => { cancelled = true; };
+  }, [user]);
+
   // Best clips first. The backend hands them back in transcript order, which
   // buries the strongest one wherever it happens to fall in the video — and
   // the first card is the one people actually watch and publish.
@@ -338,7 +387,7 @@ function App() {
   const toggleSidebar = () => {
     setSidebarCollapsed(prev => {
       const next = !prev;
-      try { localStorage.setItem('os_sidebar_collapsed', String(next)); } catch (_) { /* storage unavailable */ }
+      saveUserPreferences({ sidebar_collapsed: next });
       return next;
     });
   };
@@ -630,60 +679,57 @@ function App() {
     }
   }, []);
 
-  // Session Recovery: Save state changes
+  // Session Recovery: Save state changes to Neon DB
   useEffect(() => {
     if (status === 'idle') {
-      localStorage.removeItem(SESSION_KEY);
+      saveUserPreferences({ editor_settings: {} });
       return;
     }
-    try {
-      // URL (YouTube) media serializes as-is. Uploaded 'file' media is a blob
-      // that can't be persisted, so point the recovered preview at the source
-      // served by the backend instead of dropping it.
-      let persistMedia = null;
-      if (processingMedia?.type === 'url') persistMedia = processingMedia;
-      else if (processingMedia && jobId) persistMedia = { ...processingMedia, type: 'server', payload: `/api/source/${jobId}`, sourceName: processingMedia.payload?.name || processingMedia.sourceName };
-      const sessionData = {
-        jobId,
-        status,
-        results,
-        processingMedia: persistMedia,
-        activeTab,
-        noSource,
-        projectState,
-        timestamp: Date.now()
+    let persistMedia = null;
+    if (processingMedia?.type === 'url') persistMedia = processingMedia;
+    else if (processingMedia && jobId) {
+      persistMedia = {
+        ...processingMedia,
+        type: 'server',
+        payload: `/api/source/${jobId}`,
+        sourceName: processingMedia.payload?.name || processingMedia.sourceName,
       };
-      localStorage.setItem(SESSION_KEY, JSON.stringify(sessionData));
-    } catch (e) {
-      // localStorage full or serialization error - ignore
     }
+    const sessionData = {
+      jobId,
+      status,
+      results,
+      processingMedia: persistMedia,
+      activeTab,
+      noSource,
+      projectState,
+      timestamp: Date.now(),
+    };
+    saveUserPreferences({ editor_settings: sessionData });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId, status, results, activeTab, noSource, projectState]);
 
   useEffect(() => {
-    // Encrypt Gemini Key too for consistency if desired, but user asked specifically about Social integration not saving well.
-    // For now keeping gemini plain for compatibility unless requested.
-    if (apiKey) localStorage.setItem('gemini_key', apiKey);
+    if (apiKey && !apiKey.includes('••')) {
+      saveUserKey('gemini', apiKey);
+    }
   }, [apiKey]);
 
   useEffect(() => {
-    if (uploadPostKey) {
-      localStorage.setItem('uploadPostKey_v3', encrypt(uploadPostKey));
-    }
-    if (uploadUserId) {
-      localStorage.setItem('uploadUserId', uploadUserId);
+    if (uploadPostKey && !uploadPostKey.includes('••')) {
+      saveUserKey('uploadpost', uploadPostKey, '', '', { upload_user_id: uploadUserId });
     }
   }, [uploadPostKey, uploadUserId]);
 
   useEffect(() => {
-    if (elevenLabsKey) {
-      localStorage.setItem('elevenLabsKey_v1', encrypt(elevenLabsKey));
+    if (elevenLabsKey && !elevenLabsKey.includes('••')) {
+      saveUserKey('elevenlabs', elevenLabsKey);
     }
   }, [elevenLabsKey]);
 
   useEffect(() => {
-    if (falKey) {
-      localStorage.setItem('falKey_v1', encrypt(falKey));
+    if (falKey && !falKey.includes('••')) {
+      saveUserKey('fal', falKey);
     }
   }, [falKey]);
 
@@ -1881,9 +1927,9 @@ function App() {
                       placeholder="sk_..."
                     />
                     <button
-                      onClick={() => {
-                        if (elevenLabsKey) {
-                          localStorage.setItem('elevenLabsKey_v1', encrypt(elevenLabsKey));
+                      onClick={async () => {
+                        if (elevenLabsKey && !elevenLabsKey.includes('••')) {
+                          await saveUserKey('elevenlabs', elevenLabsKey);
                           setElevenLabsSaved(true);
                           setTimeout(() => setElevenLabsSaved(false), 2000);
                         }
@@ -1907,7 +1953,7 @@ function App() {
                     </div>
                     <br />
                     <span className="text-[#64748b]">
-                      Keys are only stored in your browser. They are sent to the backend only to process your request, never stored server-side.
+                      Keys are securely encrypted with Fernet AES and stored in your Neon PostgreSQL account.
                     </span>
                   </div>
                 </div>
@@ -1939,9 +1985,9 @@ function App() {
                       placeholder="fal_..."
                     />
                     <button
-                      onClick={() => {
-                        if (falKey) {
-                          localStorage.setItem('falKey_v1', encrypt(falKey));
+                      onClick={async () => {
+                        if (falKey && !falKey.includes('••')) {
+                          await saveUserKey('fal', falKey);
                           setFalSaved(true);
                           setTimeout(() => setFalSaved(false), 2000);
                         }
@@ -2107,6 +2153,7 @@ function App() {
           {activeTab === 'history' && (
             <div className="h-full overflow-y-auto custom-scrollbar animate-fade">
               <HistoryTab
+                initialVideos={historyVideos}
                 onReopenProject={restoreProject}
                 uploadPostKey={uploadPostKey}
                 uploadUserId={uploadUserId}
@@ -2232,7 +2279,7 @@ function App() {
                     <div className="flex items-center gap-2">
                       <Scissors size={15} className="text-sky-600 shrink-0" />
                       <span>
-                        Sesi Studio Clip aktif tersedia (<b>{results.clips.length} klip</b>).
+                        Active Studio Clip session available (<b>{results.clips.length} clips</b>).
                       </span>
                     </div>
                     <button
@@ -2240,7 +2287,7 @@ function App() {
                       onClick={() => setClipSubView('studio')}
                       className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-medium text-xs transition-colors shrink-0 flex items-center gap-1"
                     >
-                      Buka Studio Clip →
+                      Open Studio Clip →
                     </button>
                   </div>
                 </div>

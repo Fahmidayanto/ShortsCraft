@@ -16,7 +16,7 @@ from .config import is_enabled, settings, validate_required  # noqa: F401
 
 def setup_auth(app):
     """Account access for BYOK installations without activating paid services."""
-    from . import auth, password_auth
+    from . import auth, password_auth, user_routes
     from fastapi import HTTPException
     from fastapi.exceptions import RequestValidationError
     from fastapi.exception_handlers import request_validation_exception_handler
@@ -24,6 +24,7 @@ def setup_auth(app):
     validate_required()
     app.include_router(auth.router)
     app.include_router(password_auth.router)
+    app.include_router(user_routes.router)
 
     @app.exception_handler(RequestValidationError)
     async def safe_auth_validation(request, error):
@@ -57,7 +58,7 @@ def setup_sync(app):
     from starlette.middleware.sessions import SessionMiddleware
     app.add_middleware(SessionMiddleware, secret_key=settings.jwt_secret)
 
-    from . import auth, oauth, billing, social_profiles, videos, api_keys, account, mcp_oauth
+    from . import auth, oauth, billing, social_profiles, videos, api_keys, account, mcp_oauth, user_routes
     oauth.register()
     billing._init_stripe()
     app.include_router(auth.router)
@@ -68,6 +69,7 @@ def setup_sync(app):
     app.include_router(api_keys.router)
     app.include_router(mcp_oauth.router)
     app.include_router(account.router)
+    app.include_router(user_routes.router)
 
 
 async def setup_async(app, keep_reservation_ids=None):

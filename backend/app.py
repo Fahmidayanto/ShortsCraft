@@ -139,13 +139,19 @@ async def _user_from_request(request: Request):
     return await get_current_user_optional(request)
 
 
+def is_masked_key(val: Optional[str]) -> bool:
+    if not val:
+        return False
+    return any(c in val for c in ("•", "\u2022", "â€¢", "\x80\xa2", "****", "...."))
+
+
 async def resolve_gemini(request: Request) -> Optional[str]:
     """Resolve the Gemini API key for a request.
 
     Cloud (hosted) is PAID-ONLY: there is no BYOK for the core pipeline, so the
     ``X-Gemini-Key`` header is ignored — an entitled user (active plan or trial)
     gets the managed server key, everyone else gets ``None`` (→ 402, start trial).
-    Self-host keeps BYOK: header wins, else the env fallback.
+    Self-host keeps BYOK: header wins (if not masked), else DB fallback, else the env fallback.
     """
     if BILLING_ENABLED:
         user = await _user_from_request(request)
@@ -153,8 +159,19 @@ async def resolve_gemini(request: Request) -> Optional[str]:
             return managed_keys.gemini_key()
         return None
     header = request.headers.get("X-Gemini-Key")
-    if header:
+    if header and not is_masked_key(header):
         return header
+    if AUTH_ENABLED:
+        try:
+            from cloud import persistence
+            from cloud.user_routes import require_auth
+            user = await require_auth(request)
+            if user:
+                key_rec = await persistence.get_user_byok_key_plain(user.id, "gemini")
+                if key_rec and key_rec.get("api_key"):
+                    return key_rec["api_key"]
+        except Exception:
+            pass
     return os.environ.get("GEMINI_API_KEY")
 
 
@@ -164,7 +181,7 @@ async def resolve_upload_post(request: Request, body_key: Optional[str] = None):
     Returns ``(api_key, forced_profile_username_or_None)``. Cloud is paid-only:
     an entitled user gets the managed key + their own forced profile (body key /
     user_id ignored); a non-entitled user gets ``(None, None)``. Self-host keeps
-    BYOK: header, then body key, then env.
+    BYOK: header, then body key, then DB, then env.
     """
     if BILLING_ENABLED:
         user = await _user_from_request(request)
@@ -173,8 +190,21 @@ async def resolve_upload_post(request: Request, body_key: Optional[str] = None):
             return managed_keys.upload_post_key(), profile
         return None, None
     header = request.headers.get("X-Upload-Post-Key")
-    key = header or body_key or os.environ.get("UPLOAD_POST_API_KEY")
-    return key, None
+    key = header or body_key
+    if key and not is_masked_key(key):
+        return key, None
+    if AUTH_ENABLED:
+        try:
+            from cloud import persistence
+            from cloud.user_routes import require_auth
+            user = await require_auth(request)
+            if user:
+                key_rec = await persistence.get_user_byok_key_plain(user.id, "uploadpost")
+                if key_rec and key_rec.get("api_key"):
+                    return key_rec["api_key"], None
+        except Exception:
+            pass
+    return os.environ.get("UPLOAD_POST_API_KEY"), None
 
 
 def resolve_post_profile(forced_profile: Optional[str], client_profile: Optional[str]) -> str:
@@ -2031,12 +2061,35 @@ async def run_job(job_id, job_data):
                 _get_or_create_landscape_cover(output_dir, job_id)
                 
                 jobs[job_id]['result'] = {'clips': clips, 'cost_analysis': cost_analysis}
+                if AUTH_ENABLED:
+                    try:
+                        from cloud import persistence
+                        _loop = asyncio.get_event_loop()
+                        _loop.create_task(persistence.update_job_status(job_id, status="completed", progress=100, cost_analysis=cost_analysis))
+                        _loop.create_task(persistence.save_job_clips(job_id, clips))
+                        _loop.create_task(persistence.append_job_log(job_id, "Process finished successfully."))
+                    except Exception as _dbe:
+                        print(f"⚠️ Could not sync completed job {job_id} to DB: {_dbe}")
             else:
                  jobs[job_id]['status'] = 'failed'
                  jobs[job_id]['logs'].append("No metadata file generated.")
+                 if AUTH_ENABLED:
+                     try:
+                         from cloud import persistence
+                         _loop = asyncio.get_event_loop()
+                         _loop.create_task(persistence.update_job_status(job_id, status="failed", error_message="No metadata file generated."))
+                     except Exception:
+                         pass
         else:
             jobs[job_id]['status'] = 'failed'
             jobs[job_id]['logs'].append(_scrub_secrets(f"Process failed with exit code {returncode}"))
+            if AUTH_ENABLED:
+                try:
+                    from cloud import persistence
+                    _loop = asyncio.get_event_loop()
+                    _loop.create_task(persistence.update_job_status(job_id, status="failed", error_message=f"Exit code {returncode}"))
+                except Exception:
+                    pass
             
     except Exception as e:
         jobs[job_id]['status'] = 'failed'
@@ -2046,8 +2099,51 @@ async def run_job(job_id, job_data):
 
 @app.get("/health")
 async def health():
-    """Lightweight liveness probe for uptime monitoring."""
+    """Lightweight liveness probe for basic container orchestration."""
     return {"status": "ok"}
+
+
+@app.get("/health/deep")
+async def health_deep():
+    """Deep readiness probe verifying Neon DB and MinIO S3 dependencies."""
+    checks = {
+        "status": "healthy",
+        "database": {"ok": False},
+        "storage": {"ok": False},
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+    status_code = 200
+
+    # 1. Check Neon PostgreSQL
+    if AUTH_ENABLED:
+        try:
+            from cloud import database
+            from sqlalchemy import text
+            async with database.session() as s:
+                res = await s.execute(text("SELECT 1"))
+                if res.scalar() == 1:
+                    checks["database"] = {"ok": True, "engine": "neon-postgresql"}
+        except Exception as e:
+            checks["database"] = {"ok": False, "error": str(e)}
+            checks["status"] = "degraded"
+            status_code = 503
+    else:
+        checks["database"] = {"ok": True, "mode": "local_sqlite/none"}
+
+    # 2. Check MinIO S3
+    try:
+        from s3_uploader import ensure_bucket_exists
+        s3_ok = ensure_bucket_exists()
+        checks["storage"] = {"ok": bool(s3_ok), "driver": "minio-s3"}
+        if not s3_ok:
+            checks["status"] = "degraded"
+            status_code = 503
+    except Exception as e:
+        checks["storage"] = {"ok": False, "error": str(e)}
+        checks["status"] = "degraded"
+        status_code = 503
+
+    return JSONResponse(checks, status_code=status_code)
 
 
 @app.get("/health/ready")
@@ -2904,8 +3000,21 @@ async def process_endpoint(
         env["LLM_BASE_URL"] = req_llm_base_url.strip().rstrip("/")
         if req_llm_model:
             env["LLM_MODEL"] = req_llm_model.strip()
-        if req_llm_api_key:
+        if req_llm_api_key and not is_masked_key(req_llm_api_key):
             env["LLM_API_KEY"] = req_llm_api_key.strip()
+        elif AUTH_ENABLED:
+            try:
+                from cloud import persistence
+                from cloud.user_routes import require_auth
+                _user = await require_auth(request)
+                if _user:
+                    _krec = await persistence.get_user_byok_key_plain(_user.id, (req_llm_provider or "custom").lower())
+                    if not _krec:
+                        _krec = await persistence.get_user_byok_key_plain(_user.id, "openai")
+                    if _krec and _krec.get("api_key"):
+                        env["LLM_API_KEY"] = _krec["api_key"]
+            except Exception:
+                pass
         print(f"[custom-llm] job={job_id} provider={env['LLM_PROVIDER']} url={env['LLM_BASE_URL']} model={env.get('LLM_MODEL', 'default')}")
 
     if api_key:
@@ -3097,6 +3206,31 @@ async def process_endpoint(
         'base_url': api_base,
     }
 
+    if AUTH_ENABLED:
+        try:
+            from cloud import persistence
+            import uuid as _uuid_mod
+            u_uuid = _uuid_mod.UUID(str(user_id)) if user_id else None
+            await persistence.create_job(
+                job_id=job_id,
+                user_id=u_uuid,
+                source_type="url" if url else "upload",
+                source_url=url,
+                options={
+                    "layouts": layouts,
+                    "target_clips": target_clips,
+                    "clip_min_seconds": clip_min_seconds,
+                    "clip_max_seconds": clip_max_seconds,
+                    "auto_hook": auto_hook,
+                    "captions": captions,
+                    "caption_preset": caption_preset,
+                },
+                minio_bucket="shortscraft"
+            )
+            await persistence.append_job_log(job_id, f"Job {job_id} queued in PostgreSQL.")
+        except Exception as _dbe:
+            print(f"⚠️ Could not persist job {job_id} to DB: {_dbe}")
+
     # Persist the owner so recovered jobs keep their multi-tenant guard after a
     # restart (see _recover_jobs_from_disk).
     if user_id is not None:
@@ -3160,6 +3294,19 @@ async def get_status(job_id: str, request: Request):
     job = jobs.get(job_id)
     if job is None:
         job = _job_view_from_disk(job_id)
+    if job is None and AUTH_ENABLED:
+        try:
+            from cloud import persistence
+            db_record = await persistence.get_job_record(job_id)
+            if db_record:
+                job = {
+                    'status': db_record['status'],
+                    'logs': db_record['logs'],
+                    'result': db_record['result'],
+                    'user_id': None,
+                }
+        except Exception:
+            pass
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
 

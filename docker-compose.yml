@@ -1,9 +1,30 @@
 services:
+  shortscraft-minio:
+    image: minio/minio:latest
+    container_name: shortscraft-minio
+    restart: unless-stopped
+    ports:
+      - "9002:9000"
+      - "9003:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-shortscraft}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-shortscraft123}
+    volumes:
+      - miniodata:/data
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   backend:
     build: ./backend
     container_name: shortscraft-web-backend
     env_file:
       - ./backend/.env
+    environment:
+      - AWS_ENDPOINT_URL=http://shortscraft-minio:9000
     ports:
       - "8001:8000"
     volumes:
@@ -11,6 +32,9 @@ services:
       - /app/__pycache__
       - ./backend/output:/app/output
     restart: unless-stopped
+    depends_on:
+      shortscraft-minio:
+        condition: service_healthy
 
   frontend:
     build:
@@ -45,3 +69,7 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
+
+volumes:
+  miniodata:
+

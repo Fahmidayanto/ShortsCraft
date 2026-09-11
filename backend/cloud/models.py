@@ -1,12 +1,13 @@
-"""SQLAlchemy models for cloud mode.
+"""SQLAlchemy models for cloud and pipeline mode.
 
-Money and quota live here, so the accounting tables (subscriptions, credit_topups,
-usage_ledger) are designed for atomic, restart-safe metering — see cloud/metering.py.
+Money, quota, jobs, clips, and user configurations live here.
+All tables feature primary keys, foreign keys, cascade rules, and indexing.
 """
 import uuid
 from sqlalchemy import (
-    Column, String, Integer, Numeric, Boolean, DateTime, ForeignKey, Text, func, Index,
+    Column, String, Integer, BigInteger, Numeric, Boolean, DateTime, ForeignKey, Text, func, Index, UniqueConstraint,
 )
+from sqlalchemy.orm import relationship
 from sqlalchemy.dialects.postgresql import UUID, CITEXT, JSONB
 
 from .database import Base
@@ -331,3 +332,135 @@ class ProxyUsage(Base):
     route = Column(String(32), nullable=True)            # winning attempt label, or "none"
     paid_bytes = Column(Integer, nullable=False, default=0)
     detail = Column(JSONB, nullable=True)                # attempts: [{label, ok, bytes, error}]
+
+
+# ==============================================================================
+# Pipeline & Client State Persistence (Eliminating LocalStorage and RAM cache)
+# ==============================================================================
+
+class UserPreference(Base):
+    """User UI and workspace preferences (eliminating client-side localStorage).
+
+    Stores layout state, hook styles, watermark settings, and onboarding status.
+    One-to-one relationship with User.
+    """
+    __tablename__ = "user_preferences"
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    sidebar_collapsed = Column(Boolean, nullable=False, default=False)
+    theme = Column(String(20), nullable=False, default="dark")
+    hook_prefs = Column(JSONB, nullable=True)          # preferred hooks & templates
+    watermark_settings = Column(JSONB, nullable=True)  # custom watermark config
+    editor_settings = Column(JSONB, nullable=True)     # editor toggles (e.g. hide_source)
+    onboarding_completed = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    user = relationship("User", backref="preferences", uselist=False)
+
+
+class UserApiKey(Base):
+    """User BYOK (Bring Your Own Key) third-party API credentials.
+
+    Replaces plaintext/obfuscated localStorage keys (Gemini, custom LLMs,
+    ElevenLabs, Fal.ai, Upload-Post) with secure database storage.
+    """
+    __tablename__ = "user_api_keys"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider = Column(String(50), nullable=False)       # gemini | custom_llm | elevenlabs | fal | uploadpost
+    key_encrypted = Column(Text, nullable=False)        # encrypted API token
+    base_url = Column(Text, nullable=True)             # custom OpenAI-compatible endpoint
+    model_name = Column(String(100), nullable=True)     # selected model (e.g. gpt-5.6-sol)
+    extra_config = Column(JSONB, nullable=True)        # optional provider config (e.g. upload_user_id)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "provider", name="uq_user_provider_key"),
+        Index("ix_user_api_keys_user_provider", "user_id", "provider"),
+    )
+
+    user = relationship("User", backref="api_keys")
+
+
+class Job(Base):
+    """Core video processing pipeline job record.
+
+    Replaces volatile in-memory `jobs = {}` and disk `.resume_manifest.json`.
+    Maintains complete execution state, options, and progress from ingestion to render.
+    """
+    __tablename__ = "jobs"
+    id = Column(String(64), primary_key=True)          # UUID string assigned at /api/process
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    status = Column(String(30), nullable=False, default="queued", index=True)  # queued | processing | completed | failed | cancelled
+    progress = Column(Integer, nullable=False, default=0)                      # 0-100 percentage
+    source_type = Column(String(20), nullable=False, default="url")            # url | upload
+    source_url = Column(Text, nullable=True)
+    source_file_path = Column(Text, nullable=True)
+    options = Column(JSONB, nullable=True)                                     # generation options (layout, auto_hook, captions)
+    cost_analysis = Column(JSONB, nullable=True)                               # token usage & model costs
+    error_message = Column(Text, nullable=True)
+    minio_bucket = Column(String(100), nullable=True, default="shortscraft")
+    minio_base_prefix = Column(Text, nullable=True)                            # jobs/<job_id>/
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index("ix_jobs_user_status_created", "user_id", "status", "created_at"),
+    )
+
+    clips = relationship("Clip", back_populates="job", cascade="all, delete-orphan", order_by="Clip.clip_index")
+    logs = relationship("JobLog", back_populates="job", cascade="all, delete-orphan", order_by="JobLog.created_at")
+
+
+class Clip(Base):
+    """Individual rendered short video clip produced by a Job.
+
+    Replaces disk file scan `*_metadata.json`. Stores virality score, segment timestamps,
+    dynamic subtitles payload, and storage references in MinIO.
+    """
+    __tablename__ = "clips"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    job_id = Column(String(64), ForeignKey("jobs.id", ondelete="CASCADE"), nullable=False, index=True)
+    clip_index = Column(Integer, nullable=False)                               # 0, 1, 2...
+    title = Column(Text, nullable=True)
+    start_time = Column(Numeric(10, 2), nullable=False)
+    end_time = Column(Numeric(10, 2), nullable=False)
+    duration = Column(Numeric(10, 2), nullable=False)
+    hook_text = Column(Text, nullable=True)
+    virality_score = Column(Integer, nullable=True)                            # 0-100
+    media_url = Column(Text, nullable=True)                                    # streaming or download URL
+    thumbnail_url = Column(Text, nullable=True)
+    minio_s3_key = Column(Text, nullable=True)                                 # path in MinIO
+    metadata_payload = Column(JSONB, nullable=True)                            # word timestamps, layout ranges
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("job_id", "clip_index", name="uq_job_clip_index"),
+        Index("ix_clips_job_index", "job_id", "clip_index"),
+    )
+
+    job = relationship("Job", back_populates="clips")
+
+
+class JobLog(Base):
+    """Real-time console and pipeline logs for a job.
+
+    Replaces in-memory log list and temporary files. Enables real-time
+    streaming/polling to the client dashboard.
+    """
+    __tablename__ = "job_logs"
+    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    job_id = Column(String(64), ForeignKey("jobs.id", ondelete="CASCADE"), nullable=False, index=True)
+    level = Column(String(10), nullable=False, default="info")                  # info | warning | error
+    message = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+    __table_args__ = (
+        Index("ix_job_logs_job_created", "job_id", "created_at"),
+    )
+
+    job = relationship("Job", back_populates="logs")
+

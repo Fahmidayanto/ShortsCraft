@@ -50,15 +50,7 @@
 .history-feature, .history-project-card { overflow: hidden; border: 1px solid var(--history-line); border-radius: 18px; background: #fff; box-shadow: 0 15px 45px rgba(16,34,55,.055); }
 .history-feature { display: grid; grid-template-rows: minmax(300px, 58%) 1fr; min-height: 570px; }
 .history-cover-button { width: 100%; height: 100%; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
-.history-cover { position: relative; width: 100%; height: 100%; min-height: 170px; overflow: hidden; background: #13283f; isolation: isolate; }
-.history-cover::before, .history-cover::after { content: ''; position: absolute; z-index: -1; border-radius: 999px; filter: blur(2px); }
-.history-cover::before { width: 75%; height: 76%; left: -16%; top: -18%; background: var(--cover-one); transform: rotate(-18deg); }
-.history-cover::after { width: 72%; height: 95%; right: -26%; bottom: -43%; background: var(--cover-two); transform: rotate(30deg); }
-.history-cover.tone-1 { --cover-one: #df4f3b; --cover-two: #113653; }
-.history-cover.tone-2 { --cover-one: #1494c8; --cover-two: #0c3449; }
-.history-cover.tone-3 { --cover-one: #2d8a68; --cover-two: #113529; }
-.history-cover.tone-4 { --cover-one: #a76b3d; --cover-two: #382419; }
-.history-cover.tone-5 { --cover-one: #765eb1; --cover-two: #261d3d; }
+.history-cover { position: relative; width: 100%; height: 100%; min-height: 170px; overflow: hidden; background: #0b1525; isolation: isolate; }
 .history-cover img, .history-cover video { position: absolute; z-index: 0; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
 .history-cover.feature-cover img, .history-cover.feature-cover video { object-position: center center; }
 .history-cover-grain { position: absolute; z-index: 1; inset: 0; background-image: radial-gradient(rgba(255,255,255,.65) .6px, transparent .6px), linear-gradient(180deg, transparent 45%, rgba(5,14,25,.72)); background-size: 5px 5px, 100% 100%; opacity: .4; }

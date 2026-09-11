@@ -13,13 +13,14 @@ from alembic import context
 
 # Register model metadata.
 from cloud.database import Base
+from cloud.config import settings
 import cloud.models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-db_url = os.environ.get("DATABASE_URL", "")
+db_url = os.environ.get("DATABASE_URL") or str(settings.database_url)
 if db_url:
     config.set_main_option("sqlalchemy.url", db_url)
 

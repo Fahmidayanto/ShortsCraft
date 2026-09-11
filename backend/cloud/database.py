@@ -26,7 +26,14 @@ async def init_engine():
     from sqlalchemy.engine import make_url
     url = make_url(settings.database_url)
     connect_args = {"prepare_threshold": None} if url.drivername == "postgresql+psycopg" else {}
-    _engine = create_async_engine(url, pool_pre_ping=True, connect_args=connect_args)
+    _engine = create_async_engine(
+        url,
+        pool_pre_ping=True,
+        pool_recycle=300,
+        pool_size=10,
+        max_overflow=20,
+        connect_args=connect_args,
+    )
     _sessionmaker = async_sessionmaker(_engine, expire_on_commit=False, class_=AsyncSession)
 
     async with _engine.begin() as conn:
@@ -37,6 +44,8 @@ async def init_engine():
             models.BrowserSession.__table__, models.PasswordAttempt.__table__,
             models.MagicLinkToken.__table__, models.SignupAttribution.__table__,
             models.Project.__table__, models.UserVideo.__table__,
+            models.UserPreference.__table__, models.UserApiKey.__table__,
+            models.Job.__table__, models.Clip.__table__, models.JobLog.__table__,
         ]
         await conn.run_sync(lambda sync_conn: Base.metadata.create_all(sync_conn, tables=tables))
 

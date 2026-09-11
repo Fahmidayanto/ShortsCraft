@@ -144,23 +144,23 @@ class Settings:
         if os.environ.get("PGHOST"):
             from sqlalchemy import URL
             try:
-                import asyncpg
-                driver = "postgresql+asyncpg"
-                query = {"ssl": "require"}
-            except ImportError:
+                import psycopg
                 driver = "postgresql+psycopg"
                 query = {
                     "sslmode": os.environ.get("PGSSLMODE", "require"),
                     "channel_binding": os.environ.get("PGCHANNELBINDING", "require"),
                     "connect_timeout": "10",
                 }
+            except ImportError:
+                driver = "postgresql+asyncpg"
+                query = {"ssl": "require"}
             return URL.create(
                 driver, username=os.environ.get("PGUSER"),
                 password=os.environ.get("PGPASSWORD"), host=os.environ["PGHOST"],
                 port=int(os.environ.get("PGPORT", "5432")),
                 database=os.environ.get("PGDATABASE", "neondb"),
                 query=query,
-            )
+            ).render_as_string(hide_password=False)
         return os.environ.get("DATABASE_URL", "")
 
     @property

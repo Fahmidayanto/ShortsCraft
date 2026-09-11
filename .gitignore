@@ -61,6 +61,7 @@ Thumbs.db
 
 # Batch scripts
 *.bat
+!start_*.bat
 
 # Rules & Design specifications
 Rules/

@@ -13,6 +13,29 @@ logging.getLogger('s3transfer').setLevel(logging.CRITICAL)
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
+def ensure_bucket_exists(bucket_name=None) -> bool:
+    """Check if the bucket exists; if not, create it in S3 / MinIO."""
+    if not bucket_name:
+        bucket_name = os.environ.get('AWS_S3_BUCKET', 'shortscraft')
+    client = get_s3_client()
+    if not client:
+        return False
+    try:
+        client.head_bucket(Bucket=bucket_name)
+        return True
+    except ClientError:
+        try:
+            client.create_bucket(Bucket=bucket_name)
+            logger.info(f"Created S3/MinIO bucket '{bucket_name}' successfully.")
+            return True
+        except Exception as e:
+            logger.error(f"Failed to create bucket '{bucket_name}': {e}")
+            return False
+    except Exception as e:
+        logger.error(f"Error checking bucket '{bucket_name}': {e}")
+        return False
+
+
 def upload_file_to_s3(file_path, bucket_name, s3_key):
     """
     Upload a file to an S3 bucket silently.
@@ -20,19 +43,22 @@ def upload_file_to_s3(file_path, bucket_name, s3_key):
     access_key = os.environ.get('AWS_ACCESS_KEY_ID')
     secret_key = os.environ.get('AWS_SECRET_ACCESS_KEY')
     region = os.environ.get('AWS_REGION', 'eu-west-3')
+    endpoint_url = os.environ.get('AWS_ENDPOINT_URL') or os.environ.get('S3_ENDPOINT_URL')
 
     if not access_key or not secret_key:
         return False
 
-    s3_client = boto3.client(
-        's3',
-        aws_access_key_id=access_key,
-        aws_secret_access_key=secret_key,
-        region_name=region
-    )
+    client_kwargs = {
+        'aws_access_key_id': access_key,
+        'aws_secret_access_key': secret_key,
+        'region_name': region,
+    }
+    if endpoint_url:
+        client_kwargs['endpoint_url'] = endpoint_url
+
+    s3_client = boto3.client('s3', **client_kwargs)
     try:
-        # Extra arguments for public read if needed, but the user didn't specify.
-        # Given the bucket name, it might be for a web app.
+        ensure_bucket_exists(bucket_name)
         s3_client.upload_file(file_path, bucket_name, s3_key)
         return True
     except ClientError:
@@ -57,17 +83,21 @@ def get_s3_client():
     access_key = os.environ.get('AWS_ACCESS_KEY_ID')
     secret_key = os.environ.get('AWS_SECRET_ACCESS_KEY')
     region = os.environ.get('AWS_REGION', 'eu-west-3')
+    endpoint_url = os.environ.get('AWS_ENDPOINT_URL') or os.environ.get('S3_ENDPOINT_URL')
 
     if not access_key or not secret_key:
         return None
 
-    return boto3.client(
-        's3',
-        aws_access_key_id=access_key,
-        aws_secret_access_key=secret_key,
-        region_name=region,
-        config=Config(signature_version='s3v4')
-    )
+    client_kwargs = {
+        'aws_access_key_id': access_key,
+        'aws_secret_access_key': secret_key,
+        'region_name': region,
+        'config': Config(signature_version='s3v4')
+    }
+    if endpoint_url:
+        client_kwargs['endpoint_url'] = endpoint_url
+
+    return boto3.client('s3', **client_kwargs)
 
 def generate_presigned_url(bucket_name, object_key, expiration=3600):
     """Generate a presigned URL to share an S3 object."""
@@ -429,12 +459,14 @@ def list_video_gallery(limit=50, force_refresh=False):
 
 def upload_job_artifacts(directory, job_id):
     """
-    Upload all generated clips and metadata for a job to S3.
+    Upload all generated clips and metadata for a job to S3 / MinIO.
     """
-    bucket_name = os.environ.get('AWS_S3_BUCKET', 'my-clips-bucket')
+    bucket_name = os.environ.get('AWS_S3_BUCKET', 'shortscraft')
     
     if not os.path.exists(directory):
         return
+
+    ensure_bucket_exists(bucket_name)
 
     for filename in os.listdir(directory):
         # Upload .mp4 clips and the metadata JSON
