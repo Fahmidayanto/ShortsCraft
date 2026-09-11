@@ -1,0 +1,18 @@
+{
+  "tiktok": {
+    "connected": true,
+    "platform": "tiktok",
+    "name": "just.one.life.dead",
+    "open_id": "-000Fj60_yB1fsQYI7tC0_olc__GQtZW1Awg",
+    "avatar_url": "https://p16-common-sign.tiktokcdn.com/tos-alisg-avt-0068/ba4336629a5b89ca47e17c478f83c589~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=14579&refresh_token=ec75771c&x-expires=1789221600&x-signature=%2F35P65KCYOcWIzPQR1kZj79AIFM%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=8aecc5ac&idc=my3",
+    "access_token": "act.764qoHIvm7u6hk70xsuZrFYWwEnoIARQz0Vh5sIZuXSv1rxMTT14kDj91ks7!5192.s1",
+    "refresh_token": "rft.FVaSdviEcpWSk8QsMz8DacZAuL37u5kA7RtnligfBI48VvOajzb35VhP0NgN!5194.s1",
+    "expires_at": 1789115513.6816537,
+    "updated_at": "2026-09-10T08:31:53Z",
+    "username": "just.one.life.dead",
+    "display_name": "just.one.life.dead",
+    "followers_count": 0,
+    "published_count": 0,
+    "engagement_rate": 0.0
+  }
+}

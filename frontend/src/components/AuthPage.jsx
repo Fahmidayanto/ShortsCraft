@@ -516,7 +516,11 @@ export default function AuthPage({ initialMode = 'signin', onSuccess, embedded =
       <div className="fc dark" ref={(el) => (cardsRef.current[0] = el)} onClick={handleCardClick}>
         <div className="live"><span className="ld" />LIVE · 847 renders</div>
         <div className="logo-r">
-          <div className="li">⚡</div>
+          <div className="li">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+            </svg>
+          </div>
           <span className="ln">Open<span>Shorts</span></span>
         </div>
         <div className="kpis">
@@ -527,7 +531,11 @@ export default function AuthPage({ initialMode = 'signin', onSuccess, embedded =
       </div>
 
       <div className="fc" ref={(el) => (cardsRef.current[1] = el)} onClick={handleCardClick}>
-        <span className="fc-icon">🎬</span>
+        <span className="fc-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <polygon points="5 3 19 12 5 21 5 3"/>
+          </svg>
+        </span>
         <div className="fc-tag ft-b">AI EXTRACTION</div>
         <h4>Smart Clip Detection</h4>
         <p>AI finds peak moments & auto-reframes to 9:16.</p>
@@ -538,7 +546,7 @@ export default function AuthPage({ initialMode = 'signin', onSuccess, embedded =
       </div>
 
       <div className="fc" ref={(el) => (cardsRef.current[2] = el)} onClick={handleCardClick}>
-        <span className="fc-icon">🔤</span>
+        <span className="fc-icon" style={{ fontWeight: 800, fontSize: '11px' }}>CC</span>
         <div className="fc-tag ft-g">CAPTIONS</div>
         <h4>Word-by-Word Subs</h4>
         <p>Kinetic captions auto-synced to speech.</p>
@@ -552,10 +560,10 @@ export default function AuthPage({ initialMode = 'signin', onSuccess, embedded =
         <div className="fc-tag ft-g">COMMUNITY</div>
         <h4>2,000+ Creators</h4>
         <div className="avs">
-          <div className="av av-0">👩</div>
-          <div className="av av-1">👨</div>
-          <div className="av av-2">🧑</div>
-          <div className="av av-3">👩</div>
+          <div className="av av-0">A</div>
+          <div className="av av-1">B</div>
+          <div className="av av-2">C</div>
+          <div className="av av-3">D</div>
           <div className="av av-m">+2K</div>
         </div>
         <p>Active this month</p>
@@ -577,7 +585,11 @@ export default function AuthPage({ initialMode = 'signin', onSuccess, embedded =
       </div>
 
       <div className="fc" ref={(el) => (cardsRef.current[5] = el)} onClick={handleCardClick}>
-        <span className="fc-icon">🎯</span>
+        <span className="fc-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>
+          </svg>
+        </span>
         <div className="fc-tag ft-p">FACE TRACKING</div>
         <h4>AI Reframing</h4>
         <p>MediaPipe + YOLO · 30fps precision.</p>
@@ -611,19 +623,30 @@ export default function AuthPage({ initialMode = 'signin', onSuccess, embedded =
       </div>
 
       <div className="fc" ref={(el) => (cardsRef.current[8] = el)} onClick={handleCardClick}>
-        <span className="fc-icon">🚀</span>
+        <span className="fc-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/>
+            <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/>
+          </svg>
+        </span>
         <div className="fc-tag ft-a">PUBLISH</div>
         <h4>Platform Reach</h4>
         <div className="pfs">
-          <div className="pf"><span className="pf-n">🎵 TikTok</span><div className="pf-t"><div className="pf-f" style={{ width: '78%', background: '#222' }} /></div><span className="pf-p">78%</span></div>
-          <div className="pf"><span className="pf-n">📸 Reels</span><div className="pf-t"><div className="pf-f" style={{ width: '65%', background: '#d6249f' }} /></div><span className="pf-p">65%</span></div>
-          <div className="pf"><span className="pf-n">▶️ Shorts</span><div className="pf-t"><div className="pf-f" style={{ width: '51%', background: '#f00' }} /></div><span className="pf-p">51%</span></div>
+          <div className="pf"><span className="pf-n">TikTok</span><div className="pf-t"><div className="pf-f" style={{ width: '78%', background: '#222' }} /></div><span className="pf-p">78%</span></div>
+          <div className="pf"><span className="pf-n">Reels</span><div className="pf-t"><div className="pf-f" style={{ width: '65%', background: '#d6249f' }} /></div><span className="pf-p">65%</span></div>
+          <div className="pf"><span className="pf-n">Shorts</span><div className="pf-t"><div className="pf-f" style={{ width: '51%', background: '#f00' }} /></div><span className="pf-p">51%</span></div>
         </div>
       </div>
 
       <div className="fc" ref={(el) => (cardsRef.current[9] = el)} onClick={handleCardClick} style={{ paddingLeft: '20px' }}>
         <div className="qb" />
-        <div className="stars">★★★★★</div>
+        <div className="stars" style={{ display: 'flex', gap: '3px' }}>
+          {[1, 2, 3, 4, 5].map((s) => (
+            <svg key={s} width="13" height="13" viewBox="0 0 24 24" fill="#f59e0b" stroke="none">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+            </svg>
+          ))}
+        </div>
         <p className="qt">"40 viral clips from a 2-hr podcast in under 10 min."</p>
         <div className="qa-nm">Alex M.</div>
         <div className="qa-rl">Creator · 2.3M followers</div>

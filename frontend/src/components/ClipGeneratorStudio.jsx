@@ -38,6 +38,7 @@ import {
   AlertCircle,
   RotateCcw
 } from 'lucide-react';
+import CustomSelect from './ui/CustomSelect';
 
 export default function ClipGeneratorStudio({
   onProcess,
@@ -64,6 +65,8 @@ export default function ClipGeneratorStudio({
   const [outputFormat, setOutputFormat] = useState(() => savedDraft?.outputFormat || '9:16');
   const [layout, setLayout] = useState(() => savedDraft?.layout || 'speaker');
   const [captionPreset, setCaptionPreset] = useState(() => savedDraft?.captionPreset || 'kinetic');
+  const [autoHook, setAutoHook] = useState(() => savedDraft?.autoHook ?? true);
+  const [autoHookStyle, setAutoHookStyle] = useState(() => savedDraft?.autoHookStyle || 'classic');
   const [clipCount, setClipCount] = useState(() => savedDraft?.clipCount || 'auto');
   const [customClipCount, setCustomClipCount] = useState(() => savedDraft?.customClipCount || 4);
   const [clipLang, setClipLang] = useState(() => savedDraft?.clipLang || 'en');
@@ -92,6 +95,8 @@ export default function ClipGeneratorStudio({
         outputFormat,
         layout,
         captionPreset,
+        autoHook,
+        autoHookStyle,
         clipCount,
         customClipCount,
         clipLang,
@@ -101,7 +106,7 @@ export default function ClipGeneratorStudio({
         updatedAt: Date.now()
       };
       localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(draft));
-    } catch (_) {}
+    } catch (_) { /* localStorage may be unavailable */ }
   }, [
     autoSaveEnabled,
     sourceTab,
@@ -109,6 +114,8 @@ export default function ClipGeneratorStudio({
     outputFormat,
     layout,
     captionPreset,
+    autoHook,
+    autoHookStyle,
     clipCount,
     customClipCount,
     clipLang,
@@ -124,6 +131,8 @@ export default function ClipGeneratorStudio({
     setOutputFormat('9:16');
     setLayout('speaker');
     setCaptionPreset('kinetic');
+    setAutoHook(true);
+    setAutoHookStyle('classic');
     setClipCount('auto');
     setCustomClipCount(4);
     setClipLang('en');
@@ -132,7 +141,7 @@ export default function ClipGeneratorStudio({
     setTopicFocus('');
     try {
       localStorage.removeItem(AUTOSAVE_KEY);
-    } catch (_) {}
+    } catch (_) { /* localStorage may be unavailable */ }
     showToast('Pengaturan dan URL di-reset ke default.');
   };
 
@@ -316,6 +325,8 @@ export default function ClipGeneratorStudio({
       outputFormat,
       layout,
       captionPreset,
+      autoHook,
+      autoHookStyle,
       clipCount,
       customClipCount: parseInt(customClipCount, 10) || 4,
       targetClips: resolvedTargetClips,
@@ -762,6 +773,40 @@ export default function ClipGeneratorStudio({
               })}
             </div>
 
+            <div className="mb-4 rounded-xl border border-[#0f172a]/[0.08] bg-[#f8fafc] p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="flex cursor-pointer select-none items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={autoHook}
+                    onChange={(event) => setAutoHook(event.target.checked)}
+                    className="h-4 w-4 cursor-pointer rounded border-[#0f172a]/[0.15] accent-[#0284c7]"
+                  />
+                  <span>
+                    <span className="block text-xs font-semibold text-[#0f172a]">Auto Hook Headline</span>
+                    <span className="block text-[10px] leading-relaxed text-[#64748b]">
+                      AI writes a clip-specific headline shown for the first 5 seconds.
+                    </span>
+                  </span>
+                </label>
+                {autoHook && (
+                  <CustomSelect
+                    value={autoHookStyle}
+                    onChange={(event) => setAutoHookStyle(event.target.value)}
+                    size="sm"
+                    aria-label="Auto Hook Headline Style"
+                  >
+                    <option value="classic">Classic</option>
+                    <option value="dark">Dark</option>
+                    <option value="yellow">Yellow</option>
+                    <option value="red">Red</option>
+                    <option value="outline">Outline</option>
+                    <option value="outline_yellow">Outline+</option>
+                  </CustomSelect>
+                )}
+              </div>
+            </div>
+
             {/* Dropdown Matrix Form */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-3.5">
               <div>
@@ -769,16 +814,18 @@ export default function ClipGeneratorStudio({
                   Target Clip Count
                 </label>
                 <div className="flex gap-2">
-                  <select
+                  <CustomSelect
                     value={clipCount}
                     onChange={(e) => setClipCount(e.target.value)}
-                    className="w-full bg-white border border-[#0f172a]/[0.08] focus:border-[#0284c7] rounded-lg px-3 py-2 text-xs text-[#0f172a] outline-none"
+                    fullWidth
+                    triggerClassName="py-2 text-xs"
+                    aria-label="Target Clip Count"
                   >
                     <option value="auto">Automatic (3 – 5 Viral Clips)</option>
                     <option value="single">Single Best Highlight (1 Clip)</option>
                     <option value="all">Maximum Batch (6 – 10 Clips)</option>
                     <option value="custom">Custom Count (Manual Input)</option>
-                  </select>
+                  </CustomSelect>
                   {clipCount === 'custom' && (
                     <input
                       type="number"
@@ -802,15 +849,17 @@ export default function ClipGeneratorStudio({
                 <label className="block text-[11px] font-mono font-semibold uppercase text-[#64748b] mb-1.5">
                   Audio / Caption Language
                 </label>
-                <select
+                <CustomSelect
                   value={clipLang}
                   onChange={(e) => setClipLang(e.target.value)}
-                  className="w-full bg-white border border-[#0f172a]/[0.08] focus:border-[#0284c7] rounded-lg px-3 py-2 text-xs text-[#0f172a] outline-none"
+                  fullWidth
+                  triggerClassName="py-2 text-xs"
+                  aria-label="Audio / Caption Language"
                 >
                   <option value="en">English (US/UK)</option>
                   <option value="id">Indonesian</option>
                   <option value="bilingual">Bilingual (EN + ID Subtitles)</option>
-                </select>
+                </CustomSelect>
               </div>
             </div>
 
@@ -819,38 +868,42 @@ export default function ClipGeneratorStudio({
                 <label className="block text-[11px] font-mono font-semibold uppercase text-[#64748b] mb-1.5">
                   Clip Duration Target
                 </label>
-                <select
+                <CustomSelect
                   value={clipLength}
                   onChange={(e) => setClipLength(e.target.value)}
-                  className="w-full bg-white border border-[#0f172a]/[0.08] focus:border-[#0284c7] rounded-lg px-3 py-2 text-xs text-[#0f172a] outline-none"
+                  fullWidth
+                  triggerClassName="py-2 text-xs"
+                  aria-label="Clip Duration Target"
                 >
                   <option value="30-60">30 – 60 Seconds (Recommended Reels/Shorts)</option>
                   <option value="15-30">15 – 30 Seconds (Fast &amp; Punchy)</option>
                   <option value="60-90">60 – 90 Seconds (Deep Context)</option>
-                </select>
+                </CustomSelect>
               </div>
 
               <div>
                 <label className="block text-[11px] font-mono font-semibold uppercase text-[#64748b] mb-1.5">
                   AI Curation Focus
                 </label>
-                <select
+                <CustomSelect
                   value={clipTone}
                   onChange={(e) => setClipTone(e.target.value)}
-                  className="w-full bg-white border border-[#0f172a]/[0.08] focus:border-[#0284c7] rounded-lg px-3 py-2 text-xs text-[#0f172a] outline-none"
+                  fullWidth
+                  triggerClassName="py-2 text-xs"
+                  aria-label="AI Curation Focus"
                 >
                   <option value="hook">Strong Hooks &amp; Emotional Peaks</option>
                   <option value="story">Complete Narrative Arc (Storytelling)</option>
                   <option value="humor">Spontaneous Reactions &amp; Humor</option>
-                </select>
+                </CustomSelect>
               </div>
             </div>
 
             {/* Topic Focus / Keyword Input (Optional) */}
             <div className="mb-4">
               <label className="block text-[11px] font-mono font-semibold uppercase text-[#64748b] mb-1.5 flex items-center justify-between">
-                <span>Fokus Topik / Kata Kunci (Opsional)</span>
-                <span className="text-[10px] text-[#0284c7] font-sans font-medium lowercase">panduan konteks ai</span>
+                <span>Topic Focus / Keyword (Optional)</span>
+                <span className="text-[10px] text-[#0284c7] font-sans font-medium lowercase">ai context guide</span>
               </label>
               <input
                 type="text"
@@ -1034,6 +1087,8 @@ export default function ClipGeneratorStudio({
                     outputFormat,
                     layout,
                     captionPreset,
+                    autoHook,
+                    autoHookStyle,
                     clipCount,
                     customClipCount,
                     clipLang,

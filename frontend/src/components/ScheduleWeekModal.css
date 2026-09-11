@@ -1,0 +1,1393 @@
+.schedule-orbit {
+  --orbit-blue: #078bd3;
+  --orbit-blue-dark: #076995;
+  --orbit-blue-soft: #eaf7fd;
+  --orbit-ink: #0b1b2d;
+  --orbit-muted: #607287;
+  --orbit-line: #dce7ee;
+  --orbit-success: #0b966d;
+  --orbit-danger: #c44759;
+  color: var(--orbit-ink);
+  font-family: var(--font-sans);
+}
+
+.schedule-orbit button,
+.schedule-orbit input,
+.schedule-orbit textarea {
+  font: inherit;
+}
+
+.schedule-orbit button:focus-visible,
+.schedule-orbit input:focus-visible,
+.schedule-orbit textarea:focus-visible {
+  outline: 2px solid var(--orbit-blue);
+  outline-offset: 2px;
+}
+
+.schedule-orbit__intro {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 16px;
+}
+
+.schedule-orbit__intro p {
+  max-width: 470px;
+  margin: 7px 0 0;
+  color: var(--orbit-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.schedule-orbit__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--orbit-blue-dark);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.schedule-orbit__status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--orbit-success);
+  box-shadow: 0 0 0 4px rgba(11, 150, 109, .12);
+}
+
+.schedule-orbit__accounts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.schedule-orbit__account,
+.schedule-orbit__add-account {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 5px 10px;
+  border: 1px solid var(--orbit-line);
+  border-radius: 12px;
+  color: var(--orbit-muted);
+  background: #fff;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 140ms cubic-bezier(.23, 1, .32, 1), border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.schedule-orbit__account:active,
+.schedule-orbit__add-account:active,
+.schedule-orbit__primary:active,
+.schedule-orbit__secondary:active {
+  transform: scale(.97);
+}
+
+.schedule-orbit__account.is-selected {
+  color: var(--orbit-blue-dark);
+  border-color: #83caed;
+  background: #effaff;
+}
+
+.schedule-orbit__account:disabled {
+  cursor: not-allowed;
+  opacity: .48;
+}
+
+.schedule-orbit__account > span:nth-child(2) {
+  display: grid;
+  min-width: 0;
+}
+
+.schedule-orbit__account strong {
+  color: currentColor;
+  font-size: 10px;
+}
+
+.schedule-orbit__account small {
+  max-width: 92px;
+  overflow: hidden;
+  color: var(--orbit-muted);
+  font-size: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedule-orbit__account-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  color: #fff;
+  background: #121c28;
+}
+
+.schedule-orbit__account-icon.instagram {
+  background: linear-gradient(145deg, #7148d7, #db3f72 62%, #ee9b35);
+}
+
+.schedule-orbit__account-icon.youtube {
+  background: #e52f34;
+}
+
+.schedule-orbit__add-account {
+  border-style: dashed;
+  color: var(--orbit-blue-dark);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.schedule-orbit__alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid #f1d5a9;
+  border-radius: 10px;
+  color: #8a5615;
+  background: #fff9ed;
+  font-size: 11px;
+}
+
+.schedule-orbit__controls {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+  margin-bottom: 12px;
+  padding: 11px;
+  border: 1px solid var(--orbit-line);
+  border-radius: 14px;
+  background: #f7fafc;
+}
+
+.schedule-orbit__field label,
+.schedule-orbit__field-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--orbit-muted);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.schedule-orbit__field > input {
+  width: 100%;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--orbit-line);
+  border-radius: 9px;
+  color: var(--orbit-ink);
+  background: #fff;
+  font-size: 11px;
+}
+
+.schedule-orbit__segments {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 40px;
+  padding: 3px;
+  border: 1px solid var(--orbit-line);
+  border-radius: 9px;
+  background: #fff;
+}
+
+.schedule-orbit__segments button {
+  border: 0;
+  border-radius: 6px;
+  color: var(--orbit-muted);
+  background: transparent;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color 220ms cubic-bezier(0.16, 1, 0.3, 1), background-color 220ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.schedule-orbit__segments button.is-active {
+  color: var(--green-dark);
+  background: var(--green-light);
+  box-shadow: 0 0 0 1px rgba(2, 132, 199, 0.22);
+  font-weight: 800;
+}
+
+.schedule-orbit__workspace {
+  display: grid;
+  grid-template-columns: minmax(210px, .82fr) minmax(320px, 1.25fr) minmax(240px, .93fr);
+  height: 480px;
+  max-height: 480px;
+  overflow: hidden;
+  border: 1px solid var(--orbit-line);
+  border-radius: 18px;
+  background: #fff;
+}
+
+.schedule-orbit__clip-list,
+.schedule-orbit__inspector {
+  min-width: 0;
+  padding: 14px;
+}
+
+.schedule-orbit__clip-list {
+  border-right: 1px solid var(--orbit-line);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  max-height: 480px;
+  overflow: hidden;
+  padding: 14px 10px 14px 14px;
+}
+
+.schedule-orbit__inspector {
+  border-left: 1px solid var(--orbit-line);
+  background: #f8fbfd;
+  height: 100%;
+  min-height: 0;
+  max-height: 480px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.schedule-orbit__section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-shrink: 0;
+}
+
+.schedule-orbit__section-heading div {
+  display: grid;
+}
+
+.schedule-orbit__section-heading div span {
+  color: var(--orbit-muted);
+  font-size: 8px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.schedule-orbit__section-heading strong {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.schedule-orbit__section-heading > span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  color: var(--orbit-blue-dark);
+  background: var(--orbit-blue-soft);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+/* Emil-design-eng: Elegant floating scrollbar & full-height list */
+.schedule-orbit__clip-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 0%;
+  min-height: 0;
+  max-height: 418px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 5px;
+  padding-bottom: 4px;
+  scroll-behavior: smooth;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.32) transparent;
+}
+
+.schedule-orbit__clip-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.schedule-orbit__clip-scroll::-webkit-scrollbar-track {
+  background: transparent;
+  border-radius: 9999px;
+}
+
+.schedule-orbit__clip-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+  border-radius: 9999px;
+  transition: background-color 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.schedule-orbit__clip-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}
+
+.schedule-orbit__clip-scroll::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.schedule-orbit__clip {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 66px;
+  padding: 6px 8px;
+  border: 1px solid rgba(225, 231, 237, 0.7);
+  border-radius: 12px;
+  color: var(--orbit-ink);
+  background: #f5f9fc;
+  cursor: pointer;
+  text-align: left;
+  flex-shrink: 0;
+  transition: border-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+              background-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+              box-shadow 160ms cubic-bezier(0.23, 1, 0.32, 1),
+              transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.schedule-orbit__clip:hover:not(.is-active) {
+  background: #edf5fb;
+  border-color: rgba(141, 207, 236, 0.7);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(15, 92, 126, 0.05);
+}
+
+.schedule-orbit__clip:active {
+  transform: scale(0.98);
+}
+
+.schedule-orbit__clip.is-active {
+  border-color: #72c1e8;
+  background: #ffffff;
+  box-shadow: 0 6px 20px rgba(14, 116, 170, 0.09), 0 0 0 1px rgba(114, 193, 232, 0.3);
+}
+
+.schedule-orbit__thumb {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: 8px;
+  color: #72859a;
+  background: #102033;
+}
+
+.schedule-orbit__thumb img,
+.schedule-orbit__thumb video,
+.schedule-orbit__preview img,
+.schedule-orbit__preview video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+.schedule-orbit__clip-copy {
+  display: grid;
+  min-width: 0;
+}
+
+.schedule-orbit__clip-copy strong,
+.schedule-orbit__clip-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedule-orbit__clip-copy strong {
+  font-size: 9px;
+}
+
+.schedule-orbit__clip-copy small {
+  margin-top: 4px;
+  color: var(--orbit-muted);
+  font-size: 7px;
+}
+
+.schedule-orbit__score {
+  color: var(--orbit-blue-dark);
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.schedule-orbit .is-success { color: var(--orbit-success); }
+.schedule-orbit .is-failed { color: var(--orbit-danger); }
+
+.schedule-orbit__map {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  max-height: 480px;
+  overflow: visible;
+  background: radial-gradient(circle at 50% 50%, #fff 0 19%, #edf9fe 20%, #f8fcfe 50%, #eef8fc 100%);
+  display: flex;
+  flex-direction: column;
+}
+
+.schedule-orbit__map-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 320px;
+  overflow: visible;
+}
+
+.schedule-orbit__map-toolbar {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px 10px;
+  flex-shrink: 0;
+}
+
+.schedule-orbit__ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 300px;
+  height: 300px;
+  border: 1px dashed #8dcfe9;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  animation: scheduleRingSpin 60s linear infinite;
+  transform-origin: 50% 50%;
+}
+
+@keyframes scheduleRingSpin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.schedule-orbit__ring::before,
+.schedule-orbit__ring::after {
+  content: "";
+  position: absolute;
+  border: 1px solid rgba(36, 153, 202, .18);
+  border-radius: 50%;
+  inset: 48px;
+}
+
+.schedule-orbit__ring::after {
+  inset: 101px;
+  background: #fff;
+  box-shadow: 0 16px 45px rgba(19, 109, 150, .12);
+}
+
+.schedule-orbit__core {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: 126px;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.schedule-orbit__core strong {
+  font-family: var(--font-display);
+  font-size: 23px;
+  letter-spacing: -.04em;
+}
+
+.schedule-orbit__core span,
+.schedule-orbit__core small {
+  color: var(--orbit-muted);
+  font-size: 8px;
+}
+
+.schedule-orbit__core span { margin-top: 3px; }
+.schedule-orbit__core small { margin-top: 6px; color: var(--orbit-blue-dark); font-weight: 700; }
+
+.schedule-orbit__nodes {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 50%;
+  animation: scheduleOrbitSpin 40s linear infinite;
+  pointer-events: none;
+}
+
+.schedule-orbit__node-anchor {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.schedule-orbit__node {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  padding: 4px;
+  border: 5px solid #edf9fe;
+  border-radius: 16px;
+  color: #fff;
+  background: var(--orbit-blue);
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 7px 18px rgba(7, 139, 211, .2);
+  transform: translate(-50%, -50%) rotate(var(--init-counter-angle, 0deg));
+  animation: scheduleOrbitCounterSpin 40s linear infinite;
+  transform-origin: 50% 50%;
+  transition: border-color 170ms ease, background-color 170ms ease, box-shadow 170ms ease;
+}
+
+@keyframes scheduleOrbitSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes scheduleOrbitCounterSpin {
+  from {
+    transform: translate(-50%, -50%) rotate(var(--init-counter-angle, 0deg));
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(calc(var(--init-counter-angle, 0deg) - 360deg));
+  }
+}
+
+/* Pause orbit on hover so user can easily click any node */
+.schedule-orbit__map:hover .schedule-orbit__nodes,
+.schedule-orbit__map:hover .schedule-orbit__node,
+.schedule-orbit__map:hover .schedule-orbit__ring {
+  animation-play-state: paused;
+}
+
+.schedule-orbit__node strong {
+  font-size: 11px;
+  line-height: 1;
+}
+
+.schedule-orbit__node span {
+  font-size: 7px;
+  line-height: 1;
+}
+
+.schedule-orbit__node.is-active {
+  border-color: #b9e8fa;
+  background: var(--orbit-blue-dark);
+  box-shadow: 0 0 0 3px rgba(7, 139, 211, .14), 0 10px 22px rgba(7, 139, 211, .28);
+}
+
+.schedule-orbit__preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(100%, 152px);
+  height: auto;
+  aspect-ratio: 9 / 16;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: 14px;
+  color: #72859a;
+  background: #102033;
+  cursor: pointer;
+  transition: transform 180ms cubic-bezier(.23, 1, .32, 1), box-shadow 180ms ease;
+}
+
+.schedule-orbit__preview:hover {
+  transform: scale(1.025);
+  box-shadow: 0 10px 24px -4px rgba(7, 139, 211, 0.4);
+}
+
+.schedule-orbit__play-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(11, 21, 37, 0.25);
+  opacity: 0.85;
+  transition: opacity 180ms ease, background-color 180ms ease;
+  z-index: 5;
+}
+
+.schedule-orbit__preview:hover .schedule-orbit__play-overlay {
+  opacity: 1;
+  background: rgba(11, 21, 37, 0.45);
+}
+
+.schedule-orbit__play-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(11, 142, 216, 0.92);
+  color: #fff;
+  box-shadow: 0 8px 22px rgba(7, 139, 211, 0.55), 0 0 0 2.5px rgba(255, 255, 255, 0.35);
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.schedule-orbit__preview:hover .schedule-orbit__play-btn {
+  transform: scale(1.14);
+  background: var(--orbit-blue, #0b8ed8);
+  box-shadow: 0 12px 28px rgba(7, 139, 211, 0.75), 0 0 0 3px rgba(255, 255, 255, 0.55);
+}
+
+.schedule-orbit__preview > span {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  color: #fff;
+  background: rgba(6, 18, 31, .72);
+  font-size: 8px;
+  font-weight: 700;
+  z-index: 6;
+}
+
+/* ==========================================================
+   Video Pop-up Player Modal (Kinetic Pop-Up Animation)
+   ========================================================== */
+.schedule-orbit__video-popup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(5, 15, 28, 0.82);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: orbitPopupFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.schedule-orbit__video-popup-card {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  max-height: 90vh;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #060e19;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 28px 70px -10px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  animation: orbitPopupScaleUp 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.schedule-orbit__video-popup-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.75) 0%, transparent 100%);
+  color: #fff;
+  pointer-events: none;
+}
+
+.schedule-orbit__video-popup-header span {
+  font-size: 13px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-right: 12px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.schedule-orbit__video-popup-close {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #ffffff;
+  cursor: pointer;
+  transition: transform 140ms ease, background-color 160ms ease;
+}
+
+.schedule-orbit__video-popup-close:hover {
+  transform: scale(1.1);
+  background: rgba(239, 68, 68, 0.85);
+}
+
+.schedule-orbit__video-popup-screen {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.schedule-orbit__video-popup-screen video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+@keyframes orbitPopupFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes orbitPopupScaleUp {
+  0% {
+    opacity: 0;
+    transform: scale(0.82) translateY(24px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.schedule-orbit__caption-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 9px;
+  margin: 13px 0 8px;
+}
+
+.schedule-orbit__caption-head > div {
+  display: grid;
+  min-width: 0;
+}
+
+.schedule-orbit__caption-head small {
+  color: var(--orbit-blue-dark);
+  font-size: 7px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.schedule-orbit__caption-head strong {
+  overflow: hidden;
+  margin-top: 2px;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Customize-time toggle (button with inline switch + chevron) */
+.schedule-orbit__customize-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--orbit-line, #e1e7ed);
+  background: #ffffff;
+  color: var(--orbit-ink, #0b1525);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 160ms ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.schedule-orbit__customize-toggle:hover:not(:disabled) {
+  border-color: #83caed;
+  background: #effaff;
+  color: var(--orbit-blue-dark, #096ca7);
+}
+
+.schedule-orbit__customize-toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.schedule-orbit__customize-toggle.is-open {
+  border-color: #83caed;
+  background: #effaff;
+  color: var(--orbit-blue-dark, #096ca7);
+  box-shadow: 0 0 0 3px rgba(7, 139, 211, 0.08);
+}
+
+.schedule-orbit__customize-toggle b {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+}
+
+.schedule-orbit__customize-toggle-chevron {
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.schedule-orbit__customize-toggle.is-open .schedule-orbit__customize-toggle-chevron {
+  transform: rotate(180deg);
+}
+
+.schedule-orbit__customize-toggle-track {
+  position: relative;
+  display: inline-block;
+  width: 30px;
+  height: 18px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  transition: background-color 180ms ease;
+  flex-shrink: 0;
+}
+
+.schedule-orbit__customize-toggle-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.schedule-orbit__customize-toggle.is-customized .schedule-orbit__customize-toggle-track {
+  background: var(--orbit-blue, #0b8ed8);
+}
+
+.schedule-orbit__customize-toggle.is-customized .schedule-orbit__customize-toggle-thumb {
+  transform: translateX(12px);
+}
+
+/* Customize-time popover (rendered via Portal at body level) */
+.schedule-orbit__customize-popover {
+  position: fixed;
+  z-index: 1300;
+  width: 280px;
+  padding: 4px;
+  border-radius: 14px;
+  border: 1px solid var(--orbit-line, #e1e7ed);
+  background: #ffffff;
+  box-shadow: 0 24px 48px -8px rgba(7, 139, 211, 0.18), 0 12px 24px rgba(15, 23, 42, 0.12);
+  animation: schedule-orbit-popover-in 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  font-family: var(--font-sans, "Plus Jakarta Sans", -apple-system, sans-serif);
+}
+
+@keyframes schedule-orbit-popover-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.schedule-orbit__customize-popover-arrow {
+  position: absolute;
+  top: -6px;
+  right: 24px;
+  width: 12px;
+  height: 12px;
+  background: #ffffff;
+  border-top: 1px solid var(--orbit-line, #e1e7ed);
+  border-left: 1px solid var(--orbit-line, #e1e7ed);
+  transform: rotate(45deg);
+  border-top-left-radius: 3px;
+}
+
+.schedule-orbit__customize-popover-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+
+.schedule-orbit__customize-popover-body .schedule-orbit__field {
+  width: 100%;
+}
+
+/* Toggle Switch (for Customize time, etc.) */
+.schedule-orbit__toggle-switch,
+.schedule-orbit__ai-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.schedule-orbit__toggle-switch input,
+.schedule-orbit__ai-toggle input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.schedule-orbit__toggle-switch > span,
+.schedule-orbit__ai-toggle > span {
+  position: relative;
+  display: inline-block;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  flex-shrink: 0;
+}
+
+.schedule-orbit__toggle-switch > span::after,
+.schedule-orbit__ai-toggle > span::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.schedule-orbit__toggle-switch input:checked + span,
+.schedule-orbit__ai-toggle input:checked + span {
+  background: var(--orbit-blue, #0b8ed8);
+}
+
+.schedule-orbit__toggle-switch input:checked + span::after,
+.schedule-orbit__ai-toggle input:checked + span::after {
+  transform: translateX(14px);
+}
+
+.schedule-orbit__toggle-switch input:focus-visible + span,
+.schedule-orbit__ai-toggle input:focus-visible + span {
+  outline: 2px solid var(--orbit-blue, #0b8ed8);
+  outline-offset: 2px;
+}
+
+.schedule-orbit__toggle-switch b,
+.schedule-orbit__ai-toggle b {
+  color: var(--orbit-ink, #0b1525);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.schedule-orbit__inspector textarea {
+  width: 100%;
+  min-height: 112px;
+  resize: vertical;
+  padding: 10px;
+  border: 1px solid var(--orbit-line);
+  border-radius: 10px;
+  color: var(--orbit-ink);
+  background: #fff;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.schedule-orbit__caption-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--orbit-muted);
+  font-size: 9px;
+}
+
+.schedule-orbit__caption-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* AI Caption Compact Button with Vending Machine slot motion (fixed width prevents layout shift) */
+.schedule-orbit__caption-actions .schedule-orbit__ai-caption-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 25px;
+  width: 96px;
+  min-width: 96px;
+  max-width: 96px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(11, 142, 216, 0.3);
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+  color: var(--orbit-blue-dark, #096ca7);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(2, 132, 199, 0.1);
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+  user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.schedule-orbit__caption-actions .schedule-orbit__ai-caption-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%);
+  border-color: var(--orbit-blue, #0b8ed8);
+  transform: translateY(-1px);
+  box-shadow: 0 3px 8px rgba(2, 132, 199, 0.2);
+}
+
+.schedule-orbit__caption-actions .schedule-orbit__ai-caption-btn:disabled {
+  opacity: 0.75;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.schedule-orbit__caption-actions .schedule-orbit__restore-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 25px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--orbit-line, #e2e8f0);
+  background: #ffffff;
+  color: var(--orbit-muted, #64748b);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 160ms ease;
+}
+
+.schedule-orbit__caption-actions .schedule-orbit__restore-btn:hover:not(:disabled) {
+  color: var(--orbit-blue-dark, #096ca7);
+  border-color: var(--orbit-blue, #0b8ed8);
+  background: var(--orbit-blue-soft, #f0f9ff);
+}
+
+.schedule-orbit__caption-actions .schedule-orbit__restore-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Vending machine slot icon container (frameless, clean) */
+.schedule-orbit__vending-icon-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.schedule-orbit__vending-active-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--orbit-blue-dark, #096ca7);
+}
+
+/* Vending machine reel animation during generation (smoother, slower cadence) */
+.schedule-orbit__ai-caption-btn.is-generating .schedule-orbit__vending-icon-slot {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.schedule-orbit__ai-caption-btn.is-generating .schedule-orbit__vending-active-icon {
+  animation: vendingSlotSpin 0.28s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+
+@keyframes vendingSlotSpin {
+  0% {
+    transform: translateY(-10px) scale(0.8);
+    opacity: 0.3;
+  }
+  50% {
+    transform: translateY(0) scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(10px) scale(0.8);
+    opacity: 0.3;
+  }
+}
+
+/* Settled bounce landing effect */
+.schedule-orbit__vending-active-icon.is-settled {
+  animation: vendingSettleBounce 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes vendingSettleBounce {
+  0% {
+    transform: scale(0.3) translateY(-6px);
+    opacity: 0.2;
+  }
+  60% {
+    transform: scale(1.35) translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+.schedule-orbit__slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+  padding: 9px;
+  border: 1px solid #cce7f3;
+  border-radius: 10px;
+  color: var(--orbit-blue-dark);
+  background: #edf9fe;
+}
+
+.schedule-orbit__slot span { display: grid; }
+.schedule-orbit__slot small { font-size: 7px; }
+.schedule-orbit__slot strong { margin-top: 2px; font-size: 9px; }
+
+.schedule-orbit__progress {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid #cce7f3;
+  border-radius: 11px;
+  color: var(--orbit-blue-dark);
+  background: #f0faff;
+}
+
+.schedule-orbit__progress.has-errors {
+  color: var(--orbit-danger);
+  border-color: #f0ccd2;
+  background: #fff5f6;
+}
+
+.schedule-orbit__progress > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 9px;
+}
+
+.schedule-orbit__progress > div:first-child span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+}
+
+.schedule-orbit__progress-track {
+  height: 4px;
+  overflow: hidden;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: #dbeaf0;
+}
+
+.schedule-orbit__progress-track span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+  transform-origin: left;
+  transition: transform 220ms cubic-bezier(.23, 1, .32, 1);
+}
+
+.schedule-orbit__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 13px;
+}
+
+.schedule-orbit__footer p,
+.schedule-orbit__footer p strong,
+.schedule-orbit__footer p span {
+  display: block;
+  margin: 0;
+}
+
+.schedule-orbit__footer p strong { font-size: 10px; }
+.schedule-orbit__footer p span { margin-top: 3px; color: var(--orbit-muted); font-size: 8px; }
+.schedule-orbit__footer > div { display: flex; gap: 8px; }
+
+.schedule-orbit .schedule-orbit__primary,
+.schedule-orbit .schedule-orbit__secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-family: var(--font-sans, "Plus Jakarta Sans", -apple-system, sans-serif);
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 14px;
+  letter-spacing: -0.005em;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  -webkit-text-stroke: 0.2px currentColor;
+  text-stroke: 0.2px currentColor;
+  transition: transform 220ms cubic-bezier(.34, 1.56, .64, 1), background-color 220ms ease, box-shadow 220ms ease, color 220ms ease;
+}
+
+.schedule-orbit .schedule-orbit__secondary {
+  font-size: 7px;
+  font-weight: 800;
+  border: 1px solid var(--orbit-line);
+  color: var(--orbit-ink);
+  background: #fff;
+}
+
+.schedule-orbit__secondary:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+
+.schedule-orbit__secondary:active {
+  transform: translateY(0) scale(0.97);
+  box-shadow: none;
+}
+
+.schedule-orbit__primary {
+  border: 1px solid var(--orbit-blue);
+  color: #fff;
+  background: linear-gradient(180deg, #0a99e0 0%, #078bd3 100%);
+  box-shadow: 0 4px 14px rgba(7, 139, 211, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.schedule-orbit__primary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 30% 0%, rgba(255, 255, 255, 0.22) 0%, transparent 60%);
+  opacity: 0;
+  transition: opacity 220ms ease;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.schedule-orbit__primary:hover {
+  background: linear-gradient(180deg, #0985c2 0%, #076995 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(7, 139, 211, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.schedule-orbit__primary:hover::before {
+  opacity: 1;
+}
+
+.schedule-orbit__primary:active {
+  transform: translateY(0) scale(0.97);
+  box-shadow: 0 2px 6px rgba(7, 139, 211, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition-duration: 80ms;
+}
+
+.schedule-orbit__primary:focus-visible {
+  outline: 2px solid #5cc1f0;
+  outline-offset: 2px;
+}
+.schedule-orbit__primary:disabled,
+.schedule-orbit__secondary:disabled { cursor: not-allowed; opacity: .48; box-shadow: none; }
+
+@media (max-width: 900px) {
+  .schedule-orbit__intro { flex-direction: column; }
+  .schedule-orbit__accounts { justify-content: flex-start; }
+  .schedule-orbit__controls { grid-template-columns: 1fr 1fr; }
+  .schedule-orbit__workspace { grid-template-columns: minmax(190px, .8fr) minmax(320px, 1.2fr); }
+  .schedule-orbit__inspector { grid-column: 1 / -1; border-top: 1px solid var(--orbit-line); border-left: 0; }
+  .schedule-orbit__preview { width: min(100%, 168px); height: auto; }
+}
+
+@media (max-width: 640px) {
+  .schedule-orbit__intro p { font-size: 14px; }
+  .schedule-orbit__accounts { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .schedule-orbit__account,
+  .schedule-orbit__add-account { width: 100%; min-height: 48px; }
+  .schedule-orbit__controls { grid-template-columns: 1fr; }
+  .schedule-orbit__field label,
+  .schedule-orbit__field-label { font-size: 11px; }
+  .schedule-orbit__field > input,
+  .schedule-orbit__segments button { font-size: 16px; }
+  .schedule-orbit__workspace { grid-template-columns: 1fr; }
+  .schedule-orbit__clip-list { border-right: 0; border-bottom: 1px solid var(--orbit-line); }
+  .schedule-orbit__clip-scroll { max-height: 260px; }
+  .schedule-orbit__clip-copy strong { font-size: 13px; }
+  .schedule-orbit__clip-copy small { font-size: 11px; }
+  .schedule-orbit__map { display: flex; flex-direction: column; min-height: auto; padding: 0; }
+  .schedule-orbit__map-toolbar { padding: 12px; flex-wrap: wrap; gap: 10px; }
+  .schedule-orbit__customize-popover { width: calc(100vw - 24px); max-width: 320px; }
+  .schedule-orbit__map-canvas .schedule-orbit__ring,
+  .schedule-orbit__map-canvas .schedule-orbit__core { display: none; }
+  .schedule-orbit__map-canvas { min-height: auto; }
+  .schedule-orbit__map-canvas .schedule-orbit__nodes { position: static; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 12px 12px; animation: none !important; }
+  .schedule-orbit__map-canvas .schedule-orbit__node-anchor { position: static; width: 100%; height: auto; transform: none !important; display: contents; }
+  .schedule-orbit__map-canvas .schedule-orbit__node { position: static; width: 100%; height: 58px; transform: none !important; animation: none !important; }
+  .schedule-orbit__inspector { grid-column: auto; }
+  .schedule-orbit__caption-head strong,
+  .schedule-orbit__inspector textarea { font-size: 16px; }
+  .schedule-orbit__footer { align-items: stretch; flex-direction: column; }
+  .schedule-orbit__footer > div { display: grid; grid-template-columns: 1fr 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .schedule-orbit *,
+  .schedule-orbit *::before,
+  .schedule-orbit *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0ms !important;
+    animation: none !important;
+  }
+}

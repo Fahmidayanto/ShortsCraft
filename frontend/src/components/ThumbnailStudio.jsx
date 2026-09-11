@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { Upload, Image, Loader2, Send, Check, Download, ArrowRight, ArrowLeft, Sparkles, Video, Type, X, Plus, MessageSquare, FileText, Youtube, AlertCircle, Settings } from 'lucide-react';
+import { Upload, Image, Loader2, Send, Check, Download, ArrowRight, ArrowLeft, Sparkles, Video, Type, X, Plus, MessageSquare, FileText, Youtube, AlertCircle, Settings, Star } from 'lucide-react';
 import { getApiUrl } from '../config';
 import { apiFetch } from '../lib/api';
 import StepIndicator from './ui/StepIndicator';
@@ -141,7 +141,7 @@ export default function ThumbnailStudio({ geminiApiKey, uploadPostKey, uploadUse
       if (res.ok) {
         const data = await res.json();
         setPreprocessSessionId(data.session_id);
-        console.log(`🎙️ Background Whisper started: ${data.session_id}`);
+        console.log(`Background Whisper started: ${data.session_id}`);
       }
     } catch (e) {
       console.error('Pre-upload failed:', e);
@@ -702,7 +702,7 @@ export default function ThumbnailStudio({ geminiApiKey, uploadPostKey, uploadUse
                             rec ? 'border-rule2 text-brass' :
                               'border-rule text-muted'
                             }`}>
-                            {selectedTitle === title ? <Check size={10} /> : rec ? '★' : i + 1}
+                            {selectedTitle === title ? <Check size={10} /> : rec ? <Star size={10} className="fill-current" /> : i + 1}
                           </span>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">

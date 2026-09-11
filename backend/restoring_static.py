@@ -33,7 +33,25 @@ class RestoringStaticFiles(StaticFiles):
         try:
             return await super().get_response(path, scope)
         except HTTPException as exc:
-            if exc.status_code != 404 or self.restorer is None:
+            if exc.status_code != 404:
+                raise
+
+            # On-the-fly generation for clip thumbnails if not yet present on disk
+            import re, os
+            m = re.match(r'^([0-9a-fA-F-]+)/thumb_clip_(\d+)\.jpg$', path)
+            if m:
+                jid = m.group(1)
+                idx = int(m.group(2)) - 1
+                try:
+                    import app
+                    job_dir = os.path.join(app.OUTPUT_DIR, jid)
+                    created = app._get_or_create_thumbnail(job_dir, jid, idx, None)
+                    if created:
+                        return await super().get_response(path, scope)
+                except Exception:
+                    pass
+
+            if self.restorer is None:
                 raise
             job_id = path.split("/", 1)[0] if "/" in path else ""
             if not job_id:

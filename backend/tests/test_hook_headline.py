@@ -1,0 +1,29 @@
+import sys
+from pathlib import Path
+import unittest
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import hooks
+
+
+class HookHeadlineTest(unittest.TestCase):
+    def test_keeps_only_one_when_llm_returns_adjacent_emojis(self):
+        self.assertEqual(hooks.normalize_hook_headline("Fakta penting 🔥🚀"), "Fakta penting 🔥")
+
+    def test_normalizes_llm_output_to_overlay_contract(self):
+        self.assertTrue(hasattr(hooks, "normalize_hook_headline"))
+        headline = hooks.normalize_hook_headline(
+            "  🔥  Hook ini sangat panjang untuk menguji batas karakter dan kata "
+            "sekarang 🚀 tambahan yang tidak boleh tampil  "
+        )
+
+        self.assertLessEqual(len(headline), 60)
+        self.assertLessEqual(len(headline.split()), 10)
+        self.assertEqual(len(hooks._EMOJI_RE.findall(headline)), 1)
+        self.assertTrue(headline.startswith("🔥 Hook ini"))
+        self.assertNotIn("  ", headline)
+
+
+if __name__ == "__main__":
+    unittest.main()

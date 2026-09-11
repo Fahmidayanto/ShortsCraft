@@ -366,7 +366,7 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
         // Only the primary button drags — and preventDefault is what stops
         // Chrome from turning the gesture into a text selection (and then into
         // a native drag-and-drop, which swallows every later pointer event and
-        // shows the 🚫 cursor instead of dragging anything).
+        // shows the not-allowed cursor instead of dragging anything).
         if (e.button !== undefined && e.button !== 0) return;
         e.preventDefault();
         e.stopPropagation();
@@ -1529,7 +1529,7 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                         <div>
                             <p className="eyebrow mb-2">Shortcuts</p>
                             <p className="readout leading-relaxed">
-                                SPACE PLAY · S SPLIT · ⌫ DELETE · ⌘Z UNDO
+                                SPACE PLAY · S SPLIT · DEL DELETE · CMD+Z UNDO
                                 {sourceOpen && ' · I MARK IN · O MARK OUT · , INSERT · . REPLACE'}
                             </p>
                         </div>

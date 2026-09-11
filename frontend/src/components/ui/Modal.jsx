@@ -52,7 +52,7 @@ export default function Modal({ isOpen, onClose, title, eyebrow, size = 'md', ch
           </button>
         )}
         {(title || eyebrow) && (
-          <div className="px-4 sm:px-6 pt-3 sm:pt-6 pb-4 border-b border-rule shrink-0">
+          <div className="px-4 sm:px-6 pt-3 sm:pt-6 pb-4 shrink-0">
             {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
             {title && <h2 className="font-display lowercase text-xl sm:text-2xl text-ink leading-tight break-words pr-10">{title}</h2>}
           </div>

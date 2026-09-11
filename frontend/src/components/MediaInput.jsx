@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link2, Upload, FileVideo, X, Info, Loader2, ChevronDown } from 'lucide-react';
 import { getApiUrl } from '../config';
+import CustomSelect from './ui/CustomSelect';
 
 const SUPPORTED_PLATFORMS = [
     'YouTube', 'Vimeo', 'TikTok', 'X / Twitter', 'Twitch',
@@ -297,17 +298,17 @@ export default function MediaInput({ onProcess, isProcessing }) {
                             </p>
                             <div className="col-span-1 sm:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-3 sm:pt-1 border-t border-rule">
                                 <span className="text-xs text-ink2">vertical layout</span>
-                                <select
+                                <CustomSelect
                                     value={layout}
                                     onChange={(e) => setLayout(e.target.value)}
-                                    className="input-field !w-auto text-xs py-1.5"
+                                    size="sm"
                                     aria-label="vertical layout"
                                 >
                                     <option value="auto">Auto (AI picks per video)</option>
                                     <option value="split">Two speakers stacked</option>
                                     <option value="screencast">Screen over presenter</option>
                                     <option value="none">Single crop only</option>
-                                </select>
+                                </CustomSelect>
                             </div>
                             <div className="col-span-1 sm:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-3 sm:pt-1 border-t border-rule">
                                 <label className="flex items-center gap-2 text-xs text-ink2 cursor-pointer select-none">
@@ -320,10 +321,11 @@ export default function MediaInput({ onProcess, isProcessing }) {
                                     auto hook titles on clips
                                 </label>
                                 {autoHook && (
-                                    <select
+                                    <CustomSelect
                                         value={autoHookStyle}
                                         onChange={(e) => setAutoHookStyle(e.target.value)}
-                                        className="input-field !w-auto text-xs py-1.5"
+                                        size="sm"
+                                        aria-label="Auto hook style"
                                     >
                                         <option value="classic">Classic</option>
                                         <option value="dark">Dark</option>
@@ -331,7 +333,7 @@ export default function MediaInput({ onProcess, isProcessing }) {
                                         <option value="red">Red</option>
                                         <option value="outline">Outline</option>
                                         <option value="outline_yellow">Outline+</option>
-                                    </select>
+                                    </CustomSelect>
                                 )}
                             </div>
                         </div>

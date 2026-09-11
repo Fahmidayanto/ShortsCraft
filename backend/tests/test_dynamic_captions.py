@@ -9,6 +9,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
+from PIL import ImageFont
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from dynamic_captions import build_dynamic_plan, write_dynamic_ass
 from subtitles import generate_ass, get_caption_style
@@ -26,6 +28,22 @@ def transcript():
 
 
 class DynamicCaptionsTest(unittest.TestCase):
+    def test_layout_uses_real_glyph_widths_instead_of_character_count(self):
+        source = {"segments": [{"words": [
+            {"word": " terhadap", "start": 0, "end": .3},
+            {"word": " rasa", "start": .3, "end": .6},
+            {"word": " sakit", "start": .6, "end": .9},
+            {"word": " itu", "start": .9, "end": 1.2},
+        ]}]}
+        plan = build_dynamic_plan(source, 0, 2, font_name="Impact")
+        words = plan["phrases"][0]["words"]
+        font_path = Path(__file__).resolve().parents[1] / "fonts" / "Anton-Regular.ttf"
+
+        for word in words:
+            font = ImageFont.truetype(font_path, round(word["fontSize"]))
+            expected_width = font.getlength(word["text"])
+            self.assertAlmostEqual(word["width"], expected_width, delta=2)
+
     def test_varied_deterministic_layout_and_lossless_word_timing(self):
         source = transcript()
         before = json.dumps(source)

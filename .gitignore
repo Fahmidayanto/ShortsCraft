@@ -56,3 +56,13 @@ Thumbs.db
 !.vscode/extensions.json
 .worktrees/
 
+# Agents directory
+.agents/
+
+# Batch scripts
+*.bat
+
+# Rules & Design specifications
+Rules/
+design/
+AGENTS.md

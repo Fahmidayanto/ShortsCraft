@@ -4,6 +4,7 @@ import { getApiUrl } from '../config';
 import { apiFetch } from '../lib/api';
 import StepIndicator from './ui/StepIndicator';
 import SegmentedControl from './ui/SegmentedControl';
+import CustomSelect from './ui/CustomSelect';
 import StarBanner from './StarBanner';
 
 const STYLE_OPTIONS = [
@@ -491,8 +492,8 @@ export default function SaaShortsTab({ geminiApiKey, elevenLabsKey, falKey, uplo
                 <div className="mb-6">
                   <SegmentedControl
                     options={[
-                      { value: 'en', label: 'English', icon: '🇺🇸' },
-                      { value: 'es', label: 'Español', icon: '🇪🇸' },
+                      { value: 'en', label: 'English' },
+                      { value: 'es', label: 'Español' },
                     ]}
                     value={language}
                     onChange={setLanguage}
@@ -503,8 +504,8 @@ export default function SaaShortsTab({ geminiApiKey, elevenLabsKey, falKey, uplo
                 <div className="mb-6">
                   <SegmentedControl
                     options={[
-                      { value: 'female', label: 'Woman', icon: '👩' },
-                      { value: 'male', label: 'Man', icon: '👨' },
+                      { value: 'female', label: 'Woman' },
+                      { value: 'male', label: 'Man' },
                     ]}
                     value={actorGender}
                     onChange={setActorGender}
@@ -891,9 +892,14 @@ export default function SaaShortsTab({ geminiApiKey, elevenLabsKey, falKey, uplo
                   const key = `${language}-${actorGender}`;
                   const opts = defaults[key] || defaults['en-female'];
                   return (
-                    <select value={selectedVoice} onChange={(e) => setSelectedVoice(e.target.value)} className="input-field">
+                    <CustomSelect
+                      value={selectedVoice}
+                      onChange={(e) => setSelectedVoice(e.target.value)}
+                      fullWidth
+                      aria-label="Select voice"
+                    >
                       {opts.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                    </select>
+                    </CustomSelect>
                   );
                 })()}
                 <p className="text-xs lowercase text-muted mt-1.5">
@@ -1232,7 +1238,7 @@ export default function SaaShortsTab({ geminiApiKey, elevenLabsKey, falKey, uplo
                 {logsExpanded && (
                   <div className="p-4 max-h-64 overflow-y-auto font-mono text-xs space-y-1 custom-scrollbar">
                     {genLogs.map((log, i) => (
-                      <div key={i} className={`${log.toLowerCase().includes('error') ? 'text-danger' : log.includes('✅') ? 'text-ok' : 'text-muted'}`}>
+                      <div key={i} className={`${log.toLowerCase().includes('error') ? 'text-danger' : (log.toLowerCase().includes('success') || log.toLowerCase().includes('complete')) ? 'text-ok' : 'text-muted'}`}>
                         {log}
                       </div>
                     ))}

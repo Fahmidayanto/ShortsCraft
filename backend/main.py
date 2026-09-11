@@ -75,7 +75,7 @@ OUTPUT — RETURN ONLY VALID JSON (no markdown, no comments). Order clips by pre
       "video_description_for_tiktok": "<description for TikTok oriented to get views>",
       "video_description_for_instagram": "<description for Instagram oriented to get views>",
       "video_title_for_youtube_short": "<title for YouTube Short oriented to get views 100 chars max>",
-      "viral_hook_text": "<SHORT punchy text overlay (max 10 words) with 1-2 fitting emojis. MUST BE IN THE SAME LANGUAGE AS THE VIDEO TRANSCRIPT. Examples: 'POV: You realized... 😳', 'Did you know? 🤯', 'Stop doing this! 🚫'>"
+      "viral_hook_text": "<SHORT punchy text overlay. Target 5-8 words; hard limit 10 words and 60 characters; maximum 1 relevant emoji (optional). MUST BE IN THE SAME LANGUAGE AS THE VIDEO TRANSCRIPT. Examples: 'POV: You realized... 😳', 'Did you know?', 'Stop doing this! 🚫'>"
     }}
   ]
 }}
@@ -1123,8 +1123,8 @@ def auto_hook_clip(clip_path, clip):
     Returns (hooked_path, hook_config), or None when skipped or failed — a
     hook problem must never cost the user the clip itself (same fail-open
     contract as auto_caption_clip)."""
-    text = (clip.get('viral_hook_text') or '').strip()
-    if not text:
+    raw_text = (clip.get('viral_hook_text') or '').strip()
+    if not raw_text:
         return None
     style = os.environ.get("AUTO_HOOK_STYLE", "classic")
     try:
@@ -1132,7 +1132,11 @@ def auto_hook_clip(clip_path, clip):
     except ValueError:
         seconds = 5.0
     try:
-        from hooks import add_hook_to_video, HOOK_STYLES
+        from hooks import add_hook_to_video, HOOK_STYLES, normalize_hook_headline
+        text = normalize_hook_headline(raw_text)
+        if not text:
+            return None
+        clip['viral_hook_text'] = text
         if style not in HOOK_STYLES:
             style = "classic"
         output_dir = os.path.dirname(clip_path)

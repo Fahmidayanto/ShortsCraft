@@ -27,7 +27,7 @@ const segmentsOf = (clip) => (clip.recipe?.segments?.length ? clip.recipe.segmen
 
   .filter(s => Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start);
 
-const clipTitle = (clip, index) => clip.video_title_for_youtube_short || clip.title || `Klip ${index + 1}`;
+const clipTitle = (clip, index) => clip.video_title_for_youtube_short || clip.title || `Clip ${index + 1}`;
 
 const isProgressSpam = (text) => {
   if (!text || typeof text !== 'string') return true;
@@ -39,13 +39,13 @@ const isProgressSpam = (text) => {
 const cleanStageMessage = (rawLogs = [], stageIndex = 0, status = 'idle') => {
   const reversed = [...rawLogs].reverse();
   if (status === 'error') {
-    const errorLog = reversed.find(l => /❌|error|failed|exception/i.test(l) && !isProgressSpam(l));
-    return errorLog || 'Proses tidak selesai. Periksa log atau mulai video baru.';
+    const errorLog = reversed.find(l => /error|failed|exception/i.test(l) && !isProgressSpam(l));
+    return errorLog || 'Process could not complete. Check logs or start a new video.';
   }
 
   const lastRaw = String(reversed[0] || '').trim();
   if (/analyzing scenes/i.test(lastRaw)) {
-    return 'Menganalisis adegan & transisi video...';
+    return 'Analyzing scenes & video transitions...';
   }
 
   const cleanLog = reversed.find(l => {
@@ -59,12 +59,12 @@ const cleanStageMessage = (rawLogs = [], stageIndex = 0, status = 'idle') => {
   }
 
   const stageFallbacks = [
-    'Menyiapkan media dan ekstraksi audio...',
-    'Mentranskripsikan audio percakapan...',
-    'Menganalisis visual & mencari momen terbaik...',
-    'Merender dan memotong klip video...',
+    'Preparing media and audio extraction...',
+    'Transcribing spoken audio...',
+    'Analyzing visuals & detecting key moments...',
+    'Rendering and cutting video clips...',
   ];
-  return stageFallbacks[stageIndex] || 'Memproses video...';
+  return stageFallbacks[stageIndex] || 'Processing video...';
 };
 
 function StudioClipThumbnail({ clip, index }) {
@@ -208,13 +208,15 @@ export default function StudioClip({
 }) {
   const [selectedIndex, setSelectedIndex] = useState(null);
   const [resultsCollapsed, setResultsCollapsed] = useState(false);
-  const [view, setView] = useState(rankedClips.length ? 'clip' : 'source');
+  const firstClipObj = rankedClips[0]?.clip || rankedClips[0];
+  const [view, setView] = useState(() => (noSource && rankedClips.length ? 'clip' : (rankedClips.length ? 'clip' : 'source')));
   const [sourceUrl, setSourceUrl] = useState('');
   const [thumbnailUrl, setThumbnailUrl] = useState(() => {
     if (media?.thumbnail) return media.thumbnail;
     const ytId = getYouTubeVideoId(media?.payload) || getYouTubeVideoId(media?.url) || getYouTubeVideoId(media?.sourceName);
     if (ytId) return `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`;
-    return '';
+    const thumb = firstClipObj?.thumbnail_url || firstClipObj?.thumbnail;
+    return thumb ? getApiUrl(thumb) : '';
   });
 
   const [sourceError, setSourceError] = useState('');
@@ -240,14 +242,12 @@ export default function StudioClip({
 
   const selected = rankedClips.find(c => c.index === selectedIndex) || rankedClips[0];
   const busy = status === 'processing';
-  const sourceName = media?.payload?.name || media?.sourceName || (media?.type === 'url' ? media.payload : '') || 'Video sumber';
+  const firstClipTitle = firstClipObj?.video_title_for_youtube_short || firstClipObj?.title;
+  const sourceName = media?.payload?.name || media?.sourceName || (media?.type === 'url' ? media.payload : '') || firstClipTitle || 'Source media';
 
   const settings = [
-
-    ['Rasio output', media?.outputFormat], ['Layout', media?.layout],
-
-    ['Subtitle', media?.captionPreset], ['Bahasa', media?.clipLang], ['Durasi target', media?.clipLength],
-
+    ['Output ratio', media?.outputFormat], ['Layout', media?.layout],
+    ['Subtitle', media?.captionPreset], ['Language', media?.clipLang], ['Target duration', media?.clipLength],
   ].filter(([, value]) => value);
 
   const [progressVisible, setProgressVisible] = useState(() => status === 'processing');
@@ -499,19 +499,12 @@ export default function StudioClip({
   useEffect(() => {
 
     setSourceUrl('');
-
     setSourceError('');
 
-    if (noSource) return;
-
     if (media?.type === 'file' && media.payload instanceof Blob) {
-
       const url = URL.createObjectURL(media.payload);
-
       setSourceUrl(url);
-
       return () => URL.revokeObjectURL(url);
-
     }
 
     if (!jobId) return;
@@ -519,24 +512,16 @@ export default function StudioClip({
     const controller = new AbortController();
 
     apiJson(`/api/source-url/${encodeURIComponent(jobId)}`, { signal: controller.signal })
-
       .then(data => {
-
         if (!data.url) throw new Error('Video sumber belum tersedia.');
-
         if (!controller.signal.aborted) setSourceUrl(getApiUrl(data.url));
-
       })
-
       .catch(error => {
-
         if (!controller.signal.aborted) setSourceError(error.message || 'Video sumber tidak dapat dimuat.');
-
       });
 
     return () => controller.abort();
-
-  }, [jobId, media, noSource, retrySource, status]);
+  }, [jobId, media, retrySource, status]);
 
   useEffect(() => {
 
@@ -558,7 +543,21 @@ export default function StudioClip({
 
     }
 
-    if (!thumbnailUrl && sourceUrl) {
+    const firstClip = rankedClips[0]?.clip || rankedClips[0];
+
+    const clipThumb = firstClip?.thumbnail_url || firstClip?.thumbnail;
+
+    if (clipThumb) {
+
+      setThumbnailUrl(getApiUrl(clipThumb));
+
+      return;
+
+    }
+
+    const candidateVideo = sourceUrl || (firstClip?.video_url ? getApiUrl(firstClip.video_url) : null);
+
+    if (!thumbnailUrl && candidateVideo) {
 
       let cancelled = false;
 
@@ -568,7 +567,7 @@ export default function StudioClip({
 
       video.preload = 'metadata';
 
-      video.src = sourceUrl;
+      video.src = candidateVideo;
 
       video.muted = true;
 
@@ -632,7 +631,9 @@ export default function StudioClip({
 
     }
 
-  }, [media, sourceUrl, thumbnailUrl]);
+  }, [media, sourceUrl, thumbnailUrl, rankedClips]);
+
+
 
   const pausePlayers = () => rootRef.current?.querySelectorAll('video').forEach(video => video.pause());
 
@@ -689,21 +690,21 @@ export default function StudioClip({
                   onClick={onRetry}
                 >
                   <RefreshCw size={14} />
-                  <span>Coba Lagi (Retry)</span>
+                  <span>Retry</span>
                 </button>
               )}
               <button className="studio-button" onClick={onReset}>
                 <RefreshCw size={14} />
-                <span>{status === 'error' ? 'Ubah Pengaturan' : 'Video baru'}</span>
+                <span>{status === 'error' ? 'Change settings' : 'New video'}</span>
               </button>
             </>
           )}
 
-          {rankedClips.length > 1 && !busy && <button className="studio-button" onClick={onSchedule}><Calendar size={14} />Jadwalkan</button>}
+          {rankedClips.length > 1 && !busy && <button className="studio-button" onClick={onSchedule}><Calendar size={14} />Schedule</button>}
 
           <button className="studio-button studio-primary" onClick={onDownloadAll} disabled={!jobId || !rankedClips.length || busy || downloadingAll}>
 
-            {downloadingAll ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}{downloadingAll ? 'Mengunduh…' : 'Ekspor semua'}
+            {downloadingAll ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}{downloadingAll ? 'Downloading…' : 'Export all'}
 
           </button>
 
@@ -715,7 +716,7 @@ export default function StudioClip({
 
         <aside className="studio-source">
 
-          <div className="studio-section-title"><h2>Media sumber</h2><Film size={16} /></div>
+          <div className="studio-section-title"><h2>Source media</h2><Film size={16} /></div>
 
           <div
 
@@ -783,27 +784,27 @@ export default function StudioClip({
 
           {metadata && <p className="studio-muted studio-mono">{timecode(metadata.duration)} · {metadata.width} × {metadata.height}</p>}
 
-          {noSource && <p className="studio-muted">Sumber tidak tersimpan pada proyek ini. Klip yang tersedia tetap dapat ditinjau.</p>}
+          {noSource && <p className="studio-muted">Source video is not stored with this project. Available clips are ready for review.</p>}
 
           <div className="studio-divider" />
 
-          <h2>Pengaturan klip</h2>
+          <h2>Clip settings</h2>
 
           {settings.length ? <dl className="studio-settings">{settings.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
 
-            : <p className="studio-muted">Pilih klip untuk mengatur potongan, subtitle, dan framing melalui alat editor.</p>}
+            : <p className="studio-muted">Select a clip to review framing, subtitles, and cuts in the editor.</p>}
 
           <div className="studio-divider" />
 
-          <h2>Akses workspace</h2>
+          <h2>Workspace access</h2>
 
-          <p className="studio-muted">{billingEnabled ? (plan || 'Akun cloud') : 'Self-hosted'}</p>
+          <p className="studio-muted">{billingEnabled ? (plan || 'Cloud workspace') : 'Self-hosted'}</p>
 
-          {billingEnabled && Number.isFinite(minutes?.remaining) && <p className="studio-mono">{minutes.remaining.toLocaleString()} menit tersisa</p>}
+          {billingEnabled && Number.isFinite(minutes?.remaining) && <p className="studio-mono">{minutes.remaining.toLocaleString()} minutes remaining</p>}
 
           {jobId && <p className="studio-job studio-mono" title={jobId}>Job: {jobId}</p>}
 
-          <details className="studio-logs"><summary>Log proses ({logs.length})</summary><div>{logs.length ? logs.map((log, i) => <p key={i}>{log}</p>) : <p>Belum ada log untuk sesi ini.</p>}</div></details>
+          <details className="studio-logs"><summary>Process logs ({logs.length})</summary><div>{logs.length ? logs.map((log, i) => <p key={i}>{log}</p>) : <p>No logs recorded for this session.</p>}</div></details>
 
         </aside>
 
@@ -832,7 +833,7 @@ export default function StudioClip({
 
                           <span className="live-light" aria-hidden="true" />
 
-                          <span>MEMPROSES</span>
+                          <span>PROCESSING</span>
 
                         </span>
 
@@ -852,7 +853,7 @@ export default function StudioClip({
                             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-bold shadow-sm transition-all cursor-pointer"
                           >
                             <RefreshCw size={13} />
-                            <span>Coba Lagi Sekarang</span>
+                            <span>Retry Now</span>
                           </button>
                         )}
                         <button
@@ -860,7 +861,7 @@ export default function StudioClip({
                           onClick={onReset}
                           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition-all cursor-pointer"
                         >
-                          <span>Ubah Pengaturan</span>
+                          <span>Change Settings</span>
                         </button>
                       </div>
                     )}
@@ -869,7 +870,7 @@ export default function StudioClip({
 
                   <div className="clip-count">
                     <strong data-count>{Math.round(stageData.progress * 100)}%</strong>
-                    <span>{rankedClips.length} klip tersedia</span>
+                    <span>{rankedClips.length} clips available</span>
                   </div>
                 </div>
 
@@ -911,11 +912,15 @@ export default function StudioClip({
 
           {actionError && <p className="studio-error" role="alert">{actionError}</p>}
 
-          <div className="studio-tabs" aria-label="Tampilan preview">
+          <div className="studio-tabs" aria-label="Preview view">
 
-            <button aria-pressed={view === 'source'} onClick={() => switchView('source')}>Sumber</button>
+            <button aria-pressed={view === 'source'} onClick={() => switchView('source')}>
+              {noSource && !sourceUrl ? 'Source (Archived)' : 'Source'}
+            </button>
 
-            <button aria-pressed={view === 'clip'} onClick={() => switchView('clip')} disabled={!selected}>Preview klip{selected ? ` ${selected.index + 1}` : ''}</button>
+            <button aria-pressed={view === 'clip'} onClick={() => switchView('clip')} disabled={!selected}>
+              Preview clip{selected ? ` ${selected.index + 1}` : ''}
+            </button>
 
           </div>
 
@@ -923,7 +928,7 @@ export default function StudioClip({
 
             <div className="studio-source-player">
 
-              {sourceUrl && !sourceError ? <video ref={sourceRef} src={sourceUrl} controls playsInline preload="metadata" aria-label="Video sumber"
+              {sourceUrl && !sourceError ? <video ref={sourceRef} src={sourceUrl} controls playsInline preload="metadata" aria-label="Source video"
 
                 onLoadedMetadata={e => { const video = e.currentTarget; setMetadata({ duration: Number.isFinite(video.duration) ? video.duration : null, width: video.videoWidth, height: video.videoHeight }); }}
 
@@ -931,9 +936,16 @@ export default function StudioClip({
                 onSeeked={e => updatePlaybackTime(e.currentTarget)}
                 onPlay={() => setPlaying(true)}
                 onPause={e => { updatePlaybackTime(e.currentTarget); setPlaying(false); }}
-                onError={() => setSourceError('Video sumber belum tersedia atau sudah kedaluwarsa. Coba muat ulang.')}
-              /> : <div className="studio-empty"><Film size={32} /><h3>{noSource ? 'Sumber tidak tersedia' : 'Preview video sumber'}</h3><p>{sourceError || (busy ? 'Sumber akan tersedia setelah unduhan siap.' : 'Tidak ada video sumber untuk diputar.')}</p>
-                {!noSource && jobId && <button className="studio-button" onClick={() => setRetrySource(v => v + 1)}><RefreshCw size={14} />Muat ulang sumber</button>}
+                onError={() => setSourceError('Source video is not available or expired. Please reload.')}
+              /> : <div className="studio-empty"><Film size={32} />
+                <h3>{noSource ? 'Source video not stored' : 'Source video preview'}</h3>
+                <p>{sourceError || (noSource ? 'Raw source files are pruned after clip generation to save storage. All generated clips are fully preserved and available.' : (busy ? 'Source will be available once download is complete.' : 'No source video available for playback.'))}</p>
+                {noSource && rankedClips.length > 0 && (
+                  <button className="studio-button studio-primary" type="button" onClick={() => switchView('clip')}>
+                    <Play size={14} /> Review generated clips ({rankedClips.length})
+                  </button>
+                )}
+                {!noSource && jobId && <button className="studio-button" onClick={() => setRetrySource(v => v + 1)}><RefreshCw size={14} />Reload source</button>}
               </div>}
               {busy && (
                 <div className={`studio-scan-overlay ${!visibleTracking ? 'is-waiting' : ''}`}>
@@ -1009,13 +1021,13 @@ export default function StudioClip({
           </button>
 
           <div className={`studio-section-title ${resultsCollapsed ? 'is-collapsed' : ''}`}>
-            {!resultsCollapsed && <h2>Klip terpilih</h2>}
-            <span className="studio-count" title={resultsCollapsed ? `${rankedClips.length} klip terpilih` : undefined}>
+            {!resultsCollapsed && <h2>Selected clips</h2>}
+            <span className="studio-count" title={resultsCollapsed ? `${rankedClips.length} selected clips` : undefined}>
               {rankedClips.length}
             </span>
           </div>
 
- {!resultsCollapsed && <p className="studio-muted">Urut berdasarkan skor potensi</p>}
+          {!resultsCollapsed && <p className="studio-muted">Sorted by virality score</p>}
 
           <div className="studio-clip-list">
             {rankedClips.map(({ clip, index }) => (
@@ -1032,9 +1044,9 @@ export default function StudioClip({
                     <strong>{clipTitle(clip, index)}</strong>
                     <small>
                       {timecode(segmentsOf(clip).reduce((sum, s) => sum + s.end - s.start, 0))}
-                      {Number.isFinite(clip.predicted_score) && <em> · Skor {clip.predicted_score}/100</em>}
+                      {Number.isFinite(clip.predicted_score) && <em> · Score {clip.predicted_score}/100</em>}
                     </small>
-                    <span className="studio-clip-link">Tinjau klip <ChevronRight size={12} /></span>
+                    <span className="studio-clip-link">Review clip <ChevronRight size={12} /></span>
                   </span>
                 )}
               </button>
@@ -1044,7 +1056,7 @@ export default function StudioClip({
           {!rankedClips.length && (
             <div className={`studio-empty ${resultsCollapsed ? 'is-collapsed' : ''}`}>
               <Scissors size={20} />
-              {!resultsCollapsed && <p>{busy ? 'Klip muncul satu per satu saat render selesai.' : 'Belum ada hasil. Mulai video baru untuk membuat klip.'}</p>}
+              {!resultsCollapsed && <p>{busy ? 'Clips appear one by one as rendering finishes.' : 'No clips generated yet. Start a new video to create clips.'}</p>}
             </div>
           )}
         </aside>

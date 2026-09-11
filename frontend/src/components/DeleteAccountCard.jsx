@@ -2,6 +2,7 @@ import React, { useState, useRef, useCallback } from 'react';
 import { Trash2, AlertTriangle, Loader2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { apiJson } from '../lib/api';
+import CustomSelect from './ui/CustomSelect';
 
 // Mirrors cloud/account.DELETION_REASONS. A closed list rather than a text
 // box, because the answer is stored in a record that outlives the account and
@@ -106,16 +107,18 @@ export default function DeleteAccountCard() {
 
           <label className="block">
             <span className="text-sm text-muted lowercase">Why are you leaving? (optional)</span>
-            <select
+            <CustomSelect
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="input-field w-full text-sm mt-1"
+              fullWidth
+              aria-label="Why are you leaving? (optional)"
+              className="mt-1"
             >
               <option value="">Prefer not to say</option>
               {REASONS.map(([value, label]) => (
                 <option key={value} value={value}>{label}</option>
               ))}
-            </select>
+            </CustomSelect>
           </label>
 
           <label className="block">

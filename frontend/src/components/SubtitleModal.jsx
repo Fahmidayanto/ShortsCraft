@@ -4,6 +4,7 @@ import { apiFetch } from '../lib/api';
 import RemotionPreview from './RemotionPreview';
 import Modal from './ui/Modal';
 import SegmentedControl from './ui/SegmentedControl';
+import CustomSelect from './ui/CustomSelect';
 
 const FONT_OPTIONS = [
     { value: 'Anton', label: 'Anton (Viral Shorts)' },
@@ -383,15 +384,16 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
                         {/* Font Family */}
                         <div>
                             <p className="eyebrow mb-2">Font</p>
-                            <select
+                            <CustomSelect
                                 value={fontName}
                                 onChange={(e) => setFontName(e.target.value)}
-                                className="input-field"
+                                fullWidth
+                                aria-label="Font"
                             >
                                 {FONT_OPTIONS.map((f) => (
-                                    <option key={f.value} value={f.value} style={{ fontFamily: f.value }}>{f.label}</option>
+                                    <option key={f.value} value={f.value}>{f.label}</option>
                                 ))}
-                            </select>
+                            </CustomSelect>
                         </div>
 
                         {/* Font Size Slider */}

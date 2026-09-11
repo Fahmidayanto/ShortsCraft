@@ -37,6 +37,49 @@ _EMOJI_RE = re.compile(
     "]+"
 )
 
+
+def normalize_hook_headline(text, max_words=10, max_chars=60):
+    """Keep LLM hook copy within the safe five-second overlay budget."""
+    normalized = " ".join(str(text or "").split())
+    kept_emoji = False
+
+    def keep_first_emoji(match):
+        nonlocal kept_emoji
+        if kept_emoji:
+            return ""
+        kept_emoji = True
+        run = match.group()
+        cluster = run[0]
+        index = 1
+        regional = 0x1F1E6 <= ord(run[0]) <= 0x1F1FF
+        if regional and index < len(run) and 0x1F1E6 <= ord(run[index]) <= 0x1F1FF:
+            cluster += run[index]
+            index += 1
+        while index < len(run):
+            codepoint = ord(run[index])
+            if codepoint in (0xFE0E, 0xFE0F, 0x20E3) or 0x1F3FB <= codepoint <= 0x1F3FF:
+                cluster += run[index]
+                index += 1
+            elif codepoint == 0x200D and index + 1 < len(run):
+                cluster += run[index:index + 2]
+                index += 2
+            else:
+                break
+        return cluster
+
+    normalized = " ".join(_EMOJI_RE.sub(keep_first_emoji, normalized).split())
+    kept = []
+    for word in normalized.split():
+        if len(kept) >= max_words:
+            break
+        candidate = " ".join((*kept, word))
+        if len(candidate) > max_chars:
+            break
+        kept.append(word)
+    if kept:
+        return " ".join(kept)
+    return normalized[:max_chars].rstrip()
+
 # Emoji-capable fonts, probed at runtime (Windows, WSL, Linux/Docker, macOS).
 _EMOJI_FONT_CANDIDATES = [
     "C:\\Windows\\Fonts\\seguiemj.ttf",

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Upload, Sparkles, Youtube, Instagram, Share2, ChevronDown, Check, Activity, LayoutDashboard, Settings, Plus, History, X, Terminal, Shield, LayoutGrid, Image, Globe, RotateCcw, Calendar, AlertTriangle, KeyRound, Bot, Users, Smartphone, ExternalLink, Copy, CheckCircle2, Mail, Loader2, Download, Menu, Lock, Scissors, Bell, CreditCard, ChevronRight, Folder, Zap, PanelLeft, PanelLeftClose, Square, RefreshCw, Home, BarChart3 } from 'lucide-react';
+import { Upload, Sparkles, Youtube, Instagram, Share2, ChevronDown, Check, Activity, LayoutDashboard, Settings, Plus, History, X, Terminal, Shield, LayoutGrid, Image, Globe, Calendar, AlertTriangle, KeyRound, Bot, Users, Smartphone, ExternalLink, Copy, CheckCircle2, Mail, Loader2, Download, Menu, Lock, Scissors, Bell, CreditCard, ChevronRight, Folder, Zap, PanelLeft, PanelLeftClose, Square, RefreshCw, Home, BarChart3 } from 'lucide-react';
 import KeyInput from './components/KeyInput';
 import MediaInput from './components/MediaInput';
 import ClipGeneratorStudio from './components/ClipGeneratorStudio';
@@ -31,6 +31,8 @@ import SocialAccountsView from './components/SocialAccountsView';
 import AnalyticsView from './components/AnalyticsView';
 import ProfileMenu from './components/ProfileMenu';
 import Modal from './components/ui/Modal';
+import CustomSelect from './components/ui/CustomSelect';
+import PageTransition from './components/ui/PageTransition';
 import { useAuth } from './contexts/AuthContext';
 import { apiFetch, apiJson, QuotaError } from './lib/api';
 import { track } from './lib/analytics';
@@ -314,6 +316,16 @@ function App() {
   // Mobile only: the full nav lives in a drawer behind the header's menu button.
   const [navOpen, setNavOpen] = useState(false);
 
+  // Calendar Topbar Contextual States (Unified Header)
+  const [calFilter, setCalFilter] = useState('all');
+  const [calTimezone, setCalTimezone] = useState('GMT+07:00 · Jakarta');
+  const [calOpenWizardTrigger, setCalOpenWizardTrigger] = useState(0);
+
+  // Social Accounts Topbar Contextual States (Unified Header - Option 1)
+  const [socFilter, setSocFilter] = useState('all');
+  const [socOpenConnectTrigger, setSocOpenConnectTrigger] = useState(0);
+  const [socOpenConfigTrigger, setSocOpenConfigTrigger] = useState(0);
+
   // Collapsible sidebar state (persisted in localStorage)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -349,7 +361,6 @@ function App() {
   // was never persisted, so the session must not fall back to /api/source.
   const [noSource, setNoSource] = useState(false);
 
-  const [sessionRecovered, setSessionRecovered] = useState(false);
   const [showScheduleWeek, setShowScheduleWeek] = useState(false);
   // Clip editor overlay: index of the clip being edited, or null.
   const [editingClip, setEditingClip] = useState(null);
@@ -502,11 +513,19 @@ function App() {
     const data = await apiJson(`/api/projects/${projectJobId}/restore`, { method: 'POST' });
     flushClipState();
     setProjectState(data.project_state || null);
-    setNoSource(true);
+    setNoSource(data.has_source === false);
     setJobId(data.job_id);
     setResults(data.result || null);
-    setLogs(['♻️ Project restored from your library.']);
-    setProcessingMedia(null);
+    setLogs(['Project restored from your library.']);
+    const clips = data.result?.clips || [];
+    const firstClip = clips[0] || null;
+    const firstThumb = firstClip?.thumbnail_url || firstClip?.thumbnail || null;
+    setProcessingMedia({
+      type: 'server',
+      sourceName: data.title || firstClip?.video_title_for_youtube_short || firstClip?.title || 'Restored project',
+      thumbnail: firstThumb,
+      payload: data.has_source ? `/api/source/${data.job_id}` : (firstClip?.video_url || null),
+    });
     setQualityGate(null);
     setStatus('complete');
     setActiveTab('clip');
@@ -605,8 +624,6 @@ function App() {
         if (session.activeTab) setActiveTab(session.activeTab);
         // If was processing, resume polling; if complete/error, just show results
         setStatus(session.status === 'processing' ? 'processing' : session.status);
-        setSessionRecovered(true);
-        setTimeout(() => setSessionRecovered(false), 5000);
       }
     } catch (e) {
       localStorage.removeItem(SESSION_KEY);
@@ -1547,6 +1564,10 @@ function App() {
                     </>
                   )}
                 </>
+              ) : activeTab === 'calendar' ? (
+                <b className="text-[#020617] font-semibold text-sm">Calendar</b>
+              ) : activeTab === 'social-accounts' ? (
+                <b className="text-[#020617] font-semibold text-sm">Social Accounts</b>
               ) : (
                 <b className="text-[#020617] font-semibold">
                   {activeTab === 'dashboard' ? 'Dashboard' : activeNav?.label || activeTab}
@@ -1556,6 +1577,63 @@ function App() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {/* Calendar Contextual Controls (Unified Topbar) */}
+            {activeTab === 'calendar' && (
+              <div className="hidden md:flex items-center gap-2 mr-1 sm:mr-2">
+                <CustomSelect
+                  value={calTimezone}
+                  onChange={(e) => setCalTimezone(e.target.value)}
+                  size="sm"
+                  title="Timezone"
+                  aria-label="Timezone"
+                >
+                  <option>GMT+07:00 · Jakarta</option>
+                  <option>GMT+08:00 · Singapore</option>
+                  <option>UTC</option>
+                  <option>GMT-04:00 · New York</option>
+                </CustomSelect>
+                <CustomSelect
+                  value={calFilter}
+                  onChange={(e) => setCalFilter(e.target.value)}
+                  size="sm"
+                  title="Filter Platform"
+                  aria-label="Filter Platform"
+                >
+                  <option value="all">All Platforms</option>
+                  <option value="tiktok">TikTok</option>
+                  <option value="instagram">Instagram</option>
+                  <option value="youtube">YouTube</option>
+                </CustomSelect>
+                <button
+                  type="button"
+                  onClick={() => setCalOpenWizardTrigger(p => p + 1)}
+                  className="bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-semibold py-1.5 px-3 rounded-lg flex items-center gap-1.5 shadow-sm shadow-[#0284c7]/20 transition-all cursor-pointer active:scale-95"
+                >
+                  <Plus size={14} />
+                  <span>Schedule Post</span>
+                </button>
+              </div>
+            )}
+
+            {/* Social Accounts Contextual Controls (Unified Topbar - Option 1) */}
+            {activeTab === 'social-accounts' && (
+              <div className="hidden md:flex items-center gap-2 mr-1 sm:mr-2">
+                <CustomSelect
+                  value={socFilter}
+                  onChange={(e) => setSocFilter(e.target.value)}
+                  size="sm"
+                  title="Filter Platform"
+                  aria-label="Filter Platform"
+                >
+                  <option value="all">All Platforms</option>
+                  <option value="tiktok">TikTok</option>
+                  <option value="instagram">Instagram</option>
+                  <option value="youtube">YouTube</option>
+                  <option value="facebook">Facebook</option>
+                  <option value="x">X (Twitter)</option>
+                </CustomSelect>
+              </div>
+            )}
             {/* Notification button with amber dot */}
             <button
               type="button"
@@ -1641,24 +1719,6 @@ function App() {
           </div>
         )}
 
-        {/* Session Recovery Banner */}
-        {sessionRecovered && (
-          <div className="mx-3 sm:mx-6 mt-2 px-3.5 sm:px-4 py-3 bg-paper2 border border-rule rounded-card flex items-start justify-between gap-3 animate-fade shrink-0">
-            <div className="flex items-start sm:items-center gap-2 text-sm text-ink2 flex-wrap min-w-0">
-              <RotateCcw size={16} className="text-brass shrink-0 mt-0.5 sm:mt-0" />
-              <span className="font-medium">Session recovered</span>
-              <span className="text-muted text-xs">Your previous work has been restored.</span>
-            </div>
-            <button
-              onClick={() => setSessionRecovered(false)}
-              aria-label="dismiss"
-              className="text-muted hover:text-ink transition-colors shrink-0 -m-1 p-1"
-            >
-              <X size={16} />
-            </button>
-          </div>
-        )}
-
         {/* Included tools (Clip Generator, YouTube Studio): non-blocking trial prompt. */}
         {gateThisTab && <TrialGate toolName={TOOL_NAMES[activeTab] || 'this'} />}
 
@@ -1666,7 +1726,7 @@ function App() {
         {advancedThisTab && <AdvancedBanner needsPlan={needsPlan} onKeys={() => goToTab('settings')} />}
 
         {/* Main Workspace */}
-        <div className="flex-1 overflow-hidden relative">
+        <PageTransition activeKey={activeTab} className="flex-1 overflow-hidden relative">
 
           {/* View: Settings */}
           {activeTab === 'settings' && (
@@ -2046,15 +2106,25 @@ function App() {
           {/* View: History */}
           {activeTab === 'history' && (
             <div className="h-full overflow-y-auto custom-scrollbar animate-fade">
-              <div className="max-w-6xl mx-auto p-4 sm:p-6 md:p-8">
-                <HistoryTab onReopenProject={restoreProject} />
-              </div>
+              <HistoryTab
+                onReopenProject={restoreProject}
+                uploadPostKey={uploadPostKey}
+                uploadUserId={uploadUserId}
+                isManaged={isManaged}
+                connectedPlatforms={connectedSocials}
+                onConnectSocials={isManaged ? handleConnectSocials : () => setActiveTab('settings')}
+                onOpenCalendar={() => setActiveTab('calendar')}
+                onCreateProject={() => {
+                  setActiveTab('clip');
+                  setClipSubView('generator');
+                }}
+              />
             </div>
           )}
 
           {/* View: Calendar */}
           {activeTab === 'calendar' && (
-            <div className="h-full overflow-y-auto custom-scrollbar animate-fade">
+            <div className="h-full overflow-y-auto custom-scrollbar animate-fade flex flex-col">
               <CalendarView
                 jobId={jobId}
                 results={results}
@@ -2063,6 +2133,11 @@ function App() {
                 uploadUserId={uploadUserId}
                 isManaged={isManaged}
                 onConnectSocials={isManaged ? handleConnectSocials : () => setActiveTab('settings')}
+                filter={calFilter}
+                setFilter={setCalFilter}
+                timezone={calTimezone}
+                setTimezone={setCalTimezone}
+                openWizardTrigger={calOpenWizardTrigger}
               />
             </div>
           )}
@@ -2075,6 +2150,10 @@ function App() {
                 uploadUserId={uploadUserId}
                 isManaged={isManaged}
                 onConnectSocials={isManaged ? handleConnectSocials : () => setActiveTab('settings')}
+                filter={socFilter}
+                setFilter={setSocFilter}
+                openConnectTrigger={socOpenConnectTrigger}
+                openConfigTrigger={socOpenConfigTrigger}
               />
             </div>
           )}
@@ -2295,7 +2374,7 @@ function App() {
             />
           )}
 
-        </div>
+        </PageTransition>
 
         {/* Phone navigation. A flex sibling of the scrolling pane, not a fixed
             overlay, so content is never trapped behind it. */}
@@ -2369,6 +2448,9 @@ function App() {
         uploadPostKey={uploadPostKey}
         uploadUserId={uploadUserId}
         isManaged={isManaged}
+        connectedPlatforms={connectedSocials}
+        onConnectSocials={isManaged ? handleConnectSocials : () => setActiveTab('settings')}
+        onOpenCalendar={() => setActiveTab('calendar')}
       />
 
       {/* Overwrite Active Clips Confirmation Warning Modal */}

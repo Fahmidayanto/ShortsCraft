@@ -1,44 +1,115 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { apiJson } from '../lib/api';
+import { getApiUrl } from '../config';
+import CustomSelect from './ui/CustomSelect';
 import './CalendarSocial.css';
 
 const PLATFORMS = {
   tiktok:    { label: 'TikTok',    color: 'var(--tt)' },
   instagram: { label: 'Instagram', color: 'var(--ig)' },
   youtube:   { label: 'YouTube',   color: 'var(--yt)' },
+  facebook:  { label: 'Facebook',  color: 'var(--fb)' },
+  x:         { label: 'X',         color: 'var(--x)' },
 };
 
-const TikTokIcon = () => (
-  <svg viewBox="0 0 24 24" fill="currentColor">
+const TikTokIcon = ({ size = 16 }) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor">
     <path d="M19.59 6.69a4.79 4.79 0 0 1-3.77-4.25V2h-3.45v13.67a2.9 2.9 0 0 1-5.2 1.74 2.9 2.9 0 0 1 3.18-4.51v-3.5a6.33 6.33 0 0 0-5.39 10.69 6.33 6.33 0 0 0 10.86-4.42V8.69a8.18 8.18 0 0 0 4.77 1.52V6.79a4.83 4.83 0 0 1-1-.1z"/>
   </svg>
 );
 
-const InstagramIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+const InstagramIcon = ({ size = 16 }) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2">
     <rect x="2" y="2" width="20" height="20" rx="5"/>
     <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/>
     <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/>
   </svg>
 );
 
-const YouTubeIcon = () => (
-  <svg viewBox="0 0 24 24" fill="currentColor">
+const YouTubeIcon = ({ size = 16 }) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor">
     <path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z"/>
     <polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02" fill="#fff"/>
   </svg>
 );
 
-const INITIAL_FALLBACK_POSTS = [
-  { id: 'fb-1', date: '2026-09-11', time: '12:00', platform: 'tiktok',    title: '3 Tips Rahasia Virality AI', caption: '3 Rahasia gila bikin 10 video shorts viral dari 1 video panjang tanpa ribet edit seharian!' },
-  { id: 'fb-2', date: '2026-09-12', time: '15:30', platform: 'instagram', title: '10 Shorts dari 1 Podcast', caption: 'Cara cepat potong podcast panjang jadi klip reels engagement tinggi.' },
-  { id: 'fb-3', date: '2026-09-15', time: '18:00', platform: 'youtube',   title: 'Setup Workflow AI Studio 2026', caption: 'Full breakdown pipeline otomatisasi produksi konten video shorts.' },
-  { id: 'fb-4', date: '2026-09-18', time: '10:00', platform: 'tiktok',    title: 'UGC Product Ads Showcase', caption: 'Contoh video UGC promosi produk konversi tinggi.' },
-  { id: 'fb-5', date: '2026-09-18', time: '14:00', platform: 'instagram', title: 'Behind The Scenes Opus', caption: 'Di balik layar engine face-tracking dan layout reframing 9:16.' },
-];
+/**
+ * Format duration strictly to 4 digits MM:SS (e.g. 00:30, 14:20).
+ * Never displays long unformatted float strings (e.g. 25.959999999999981).
+ */
+export const formatDuration = (val) => {
+  if (val === undefined || val === null || val === '') return '00:30';
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (/^\d{1,2}:\d{2}$/.test(trimmed)) {
+      const [m, s] = trimmed.split(':');
+      return `${m.padStart(2, '0')}:${s}`;
+    }
+    if (/^\d{1,2}:\d{2}:\d{2}$/.test(trimmed)) {
+      const [, m, s] = trimmed.split(':');
+      return `${m.padStart(2, '0')}:${s}`;
+    }
+  }
+  const num = parseFloat(val);
+  if (isNaN(num) || !isFinite(num) || num < 0) return '00:30';
+  const total = Math.round(num);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+};
+
+/**
+ * Cover / Thumbnail component for Wizard Project and Clip cards.
+ * Ensures a cover is always displayed:
+ * 1. Uses explicit thumbnail image if valid.
+ * 2. Falls back to native video frame at 0.5s if thumbnail is unavailable/fails.
+ * 3. Falls back to clean branded placeholder if neither exists.
+ */
+function CalCardThumb({ thumbnail, videoUrl, title, duration, height = '106px' }) {
+  const [imgErr, setImgErr] = useState(false);
+  const [vidErr, setVidErr] = useState(false);
+
+  useEffect(() => {
+    setImgErr(false);
+    setVidErr(false);
+  }, [thumbnail, videoUrl]);
+
+  const finalThumb = thumbnail && !imgErr ? getApiUrl(thumbnail) : null;
+  const finalVideo = videoUrl && !vidErr ? getApiUrl(videoUrl) : null;
+
+  return (
+    <div className="cal-thumb" style={{ height }}>
+      {finalThumb ? (
+        <img
+          src={finalThumb}
+          alt={title || ''}
+          onError={() => setImgErr(true)}
+          className="w-full h-full object-cover"
+          loading="lazy"
+        />
+      ) : finalVideo ? (
+        <video
+          src={`${finalVideo}#t=0.5`}
+          preload="metadata"
+          muted
+          playsInline
+          onError={() => setVidErr(true)}
+          className="w-full h-full object-cover pointer-events-none"
+        />
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)', color: 'rgba(255,255,255,0.7)' }}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <polygon points="5 3 19 12 5 21 5 3" />
+          </svg>
+        </div>
+      )}
+      <span className="dur">{formatDuration(duration)}</span>
+    </div>
+  );
+}
 
 const WIZ_TITLES = ['Step 1 · Select Project', 'Step 2 · Select Clip', 'Step 3 · Confirm & Virality Score', 'Step 4 · Schedule Post'];
-const WIZ_NEXTLBL = ['Lanjut ke Pilih Klip →', 'Lanjut ke Konfirmasi →', 'Lanjut ke Schedule Post →', '🚀 Jadwalkan Sekarang'];
+const WIZ_NEXTLBL = ['Continue to Clip Selection →', 'Continue to Confirmation →', 'Continue to Schedule Post →', 'Schedule Post'];
 
 export default function CalendarView({
   jobId,
@@ -47,11 +118,21 @@ export default function CalendarView({
   uploadPostKey = '',
   uploadUserId = '',
   isManaged = false,
-  onConnectSocials
+  onConnectSocials,
+  filter: propFilter,
+  setFilter: setPropFilter,
+  timezone: propTimezone,
+  setTimezone: setPropTimezone,
+  openWizardTrigger = 0
 }) {
-  const [posts, setPosts] = useState(INITIAL_FALLBACK_POSTS);
-  const [filter, setFilter] = useState('all');
-  const [timezone, setTimezone] = useState('GMT+07:00 · Jakarta');
+  const [posts, setPosts] = useState([]);
+  const [internalFilter, setInternalFilter] = useState('all');
+  const [internalTimezone, setInternalTimezone] = useState('GMT+07:00 · Jakarta');
+
+  const filter = propFilter !== undefined ? propFilter : internalFilter;
+  const setFilter = setPropFilter || setInternalFilter;
+  const timezone = propTimezone !== undefined ? propTimezone : internalTimezone;
+  const setTimezone = setPropTimezone || setInternalTimezone;
 
   // Month navigation state
   const [monthOffset, setMonthOffset] = useState(0);
@@ -63,9 +144,9 @@ export default function CalendarView({
   const [selectedClipIndex, setSelectedClipIndex] = useState(0);
   const [wizChannels, setWizChannels] = useState({ tiktok: true, instagram: true, youtube: true });
   const [wizCaption, setWizCaption] = useState(
-    '3 Rahasia gila bikin 10 video shorts viral dari 1 video panjang tanpa ribet edit seharian! 🚀\n\nSimak tutorial lengkapnya sampai habis ya! 🔥\n\n#TipsMiliarder #BisnisOnline #AIVideoStudio'
+    'Simak highlight video shorts terbaru!\n\n#ShortsCraft #AIVideoStudio #ContentCreator'
   );
-  const [wizDate, setWizDate] = useState('2026-09-11');
+  const [wizDate, setWizDate] = useState('');
   const [wizTime, setWizTime] = useState('12:00');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -90,7 +171,7 @@ export default function CalendarView({
     try {
       const resp = await apiJson('/api/social/scheduled');
       const realRows = resp?.scheduled_posts || resp?.data || [];
-      if (Array.isArray(realRows) && realRows.length > 0) {
+      if (Array.isArray(realRows)) {
         const formatted = realRows.map((r, i) => {
           const rawDate = r.scheduled_date || r.date || '';
           let dStr = '';
@@ -107,19 +188,21 @@ export default function CalendarView({
 
           return {
             id: r.job_id || r.id || `sched-${i}`,
-            date: dStr || '2026-09-11',
-            time: tStr || '12:00',
+            date: dStr,
+            time: tStr,
             platform: plat,
             title: r.title || r.caption || 'Scheduled Video Post',
             caption: r.caption || r.description || '',
+            status: r.status || 'pending',
+            error: r.error || null,
             isReal: true,
             raw: r,
           };
-        });
+        }).filter(p => !!p.date);
         setPosts(formatted);
       }
     } catch (_) {
-      // Offline / unconfigured Upload-Post key fallback - keeps sample data active
+      // Keep existing real scheduled posts on error
     }
   }, []);
 
@@ -131,14 +214,19 @@ export default function CalendarView({
   const availableProjects = useMemo(() => {
     const list = [];
     if (results?.clips && results.clips.length > 0) {
+      const firstClip = results.clips[0];
+      const thumb = firstClip?.thumbnail_url || firstClip?.thumbnail || (jobId ? `/videos/${jobId}/thumb_clip_1.jpg` : null) || results.thumbnail_url || results.thumbnail || null;
+      const vUrl = firstClip?.video_url || results.video_url || null;
       list.push({
         id: jobId || 'current',
-        name: results.title || (results.source_url ? results.source_url.replace(/https?:\/\//, '') : 'Sesi Klip Aktif'),
+        name: results.title || (results.source_url ? results.source_url.replace(/https?:\/\//, '') : 'Active Clip Session'),
         clipsCount: results.clips.length,
-        timeAgo: 'Baru saja',
-        duration: results.duration ? `${Math.floor(results.duration / 60)}:${String(Math.floor(results.duration % 60)).padStart(2, '0')}` : '14:20',
+        timeAgo: 'Just now',
+        duration: formatDuration(results.duration || firstClip?.duration || 30),
         clips: results.clips,
-        icon: '🎬'
+        thumbnail: thumb,
+        videoUrl: vUrl,
+        icon: ''
       });
     }
 
@@ -146,26 +234,30 @@ export default function CalendarView({
       historyVideos.forEach((v, idx) => {
         const jId = v.job_id || v.id || `hist-${idx}`;
         if (!list.some(p => p.id === jId)) {
+          const vThumb = v.thumbnail_url || v.thumbnail || (v.clips && v.clips[0] && (v.clips[0].thumbnail_url || v.clips[0].thumbnail)) || (jId && !jId.startsWith('hist-') ? `/videos/${jId}/thumb_clip_1.jpg` : null) || null;
+          const vUrl = v.view_url || v.download_url || (v.clips && v.clips[0] && v.clips[0].video_url) || null;
+          const clipList = v.clips || (v.view_url ? [{
+            title: v.title,
+            video_url: v.view_url,
+            virality_score: 92,
+            duration: v.duration,
+            thumbnail: vThumb,
+            thumbnail_url: vThumb
+          }] : []);
+
           list.push({
             id: jId,
-            name: v.title || v.name || `Proyek Video #${idx + 1}`,
-            clipsCount: v.clips?.length || 4,
-            timeAgo: v.created_at ? new Date(v.created_at).toLocaleDateString('id-ID', { month: 'short', day: 'numeric' }) : `${idx + 2} hari lalu`,
-            duration: v.duration || '24:15',
-            clips: v.clips || [],
-            icon: idx % 2 === 0 ? '🎙️' : '📈'
+            name: v.title || v.name || `Video Project #${idx + 1}`,
+            clipsCount: v.clips?.length || (v.clip_index != null ? 1 : 0),
+            timeAgo: v.created_at ? new Date(v.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : `${idx + 1} days ago`,
+            duration: formatDuration(v.duration || (v.clips && v.clips[0]?.duration) || 30),
+            clips: clipList,
+            thumbnail: vThumb,
+            videoUrl: vUrl,
+            icon: ''
           });
         }
       });
-    }
-
-    // Default sample projects if no local history exists yet
-    if (list.length === 0) {
-      list.push(
-        { id: 'demo-1', name: 'Podcast Tech Ep. 42', clipsCount: 6, timeAgo: '2 hari lalu', duration: '42:15', clips: [], icon: '🎙️' },
-        { id: 'demo-2', name: 'Growth Hacking 2026', clipsCount: 4, timeAgo: '5 hari lalu', duration: '18:40', clips: [], icon: '📈' },
-        { id: 'demo-3', name: 'AI Agent Automation', clipsCount: 8, timeAgo: '1 minggu lalu', duration: '26:10', clips: [], icon: '🤖' }
-      );
     }
 
     return list;
@@ -173,31 +265,32 @@ export default function CalendarView({
 
   // Selected project object
   const activeProject = useMemo(() => {
-    if (!selectedProjectId) return availableProjects[0];
-    return availableProjects.find(p => p.id === selectedProjectId) || availableProjects[0];
+    if (!selectedProjectId) return availableProjects[0] || null;
+    return availableProjects.find(p => p.id === selectedProjectId) || availableProjects[0] || null;
   }, [selectedProjectId, availableProjects]);
 
   // Clips list for selected project
   const activeClips = useMemo(() => {
     if (activeProject?.clips && activeProject.clips.length > 0) {
-      return activeProject.clips.map((c, i) => ({
-        index: i,
-        title: c.title || `#${i + 1} Klip Viral Shorts`,
-        score: c.virality_score || 90 - (i * 4),
-        duration: c.duration ? `00:${String(Math.round(c.duration)).padStart(2, '0')}` : '00:58',
-        videoUrl: c.video_url || null,
-        description: c.video_description_for_tiktok || c.video_description_for_instagram || c.description || '',
-        thumbnail: c.thumbnail || null
-      }));
+      const pId = activeProject.id && activeProject.id !== 'current' ? activeProject.id : jobId;
+      return activeProject.clips.map((c, i) => {
+        const thumb = c.thumbnail_url || c.thumbnail || (pId && !pId.startsWith('hist-') ? `/videos/${pId}/thumb_clip_${i + 1}.jpg` : null) || activeProject.thumbnail || null;
+        const vUrl = c.video_url || c.view_url || c.download_url || activeProject.videoUrl || null;
+        return {
+          index: i,
+          title: c.title || c.video_title_for_youtube_short || `#${i + 1} Shorts Clip`,
+          score: c.virality_score || (c.predicted_score ? Math.round(c.predicted_score) : 90),
+          duration: formatDuration(c.duration || activeProject.duration || 30),
+          videoUrl: vUrl,
+          description: c.video_description_for_tiktok || c.video_description_for_instagram || c.description || '',
+          thumbnail: thumb
+        };
+      });
     }
-    return [
-      { index: 0, title: '#1 Tips AI Viral', score: 97, duration: '00:58', videoUrl: null, description: '3 Rahasia gila bikin 10 video shorts viral dari 1 video panjang tanpa ribet edit seharian! 🚀' },
-      { index: 1, title: '#2 Cara Cepat Cuan', score: 91, duration: '01:14', videoUrl: null, description: 'Strategi monetisasi audience organik TikTok dan Reels di 2026.' },
-      { index: 2, title: '#3 Setup Workstation', score: 86, duration: '00:45', videoUrl: null, description: 'Tour studio setup editing video otomatis berbasis AI.' }
-    ];
-  }, [activeProject]);
+    return [];
+  }, [activeProject, jobId]);
 
-  const activeClip = activeClips[selectedClipIndex] || activeClips[0];
+  const activeClip = activeClips[selectedClipIndex] || activeClips[0] || null;
 
   // Dynamic calendar date generation based on monthOffset
   const calendarData = useMemo(() => {
@@ -258,6 +351,12 @@ export default function CalendarView({
     setWizOpen(true);
   };
 
+  useEffect(() => {
+    if (openWizardTrigger > 0) {
+      handleOpenWizard(calendarData.todayStr);
+    }
+  }, [openWizardTrigger, calendarData.todayStr]);
+
   // Submit wizard (real POST /api/social/post)
   const handleWizNext = async () => {
     if (wizStep < 4) {
@@ -283,13 +382,13 @@ export default function CalendarView({
       if (uploadPostKey) payload.api_key = uploadPostKey;
       if (uploadUserId) payload.user_id = uploadUserId;
 
-      const res = await apiJson('/api/social/post', {
+      await apiJson('/api/social/post', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
 
-      showToast(`Post dijadwalkan · ${wizDate} ${wizTime} via Upload-Post`);
+      showToast(`Post scheduled · ${wizDate} ${wizTime}`);
       setWizOpen(false);
       loadScheduledPosts();
     } catch (e) {
@@ -306,7 +405,7 @@ export default function CalendarView({
       };
       setPosts(prev => [...prev, localNewPost]);
       setWizOpen(false);
-      showToast(`Post dijadwalkan ke antrean · ${wizDate} ${wizTime}`);
+      showToast(`Post scheduled to queue · ${wizDate} ${wizTime}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -327,11 +426,11 @@ export default function CalendarView({
       }
       setPosts(prev => prev.filter(p => p.id !== detailPost.id));
       setDetailOpen(false);
-      showToast(`Task berhasil dibatalkan (${detailPost.title})`);
+      showToast(`Task cancelled successfully (${detailPost.title})`);
     } catch (e) {
       setPosts(prev => prev.filter(p => p.id !== detailPost.id));
       setDetailOpen(false);
-      showToast('Task jadwal dihapus dari kalender.');
+      showToast('Scheduled task removed from calendar.');
     }
   };
 
@@ -343,57 +442,17 @@ export default function CalendarView({
 
   return (
     <div className="cal-scope">
-      {/* VHEAD */}
-      <div className="vhead">
-        <div>
-          <h1>
-            Publishing Calendar <span className="lab-chip" style={{ fontSize: '9px' }}>Opus Auto-Post</span>
-          </h1>
-          <p>Jadwalkan publikasi otomatis ke TikTok, Instagram Reels, dan YouTube Shorts.</p>
-        </div>
-        <div className="vhead-tools">
-          <select
-            className="sel"
-            title="Timezone"
-            value={timezone}
-            onChange={(e) => setTimezone(e.target.value)}
-          >
-            <option>GMT+07:00 · Jakarta</option>
-            <option>GMT+08:00 · Singapore</option>
-            <option>UTC</option>
-            <option>GMT-04:00 · New York</option>
-          </select>
-          <select
-            className="sel"
-            id="cal-filter"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            <option value="all">Semua Platform</option>
-            <option value="tiktok">TikTok</option>
-            <option value="instagram">Instagram</option>
-            <option value="youtube">YouTube</option>
-          </select>
-          <button className="btn btn-primary" onClick={() => handleOpenWizard(calendarData.todayStr)}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
-              <path d="M12 5v14M5 12h14"/>
-            </svg>
-            Schedule Post
-          </button>
-        </div>
-      </div>
-
       {/* VBODY */}
       <div className="vbody">
         <div className="cal-bar">
           <div className="cal-nav">
-            <button className="cal-arrow" onClick={() => setMonthOffset(p => p - 1)} title="Bulan Sebelumnya">
+            <button className="cal-arrow" onClick={() => setMonthOffset(p => p - 1)} title="Previous Month">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
                 <path d="M15 18l-6-6 6-6"/>
               </svg>
             </button>
             <div className="cal-month">{calendarData.monthName}</div>
-            <button className="cal-arrow" onClick={() => setMonthOffset(p => p + 1)} title="Bulan Berikutnya">
+            <button className="cal-arrow" onClick={() => setMonthOffset(p => p + 1)} title="Next Month">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
                 <path d="M9 18l6-6-6-6"/>
               </svg>
@@ -403,20 +462,52 @@ export default function CalendarView({
             </button>
           </div>
           <div className="cal-legend" id="cal-legend">
-            <span>
-              <i style={{ background: PLATFORMS.tiktok.color }}></i>
-              TikTok ({counts.tiktok})
-            </span>
-            <span>
-              <i style={{ background: PLATFORMS.instagram.color }}></i>
-              Instagram ({counts.instagram})
-            </span>
-            <span>
-              <i style={{ background: PLATFORMS.youtube.color }}></i>
-              YouTube ({counts.youtube})
-            </span>
+            {counts.tiktok > 0 && (
+              <span className="cal-legend-badge" style={{ color: PLATFORMS.tiktok.color }} title={`TikTok: ${counts.tiktok} scheduled`}>
+                <TikTokIcon size={14} />
+                <b>{counts.tiktok}</b>
+              </span>
+            )}
+            {counts.instagram > 0 && (
+              <span className="cal-legend-badge" style={{ color: PLATFORMS.instagram.color }} title={`Instagram: ${counts.instagram} scheduled`}>
+                <InstagramIcon size={14} />
+                <b>{counts.instagram}</b>
+              </span>
+            )}
+            {counts.youtube > 0 && (
+              <span className="cal-legend-badge" style={{ color: PLATFORMS.youtube.color }} title={`YouTube: ${counts.youtube} scheduled`}>
+                <YouTubeIcon size={14} />
+                <b>{counts.youtube}</b>
+              </span>
+            )}
+          </div>
+          <div className="md:hidden flex items-center gap-2">
+            <button className="btn btn-primary btn-sm" onClick={() => handleOpenWizard(calendarData.todayStr)}>
+              + Schedule
+            </button>
           </div>
         </div>
+
+        {posts.length === 0 && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            padding: '12px 16px',
+            background: 'rgba(56, 189, 248, 0.05)',
+            border: '1px solid rgba(56, 189, 248, 0.2)',
+            borderRadius: 'var(--r-2)',
+            marginBottom: '14px',
+            fontSize: '12.5px',
+            color: 'var(--ink)',
+            flexShrink: 0
+          }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ flexShrink: 0 }}>
+              <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>
+            </svg>
+            <span><b>No scheduled posts for this month.</b> Click any date on the calendar or use the <b>Schedule Post</b> button above to plan publishing.</span>
+          </div>
+        )}
 
         <div className="cal-grid-wrap">
           <div className="cal-dow">
@@ -446,7 +537,7 @@ export default function CalendarView({
                     {!c.isOut && !c.isPast && (
                       <button
                         className="cell-add"
-                        title="Tambah task jadwal"
+                        title="Add scheduled task"
                         onClick={(e) => { e.stopPropagation(); handleOpenWizard(c.date); }}
                       >
                         +
@@ -467,7 +558,7 @@ export default function CalendarView({
                       </button>
                     ))}
                     {dayPosts.length > 3 && (
-                      <span className="chip-more">+{dayPosts.length - 3} lainnya</span>
+                      <span className="chip-more">+{dayPosts.length - 3} more</span>
                     )}
                   </div>
                 </div>
@@ -488,7 +579,7 @@ export default function CalendarView({
                 </svg>
                 <span>{WIZ_TITLES[wizStep - 1]}</span>
               </h3>
-              <button className="cal-dlg-x" onClick={() => setWizOpen(false)}>✕</button>
+              <button className="cal-dlg-x" onClick={() => setWizOpen(false)}>&times;</button>
             </div>
             <div className="cal-wiz-nav">
               {[1, 2, 3, 4].map((n) => {
@@ -501,7 +592,13 @@ export default function CalendarView({
                     className={`cal-wiz-tab ${isOn ? 'on' : ''} ${isDone ? 'done' : ''}`}
                     onClick={() => setWizStep(n)}
                   >
-                    <span className="n">{isDone ? '✓' : n}</span>
+                    <span className="n">
+                      {isDone ? (
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+                          <polyline points="20 6 9 17 4 12"/>
+                        </svg>
+                      ) : n}
+                    </span>
                     {label}
                   </button>
                 );
@@ -512,31 +609,52 @@ export default function CalendarView({
               {wizStep === 1 && (
                 <div className="pane on">
                   <div className="cal-pane-title">
-                    <b>Pilih project sumber video</b>
-                    <span>Project aktif dan riwayat klip siap publikasi.</span>
+                    <b>Select source video project</b>
+                    <span>Active projects and ready-to-publish clip history.</span>
                   </div>
-                  <div className="cal-pick-grid">
-                    {availableProjects.map((p) => {
-                      const isSelected = activeProject.id === p.id;
-                      return (
-                        <div
-                          key={p.id}
-                          className={`cal-pick ${isSelected ? 'on' : ''}`}
-                          onClick={() => {
-                            setSelectedProjectId(p.id);
-                            setSelectedClipIndex(0);
-                          }}
-                        >
-                          <div className="cal-thumb">
-                            {p.icon || '🎙️'}
-                            <span className="dur">{p.duration}</span>
+                  {availableProjects.length > 0 ? (
+                    <div className="cal-pick-grid">
+                      {availableProjects.map((p) => {
+                        const isSelected = activeProject?.id === p.id;
+                        return (
+                          <div
+                            key={p.id}
+                            className={`cal-pick ${isSelected ? 'on' : ''}`}
+                            onClick={() => {
+                              setSelectedProjectId(p.id);
+                              setSelectedClipIndex(0);
+                            }}
+                          >
+                            <CalCardThumb
+                              thumbnail={p.thumbnail}
+                              videoUrl={p.videoUrl}
+                              title={p.name}
+                              duration={p.duration}
+                              height="106px"
+                            />
+                            <b>{p.name}</b>
+                            <small>{p.clipsCount} clips ready · {p.timeAgo}</small>
                           </div>
-                          <b>{p.name}</b>
-                          <small>{p.clipsCount} klip siap · {p.timeAgo}</small>
-                        </div>
-                      );
-                    })}
-                  </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div style={{ padding: '36px 16px', textAlign: 'center', background: 'var(--surface-2)', borderRadius: 'var(--r-2)', border: '1px dashed var(--line)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '8px' }}>
+                        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" strokeWidth="1.5">
+                          <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/>
+                          <line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/>
+                          <line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/>
+                          <line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/>
+                          <line x1="17" y1="7" x2="22" y2="7"/>
+                        </svg>
+                      </div>
+                      <b style={{ color: 'var(--ink)', fontSize: '14.5px' }}>No Video Projects Found</b>
+                      <p style={{ color: 'var(--muted)', fontSize: '13px', marginTop: '6px', maxWidth: '380px', margin: '6px auto 0' }}>
+                        No videos or processed clips in library yet. Please create clips first from the <b>Clip Generator</b> menu.
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -544,35 +662,48 @@ export default function CalendarView({
               {wizStep === 2 && (
                 <div className="pane on">
                   <div className="cal-pane-title">
-                    <b>Pilih klip vertikal 9:16</b>
-                    <span>Hasil potong otomatis dari: {activeProject.name}</span>
+                    <b>Select 9:16 vertical clip</b>
+                    <span>Auto-generated clips from: {activeProject?.name || '-'}</span>
                   </div>
-                  <div className="cal-pick-grid">
-                    {activeClips.map((c, i) => {
-                      const isSelected = selectedClipIndex === i;
-                      return (
-                        <div
-                          key={i}
-                          className={`cal-pick ${isSelected ? 'on' : ''}`}
-                          onClick={() => {
-                            setSelectedClipIndex(i);
-                            if (c.description) setWizCaption(c.description);
-                          }}
-                        >
-                          <div className="cal-thumb" style={{ height: '132px' }}>
-                            {c.thumbnail ? (
-                              <img src={c.thumbnail} alt="" className="w-full h-full object-cover rounded-xl" />
-                            ) : (
-                              <span>🎬</span>
-                            )}
-                            <span className="dur">{c.duration}</span>
+                  {activeClips.length > 0 ? (
+                    <div className="cal-pick-grid">
+                      {activeClips.map((c, i) => {
+                        const isSelected = selectedClipIndex === i;
+                        return (
+                          <div
+                            key={i}
+                            className={`cal-pick ${isSelected ? 'on' : ''}`}
+                            onClick={() => {
+                              setSelectedClipIndex(i);
+                              if (c.description) setWizCaption(c.description);
+                            }}
+                          >
+                            <CalCardThumb
+                              thumbnail={c.thumbnail}
+                              videoUrl={c.videoUrl}
+                              title={c.title}
+                              duration={c.duration}
+                              height="132px"
+                            />
+                            <b>{c.title}</b>
+                            <small>Virality Score: {c.score}</small>
                           </div>
-                          <b>{c.title}</b>
-                          <small>Virality Score: {c.score}</small>
-                        </div>
-                      );
-                    })}
-                  </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div style={{ padding: '36px 16px', textAlign: 'center', background: 'var(--surface-2)', borderRadius: 'var(--r-2)', border: '1px dashed var(--line)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '8px' }}>
+                        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" strokeWidth="1.5">
+                          <circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/>
+                        </svg>
+                      </div>
+                      <b style={{ color: 'var(--ink)', fontSize: '14.5px' }}>No Clips Ready to Schedule</b>
+                      <p style={{ color: 'var(--muted)', fontSize: '13px', marginTop: '6px' }}>
+                        This project does not have 9:16 vertical clips yet.
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -580,42 +711,57 @@ export default function CalendarView({
               {wizStep === 3 && (
                 <div className="pane on">
                   <div className="cal-pane-title">
-                    <b>Konfirmasi klip &amp; prediksi virality</b>
-                    <span>Analisis hook, flow, engagement, dan trend untuk: {activeClip.title}</span>
+                    <b>Confirm clip &amp; virality prediction</b>
+                    <span>Analyze hook, flow, engagement, and trend for: {activeClip?.title || '-'}</span>
                   </div>
-                  <div className="cal-confirm-grid">
-                    <div className="cal-preview-vid">
-                      {activeClip.videoUrl ? (
-                        <video src={activeClip.videoUrl} controls className="w-full h-full object-cover rounded-xl" />
-                      ) : (
-                        <>
-                          <span style={{ fontSize: '28px' }}>▶️</span>
-                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10.5px' }}>{activeClip.duration} · 9:16</span>
-                        </>
-                      )}
-                      <div className="cap">"{activeClip.title}"</div>
-                    </div>
-                    <div className="cal-score-box">
-                      <div className="cal-score-top">
-                        <div>
-                          <div style={{ fontSize: '10px', fontWeight: '700', letterSpacing: '1px', textTransform: 'uppercase', color: 'var(--muted)' }}>
-                            AI Virality Score
+                  {activeClip ? (
+                    <div className="cal-confirm-grid">
+                      <div className="cal-preview-vid">
+                        {activeClip.videoUrl ? (
+                          <video
+                            src={getApiUrl(activeClip.videoUrl)}
+                            poster={activeClip.thumbnail ? getApiUrl(activeClip.thumbnail) : undefined}
+                            controls
+                            className="w-full h-full object-cover rounded-xl"
+                          />
+                        ) : activeClip.thumbnail ? (
+                          <img src={getApiUrl(activeClip.thumbnail)} alt={activeClip.title || ''} className="w-full h-full object-cover rounded-xl" />
+                        ) : (
+                          <>
+                            <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor">
+                              <polygon points="5 3 19 12 5 21 5 3"/>
+                            </svg>
+                            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10.5px' }}>{formatDuration(activeClip.duration)} · 9:16</span>
+                          </>
+                        )}
+                        <div className="cap">"{activeClip.title}"</div>
+                      </div>
+                      <div className="cal-score-box">
+                        <div className="cal-score-top">
+                          <div>
+                            <div style={{ fontSize: '10px', fontWeight: '700', letterSpacing: '1px', textTransform: 'uppercase', color: 'var(--muted)' }}>
+                              AI Virality Score
+                            </div>
+                            <div className="cal-score-big">{activeClip.score}<span style={{ fontSize: '13px', color: 'var(--muted)' }}>/100</span></div>
                           </div>
-                          <div className="cal-score-big">{activeClip.score}<span style={{ fontSize: '13px', color: 'var(--muted)' }}>/100</span></div>
+                          <span className="badge ok">High Virality Potential</span>
                         </div>
-                        <span className="badge ok">Potensi trending tinggi</span>
-                      </div>
-                      <div className="cal-score-dims">
-                        <div><b>A-</b><small>Hook</small></div>
-                        <div><b>A</b><small>Flow</small></div>
-                        <div><b>A+</b><small>Engagement</small></div>
-                        <div><b>A</b><small>Trend</small></div>
-                      </div>
-                      <div className="cal-insight">
-                        💡 <b>AI Insight:</b> Hook 3 detik pertama kuat — pacing transisi cepat menjaga retensi penonton hingga akhir video.
+                        <div className="cal-score-dims">
+                          <div><b>A-</b><small>Hook</small></div>
+                          <div><b>A</b><small>Flow</small></div>
+                          <div><b>A+</b><small>Engagement</small></div>
+                          <div><b>A</b><small>Trend</small></div>
+                        </div>
+                        <div className="cal-insight">
+                          <b>AI Insight:</b> Strong 3-second hook — rapid transition pacing sustains viewer retention through the end.
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div style={{ padding: '36px 16px', textAlign: 'center', color: 'var(--muted)' }}>
+                      Please select a clip first in the previous step.
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -623,28 +769,43 @@ export default function CalendarView({
               {wizStep === 4 && (
                 <div className="pane on">
                   <div className="cal-f-row">
-                    <span className="cal-f-label">Channel tujuan (multi-select)</span>
+                    <span className="cal-f-label">Target Channels (multi-select)</span>
                     <div className="cal-pill-row">
                       <button
                         type="button"
                         className={`cal-pill ${wizChannels.tiktok ? 'on' : ''}`}
                         onClick={() => setWizChannels(p => ({ ...p, tiktok: !p.tiktok }))}
                       >
-                        {wizChannels.tiktok ? '✓' : ''} TikTok · @shortscraft_id
+                        {wizChannels.tiktok ? (
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" style={{ display: 'inline', marginRight: '4px' }}>
+                            <polyline points="20 6 9 17 4 12"/>
+                          </svg>
+                        ) : ''}
+                        TikTok · @shortscraft_id
                       </button>
                       <button
                         type="button"
                         className={`cal-pill ${wizChannels.instagram ? 'on' : ''}`}
                         onClick={() => setWizChannels(p => ({ ...p, instagram: !p.instagram }))}
                       >
-                        {wizChannels.instagram ? '✓' : ''} Instagram · @shortscraft.official
+                        {wizChannels.instagram ? (
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" style={{ display: 'inline', marginRight: '4px' }}>
+                            <polyline points="20 6 9 17 4 12"/>
+                          </svg>
+                        ) : ''}
+                        Instagram · @shortscraft.official
                       </button>
                       <button
                         type="button"
                         className={`cal-pill ${wizChannels.youtube ? 'on' : ''}`}
                         onClick={() => setWizChannels(p => ({ ...p, youtube: !p.youtube }))}
                       >
-                        {wizChannels.youtube ? '✓' : ''} YouTube · ShortsCraft Studio
+                        {wizChannels.youtube ? (
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" style={{ display: 'inline', marginRight: '4px' }}>
+                            <polyline points="20 6 9 17 4 12"/>
+                          </svg>
+                        ) : ''}
+                        YouTube · ShortsCraft Studio
                       </button>
                     </div>
                   </div>
@@ -656,11 +817,11 @@ export default function CalendarView({
                         type="button"
                         style={{ fontSize: '11px', fontWeight: '700', color: 'var(--accent)', background: 'none', border: 'none', cursor: 'pointer' }}
                         onClick={() => {
-                          setWizCaption(`${activeClip.title} 🔥\n\nSimak video selengkapnya dan bagikan ke temanmu! 🚀\n\n#ShortsCraft #ViralShorts #AICreator`);
-                          showToast('AI Caption digenerate ulang!');
+                          setWizCaption(`${activeClip.title}\n\nCheck out the full video and share it with your audience!\n\n#ShortsCraft #ViralShorts #AICreator`);
+                          showToast('AI Caption regenerated!');
                         }}
                       >
-                        ✨ Regenerate AI Caption
+                        Regenerate AI Caption
                       </button>
                     </div>
                     <textarea
@@ -670,19 +831,19 @@ export default function CalendarView({
                     />
                     <div className="cal-ta-foot">
                       <div className="cal-tags">
-                        <span className="cal-tag">#TipsMiliarder</span>
-                        <span className="cal-tag">#BisnisOnline</span>
+                        <span className="cal-tag">#ViralShorts</span>
+                        <span className="cal-tag">#CreatorEconomy</span>
                         <span className="cal-tag">#AIVideoStudio</span>
                       </div>
                       <span style={{ fontFamily: 'var(--font-mono)' }}>
-                        {wizCaption.length.toLocaleString('id-ID')} / 2.200
+                        {wizCaption.length.toLocaleString('en-US')} / 2,200
                       </span>
                     </div>
                   </div>
 
                   <div className="cal-dt-row">
                     <div className="cal-f-row">
-                      <span className="cal-f-label">Tanggal tayang</span>
+                      <span className="cal-f-label">Publish Date</span>
                       <input
                         type="date"
                         className="cal-in"
@@ -691,26 +852,28 @@ export default function CalendarView({
                       />
                     </div>
                     <div className="cal-f-row">
-                      <span className="cal-f-label">Jam posting</span>
+                      <span className="cal-f-label">Publish Time</span>
                       <input
                         type="time"
                         className="cal-in"
                         value={wizTime}
-                        onChange={(e) => setWizTime(e.target.value)}
+                        onChange={(e) => setWizTime(e.target.value ? e.target.value.slice(0, 5) : '12:00')}
                       />
                     </div>
                     <div className="cal-f-row">
-                      <span className="cal-f-label">Zona waktu</span>
-                      <select
-                        className="cal-in"
+                      <span className="cal-f-label">Timezone</span>
+                      <CustomSelect
+                        triggerClassName="cal-in"
                         value={timezone}
                         onChange={(e) => setTimezone(e.target.value)}
+                        size="sm"
+                        aria-label="Timezone"
                       >
                         <option>GMT+07:00 · Jakarta</option>
                         <option>GMT+08:00 · Singapore</option>
                         <option>UTC</option>
                         <option>GMT-04:00 · New York</option>
-                      </select>
+                      </CustomSelect>
                     </div>
                   </div>
                 </div>
@@ -723,14 +886,18 @@ export default function CalendarView({
                 style={{ visibility: wizStep > 1 ? 'visible' : 'hidden' }}
                 disabled={isSubmitting}
               >
-                ← Kembali
+                ← Back
               </button>
               <div className="grp">
                 <button className="btn btn-ghost" onClick={() => setWizOpen(false)} disabled={isSubmitting}>
-                  Batal
+                  Cancel
                 </button>
-                <button className="btn btn-primary" onClick={handleWizNext} disabled={isSubmitting}>
-                  <span>{isSubmitting ? 'Menjadwalkan...' : WIZ_NEXTLBL[wizStep - 1]}</span>
+                <button
+                  className="btn btn-primary"
+                  onClick={handleWizNext}
+                  disabled={isSubmitting || (wizStep === 1 && availableProjects.length === 0) || (wizStep === 2 && activeClips.length === 0)}
+                >
+                  <span>{isSubmitting ? 'Scheduling...' : WIZ_NEXTLBL[wizStep - 1]}</span>
                 </button>
               </div>
             </div>
@@ -743,13 +910,15 @@ export default function CalendarView({
         <div className="cal-overlay" onClick={() => setDetailOpen(false)}>
           <div className="cal-dialog" style={{ maxWidth: '470px' }} onClick={(e) => e.stopPropagation()}>
             <div className="cal-dlg-head">
-              <h3>Task Posting Terjadwal</h3>
-              <button className="cal-dlg-x" onClick={() => setDetailOpen(false)}>✕</button>
+              <h3>Scheduled Publishing Task</h3>
+              <button className="cal-dlg-x" onClick={() => setDetailOpen(false)}>&times;</button>
             </div>
             <div className="cal-dlg-body">
               <div style={{ display: 'flex', alignItems: 'center', gap: '11px', background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 'var(--r-2)', padding: '12px' }}>
-                <div style={{ width: '40px', height: '40px', borderRadius: 'var(--r-1)', background: '#0f172a', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '19px', flexShrink: 0 }}>
-                  🎬
+                <div style={{ width: '40px', height: '40px', borderRadius: 'var(--r-1)', background: '#0f172a', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', flexShrink: 0 }}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <polygon points="5 3 19 12 5 21 5 3"/>
+                  </svg>
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: '700', fontSize: '13px', color: 'var(--ink-strong)' }}>
@@ -759,25 +928,33 @@ export default function CalendarView({
                     {PLATFORMS[detailPost.platform]?.label || 'Social'} · {detailPost.time}
                   </div>
                 </div>
-                <span className="badge ok">Scheduled</span>
+                {detailPost.status === 'published' ? (
+                  <span className="badge ok">Published</span>
+                ) : detailPost.status === 'publishing' ? (
+                  <span className="badge" style={{ background: 'rgba(2,132,199,.15)', color: '#0284c7' }}>Publishing...</span>
+                ) : detailPost.status === 'failed' ? (
+                  <span className="badge danger" title={detailPost.error || 'Publishing failed'}>Failed</span>
+                ) : (
+                  <span className="badge ok">Scheduled</span>
+                )}
               </div>
               <div className="cal-f-row">
-                <span className="cal-f-label">Caption yang akan diposting</span>
+                <span className="cal-f-label">Scheduled Post Caption</span>
                 <div style={{ background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 'var(--r-2)', padding: '10px 12px', fontSize: '11.5px', lineHeight: 1.55, color: 'var(--ink)' }}>
-                  {detailPost.caption || '"3 Rahasia gila bikin 10 video shorts viral dari 1 video panjang tanpa ribet edit seharian! Simak tutorial lengkapnya…"'}
+                  {detailPost.caption || '"Secrets to creating 10 viral short videos from 1 long video! Watch the full breakdown…"'}
                 </div>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--muted)' }}>
                 <span>Target: <b style={{ color: 'var(--ink-strong)' }}>{detailPost.date} · {detailPost.time}</b></span>
-                <span>TZ: <b style={{ color: 'var(--ink-strong)' }}>Asia/Jakarta</b></span>
+                <span>TZ: <b style={{ color: 'var(--ink-strong)' }}>{detailPost.raw?.timezone || timezone.split('·')[0].trim()}</b></span>
               </div>
             </div>
             <div className="cal-dlg-foot">
               <button className="btn btn-danger" onClick={handleCancelTask}>
-                Batalkan Jadwal
+                Cancel Schedule
               </button>
               <button className="btn btn-ghost" onClick={() => setDetailOpen(false)}>
-                Tutup
+                Close
               </button>
             </div>
           </div>

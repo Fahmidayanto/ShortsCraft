@@ -25,7 +25,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request, Header, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, RedirectResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel
 from s3_uploader import upload_job_artifacts, list_all_clips, upload_actor_to_s3, list_actor_gallery, upload_video_to_gallery, list_video_gallery
@@ -487,11 +487,6 @@ def _canonical_clip_file(output_dir, base_name, index):
     """
     clean = f"{base_name}_clip_{index + 1}.mp4"
     try:
-        # subtitled_*_{clean} also matches subtitled_<ts>_recut_<ts>_{clean}
-        # and subtitled_<ts>_hooked_<ts>_{clean}, i.e. captioned recuts and
-        # captioned hooks; the bare recut_/hooked_/hook_ patterns cover
-        # derivations that shipped uncaptioned (hook_ is the legacy manual-
-        # hook prefix, kept so old jobs still resolve).
         derived = (glob.glob(os.path.join(output_dir, f"subtitled_*_{clean}"))
                    + glob.glob(os.path.join(output_dir, f"recut_*_{clean}"))
                    + glob.glob(os.path.join(output_dir, f"hooked_*_{clean}"))
@@ -499,6 +494,11 @@ def _canonical_clip_file(output_dir, base_name, index):
     except Exception:
         derived = []
     if not derived:
+        if os.path.exists(os.path.join(output_dir, clean)):
+            return clean
+        temps = glob.glob(os.path.join(output_dir, f"temp_*_clip_{index + 1}.mp4"))
+        if temps and os.path.exists(temps[0]):
+            return os.path.basename(temps[0])
         return clean
     # Highest timestamp wins — that's the most recent styling.
     return os.path.basename(max(derived, key=os.path.getmtime))
@@ -569,6 +569,26 @@ def _reapply_captions(job_id, clip_index, video_path):
         return None
 
 
+def _get_project_timestamp(job_dir: str) -> str:
+    """Retrieve reliable creation timestamp of a project based on its metadata or earliest clip."""
+    if not job_dir or not os.path.isdir(job_dir):
+        return datetime.now(timezone.utc).isoformat()
+    meta_files = glob.glob(os.path.join(job_dir, "*_metadata.json"))
+    if meta_files and os.path.isfile(meta_files[0]):
+        mtime = os.path.getmtime(meta_files[0])
+        return datetime.fromtimestamp(mtime, timezone.utc).isoformat()
+    clip_files = glob.glob(os.path.join(job_dir, "*_clip_1.mp4"))
+    if clip_files and os.path.isfile(clip_files[0]):
+        mtime = os.path.getmtime(clip_files[0])
+        return datetime.fromtimestamp(mtime, timezone.utc).isoformat()
+    try:
+        stat = os.stat(job_dir)
+        ctime = min(stat.st_ctime, stat.st_mtime)
+        return datetime.fromtimestamp(ctime, timezone.utc).isoformat()
+    except Exception:
+        return datetime.now(timezone.utc).isoformat()
+
+
 def _recover_jobs_from_disk():
     """Rebuild completed jobs from OUTPUT_DIR after a restart (issue #46 / #18).
 
@@ -595,10 +615,18 @@ def _recover_jobs_from_disk():
             base_name = os.path.basename(json_files[0]).replace('_metadata.json', '')
             clips = data.get('shorts', [])
             for i, clip in enumerate(clips):
+                clip_filename = _canonical_clip_file(job_path, base_name, i)
                 if not clip.get('video_url'):
-                    clip['video_url'] = (
-                        f"/videos/{job_id}/"
-                        f"{_canonical_clip_file(job_path, base_name, i)}")
+                    clip['video_url'] = f"/videos/{job_id}/{clip_filename}"
+                thumb_path = os.path.join(job_path, f"thumb_clip_{i + 1}.jpg")
+                if not os.path.isfile(thumb_path) or os.path.getsize(thumb_path) == 0:
+                    mp4_full = os.path.join(job_path, clip_filename) if clip_filename else None
+                    thumb = _get_or_create_thumbnail(job_path, job_id, i, mp4_full)
+                    clip['thumbnail_url'] = thumb or f"/videos/{job_id}/thumb_clip_{i + 1}.jpg"
+                elif not clip.get('thumbnail_url'):
+                    clip['thumbnail_url'] = f"/videos/{job_id}/thumb_clip_{i + 1}.jpg"
+                if clip.get('end') is not None and clip.get('start') is not None:
+                    clip['duration'] = round(float(clip['end']) - float(clip['start']), 2)
             owner = None
             owner_path = os.path.join(job_path, ".owner")
             if os.path.exists(owner_path):
@@ -610,6 +638,7 @@ def _recover_jobs_from_disk():
                 'logs': ["♻️ Job recovered from disk after server restart."],
                 'output_dir': job_path,
                 'user_id': owner,
+                'created_at': _get_project_timestamp(job_path),
                 'result': {'clips': clips, 'cost_analysis': data.get('cost_analysis')},
             }
             recovered += 1
@@ -1644,6 +1673,11 @@ async def lifespan(app: FastAPI):
     # Start worker and cleanup
     worker_task = asyncio.create_task(process_queue())
     cleanup_task = asyncio.create_task(cleanup_jobs())
+    try:
+        from social_scheduler import start_social_scheduler_loop
+        asyncio.create_task(start_social_scheduler_loop())
+    except Exception as _sched_err:
+        print(f"⚠️  Could not start social scheduler: {_sched_err}")
     if BILLING_ENABLED:
         await cloud.setup_async(app, keep_reservation_ids=_resumed_reservation_ids)
         # Account erasure lives in cloud/, which can't import app.py; hand it the
@@ -1985,8 +2019,16 @@ async def run_job(job_id, job_data):
                 cost_analysis = data.get('cost_analysis')
 
                 for i, clip in enumerate(clips):
-                     clip_filename = _canonical_clip_file(output_dir, base_name, i)
-                     clip['video_url'] = f"/videos/{job_id}/{clip_filename}"
+                    clip_filename = _canonical_clip_file(output_dir, base_name, i)
+                    clip['video_url'] = f"/videos/{job_id}/{clip_filename}"
+                    mp4_full = os.path.join(output_dir, clip_filename) if clip_filename else None
+                    thumb = _get_or_create_thumbnail(output_dir, job_id, i, mp4_full)
+                    clip['thumbnail_url'] = thumb or f"/videos/{job_id}/thumb_clip_{i + 1}.jpg"
+                    if clip.get('end') is not None and clip.get('start') is not None:
+                        clip['duration'] = round(float(clip['end']) - float(clip['start']), 2)
+                
+                # Pre-generate 16:9 landscape cover for the project
+                _get_or_create_landscape_cover(output_dir, job_id)
                 
                 jobs[job_id]['result'] = {'clips': clips, 'cost_analysis': cost_analysis}
             else:
@@ -2103,6 +2145,352 @@ async def test_llm_endpoint(req: LLMTestRequest):
             }, status_code=400)
     except Exception as e:
         return JSONResponse({"ok": False, "error": f"Connection failed: {str(e)}"}, status_code=400)
+
+class CaptionGenerateRequest(BaseModel):
+    job_id: Optional[str] = None
+    clip_index: Optional[int] = None
+    start: Optional[float] = None
+    end: Optional[float] = None
+    transcript: Optional[str] = None
+    clip_title: Optional[str] = None
+    viral_hook: Optional[str] = None
+    current_caption: Optional[str] = None
+    provider: Optional[str] = None
+    base_url: Optional[str] = None
+    model: Optional[str] = None
+    api_key: Optional[str] = None
+
+def _extract_clip_transcript(
+    job_id: Optional[str],
+    start: Optional[float] = None,
+    end: Optional[float] = None,
+    clip_index: Optional[int] = None
+) -> str:
+    """Extract spoken dialogue segment from job metadata based on clip timestamps or clip index."""
+    if not job_id:
+        return ""
+    candidates = [
+        os.path.join(OUTPUT_DIR, job_id),
+        os.path.join(OUTPUT_DIR, f"saas_{job_id}"),
+        os.path.join("output", job_id),
+        os.path.join("output", f"saas_{job_id}"),
+    ]
+    job_dir = None
+    for cand in candidates:
+        if os.path.isdir(cand):
+            job_dir = cand
+            break
+    if not job_dir:
+        return ""
+
+    meta_files = glob.glob(os.path.join(job_dir, "*_metadata.json"))
+    if not meta_files:
+        return ""
+
+    try:
+        with open(meta_files[0], "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return ""
+
+    shorts = data.get("shorts") or []
+    target_start = start
+    target_end = end
+
+    if (target_start is None or target_end is None) and clip_index is not None:
+        if 0 <= clip_index < len(shorts):
+            target_start = shorts[clip_index].get("start")
+            target_end = shorts[clip_index].get("end")
+
+    transcript_obj = data.get("transcript") or {}
+    segments = []
+    if isinstance(transcript_obj, dict):
+        segments = transcript_obj.get("segments") or []
+
+    if not segments:
+        chk_path = os.path.join(job_dir, ".transcript_checkpoint.json")
+        if os.path.exists(chk_path):
+            try:
+                with open(chk_path, "r", encoding="utf-8") as f:
+                    chk_data = json.load(f)
+                    if isinstance(chk_data, dict):
+                        segments = chk_data.get("segments") or []
+            except Exception:
+                pass
+
+    if segments and target_start is not None and target_end is not None:
+        matched = []
+        try:
+            ts = float(target_start)
+            te = float(target_end)
+            for seg in segments:
+                s_s = float(seg.get("start", 0))
+                s_e = float(seg.get("end", 0))
+                if s_e >= ts and s_s <= te:
+                    txt = (seg.get("text") or "").strip()
+                    if txt:
+                        matched.append(txt)
+            if matched:
+                return " ".join(matched)
+        except Exception:
+            pass
+
+    if isinstance(transcript_obj, dict) and transcript_obj.get("text"):
+        return transcript_obj.get("text", "").strip()
+    return ""
+
+def _build_fallback_caption(req: CaptionGenerateRequest, resolved_transcript: str = "") -> str:
+    title = re.sub(r'#\S+', '', req.clip_title or "Key Insight").strip()
+    hook = re.sub(r'#\S+', '', req.viral_hook or "").strip()
+    
+    # Check topic keywords
+    combined = f"{title} {req.current_caption or ''} {resolved_transcript or ''}".lower()
+    if any(k in combined for k in ("sehat", "kencing", "ginjal", "darah", "medis", "dokter", "protein", "busa", "urin", "nyamuk", "kulit", "prurigo")):
+        icon1, icon2 = "⚠️", "🩺"
+        tags = ["#Kesehatan", "#EdukasiKesehatan", "#TipsSehat", "#FaktaKesehatan", "#Dokter", "#InfoMedis"]
+    elif any(k in combined for k in ("uang", "bisnis", "karir", "finansial", "kerja", "saham", "cuan", "investasi")):
+        icon1, icon2 = "💡", "📈"
+        tags = ["#Bisnis", "#Finansial", "#EdukasiFinansial", "#Karir", "#TipsSukses", "#Cuan"]
+    elif any(k in combined for k in ("tech", "ai", "coding", "software", "komputer", "aplikasi")):
+        icon1, icon2 = "⚡", "💻"
+        tags = ["#Tech", "#ArtificialIntelligence", "#Productivity", "#Innovation", "#Shorts", "#TipsTech"]
+    else:
+        icon1, icon2 = "💡", "✨"
+        tags = ["#Shorts", "#Viral", "#Edukasi", "#Wawasan", "#Informasi", "#FaktaMenarik"]
+
+    opening_hook = f"{icon1} {hook}" if hook else f"{icon1} {title}: simak faktanya!"
+    
+    # Prefer existing polished Studio Clip AI description over raw Whisper transcript
+    if req.current_caption:
+        base_insight = re.sub(r'#\S+', '', req.current_caption).strip()
+        base_insight = re.sub(r'\s+', ' ', base_insight)
+        if len(base_insight) > 110:
+            base_insight = base_insight[:107] + "..."
+        summary = f"{base_insight} {icon2}"
+    elif resolved_transcript:
+        words = resolved_transcript.split()
+        sample = " ".join(words[:18])
+        if not sample.endswith((".", "!", "?")):
+            sample += "..."
+        summary = f"{sample} {icon2}"
+    else:
+        summary = f"Simak fakta dan penjelasan penting seputar {title}. {icon2}"
+        
+    caption_lines = [
+        opening_hook,
+        summary,
+        "",
+        " ".join(tags[:5])
+    ]
+    raw_fallback = "\n".join(caption_lines).strip()
+    return _trim_caption_to_limit(raw_fallback, max_chars=300)
+
+
+def _trim_caption_to_limit(text: str, max_chars: int = 300) -> str:
+    """Ensure social caption never exceeds max_chars while preserving clean layout and hashtags."""
+    text = (text or "").strip()
+    if not text or len(text) <= max_chars:
+        return text
+
+    # Extract trailing hashtags block
+    tags = re.findall(r'#\w+', text)
+    selected_tags = tags[:5] if tags else []
+    tags_str = " ".join(selected_tags)
+
+    # Strip hashtags from body
+    body = re.sub(r'(?:^|\n)\s*(?:#\w+\s*)+$', '', text).strip()
+    body = re.sub(r'#\w+\s*', '', body).strip()
+
+    budget = max_chars - (len(tags_str) + 2 if tags_str else 0)
+    if budget <= 30:
+        return (text[:max_chars - 3] + "...").strip()
+
+    if len(body) > budget:
+        truncated = body[:budget].rstrip()
+        last_punct = max(truncated.rfind('.'), truncated.rfind('!'), truncated.rfind('?'))
+        if last_punct > budget // 2:
+            body = truncated[:last_punct + 1].strip()
+        else:
+            last_space = truncated.rfind(' ')
+            if last_space > 0:
+                body = truncated[:last_space].rstrip(",;:-") + "..."
+            else:
+                body = truncated[:budget - 3] + "..."
+
+    if tags_str:
+        return f"{body}\n\n{tags_str}".strip()
+    return body.strip()
+
+
+@app.post("/api/caption/generate")
+async def generate_caption_endpoint(req: CaptionGenerateRequest):
+    """Generate high-converting social caption using registered LLM with tasteful emojis, compact spacing, and zero CTA."""
+    base_url = (req.base_url or os.environ.get("LLM_BASE_URL") or os.environ.get("OPENAI_BASE_URL") or llm_backend.base_url() or "").strip().rstrip("/")
+    api_key = (req.api_key or os.environ.get("LLM_API_KEY") or os.environ.get("OPENAI_API_KEY") or "").strip()
+    model = (req.model or os.environ.get("LLM_MODEL") or llm_backend.model_name() or "gpt-5.6-sol").strip()
+    groq_key = (os.environ.get("GROQ_API_KEY") or "").strip()
+
+    explicit_provider = (req.provider or os.environ.get("LLM_PROVIDER") or "").strip().lower()
+    if explicit_provider in ("openai", "ollama", "local", "openai-compatible"):
+        provider = "openai"
+    elif explicit_provider == "gemini":
+        provider = "gemini" if not base_url else "openai"
+    else:
+        provider = "openai" if base_url else "gemini"
+
+    # Translate localhost to host.docker.internal when running in Docker
+    is_docker = os.path.exists("/.dockerenv") or bool(os.environ.get("RUNNING_IN_DOCKER"))
+    if is_docker and base_url:
+        for local_host in ("localhost", "127.0.0.1"):
+            if f"://{local_host}" in base_url:
+                base_url = base_url.replace(f"://{local_host}", "://host.docker.internal")
+
+    # Resolve exact clip transcript from job metadata if missing
+    resolved_transcript = (req.transcript or "").strip()
+    if not resolved_transcript and req.job_id:
+        resolved_transcript = _extract_clip_transcript(req.job_id, req.start, req.end, req.clip_index)
+
+    system_prompt = (
+        "You are an elite short-form video copywriter for TikTok, Instagram Reels, and YouTube Shorts.\n"
+        "Your task is to write a FRESH, SHORT, PUNCHY caption in natural Indonesian (Bahasa Indonesia) based on the video context.\n\n"
+        "STRICT CHARACTER LIMIT (MAX 200 - 300 CHARACTERS TOTAL):\n"
+        "- The ENTIRE caption (Hook + Insight + Hashtags) MUST be between 200 and 300 characters total. Do NOT exceed 300 characters under any circumstance.\n\n"
+        "CREATIVE COPYWRITING RULES:\n"
+        "1. Synthesize and write ORIGINAL, clever copy. Do NOT copy raw transcript speech words verbatim.\n"
+        "2. Hook: 1 sharp, captivating line (max 8-10 words) with 1 relevant emoji (e.g. ⚠️, 🩺, 💡, 🦟, 🔍).\n"
+        "3. Insight: 1-2 brief punchy sentences (15-22 words total) explaining the core insight or surprising fact + 1 emoji.\n"
+        "4. ZERO CTA: Strictly omit any call-to-action like 'simpan dan bagikan', 'follow', 'share', etc.\n"
+        "5. Spacing: Compact layout! Single newline between Hook and Insight, followed by exactly ONE blank line before the hashtags.\n"
+        "6. Hashtags: 4 to 5 specific, highly relevant hashtags matching the topic (e.g. #prurigo #darahmanis #kulitsehat #faktakesehatan).\n\n"
+        "CREATIVE VARIATION:\n"
+        "- Generate a unique angle each time (e.g. mythbuster perspective, surprising medical fact, relatable situation, or curiosity gap).\n"
+        "- Output clean plain text directly. No thinking blocks, no markdown quotes, no character count annotations."
+    )
+
+    clip_context = []
+    if req.clip_title:
+        clip_context.append(f"Title: {req.clip_title}")
+    if req.viral_hook:
+        clip_context.append(f"Original Hook: {req.viral_hook}")
+    if resolved_transcript:
+        clip_context.append(f"Spoken Dialogue: {resolved_transcript}")
+    elif req.current_caption:
+        clean_draft = re.sub(r'#\S+', '', req.current_caption).strip()
+        clip_context.append(f"Topic Context: {clean_draft}")
+    
+    user_prompt = (
+        "Video Clip Context:\n"
+        + "\n".join(clip_context)
+        + "\n\nWrite a FRESH, creative, and ultra-compact viral caption in Bahasa Indonesia now. "
+        "STRICT LENGTH: Max 200-300 characters total. Hook (max 10 words) + 1-2 brief sentences insight + 4-5 hashtags. No CTA. Keep spacing tight."
+    )
+
+    raw_text = ""
+    try:
+        if provider == "gemini" and not base_url:
+            gem_key = api_key or os.environ.get("GEMINI_API_KEY")
+            if gem_key:
+                from google import genai
+                client = genai.Client(api_key=gem_key)
+                resp = client.models.generate_content(
+                    model=model or "gemini-2.5-flash",
+                    contents=f"{system_prompt}\n\n{user_prompt}"
+                )
+                raw_text = resp.text or ""
+        elif base_url:
+            headers = {"Content-Type": "application/json"}
+            if api_key:
+                headers["Authorization"] = f"Bearer {api_key}"
+            else:
+                headers["Authorization"] = "Bearer ollama"
+
+            import httpx
+            async with httpx.AsyncClient(timeout=25.0) as http_client:
+                payload = {
+                    "model": model or "llama3.1:8b",
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt}
+                    ],
+                    "temperature": 0.85,
+                    "max_tokens": 250,
+                }
+                resp = await http_client.post(f"{base_url}/chat/completions", json=payload, headers=headers)
+                if resp.status_code < 400:
+                    data = resp.json()
+                    choices = data.get("choices") or []
+                    if choices:
+                        msg = choices[0].get("message") or {}
+                        raw_text = msg.get("content") or choices[0].get("text") or ""
+    except Exception as e:
+        print(f"LLM caption generation attempt failed: {e}")
+
+    # Fallback to high-speed Groq inference if main LLM was unavailable or failed
+    if not raw_text and groq_key:
+        try:
+            import httpx
+            headers = {"Content-Type": "application/json", "Authorization": f"Bearer {groq_key}"}
+            payload = {
+                "model": "qwen/qwen3.8-27b",
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt}
+                ],
+                "temperature": 0.85,
+                "max_tokens": 250,
+            }
+            async with httpx.AsyncClient(timeout=15.0) as groq_client:
+                resp = await groq_client.post("https://api.groq.com/openai/v1/chat/completions", json=payload, headers=headers)
+                if resp.status_code < 400:
+                    data = resp.json()
+                    choices = data.get("choices") or []
+                    if choices:
+                        msg = choices[0].get("message") or {}
+                        raw_text = msg.get("content") or choices[0].get("text") or ""
+        except Exception as e:
+            print(f"Groq caption generation attempt failed: {e}")
+
+    if not raw_text:
+        final_caption = _build_fallback_caption(req, resolved_transcript)
+    else:
+        # Strip thinking tags from reasoning models
+        cleaned = re.sub(r'<think>.*?</think>', '', raw_text, flags=re.DOTALL).strip()
+        if cleaned.startswith("```") and cleaned.endswith("```"):
+            cleaned = re.sub(r"^```[a-zA-Z]*\n?", "", cleaned)
+            cleaned = re.sub(r"\n?```$", "", cleaned).strip()
+
+        # Enforce compact spacing
+        cleaned = re.sub(r'\n{3,}', '\n\n', cleaned)
+
+        # Safety guard: ensure 4-5 hashtags
+        existing_tags = re.findall(r'#\w+', cleaned)
+        if len(existing_tags) < 4:
+            lower_ctx = f"{req.clip_title or ''} {resolved_transcript}".lower()
+            if any(k in lower_ctx for k in ("sehat", "kencing", "ginjal", "darah", "medis", "dokter", "protein", "busa", "urin")):
+                supplemental = ["#Kesehatan", "#EdukasiKesehatan", "#TipsSehat", "#FaktaKesehatan", "#Dokter"]
+            elif any(k in lower_ctx for k in ("uang", "bisnis", "karir", "finansial", "kerja", "saham", "cuan", "investasi")):
+                supplemental = ["#Bisnis", "#Finansial", "#EdukasiFinansial", "#Karir", "#TipsSukses"]
+            elif any(k in lower_ctx for k in ("tech", "ai", "coding", "software", "komputer", "aplikasi")):
+                supplemental = ["#Tech", "#ArtificialIntelligence", "#Productivity", "#Innovation", "#TipsTech"]
+            else:
+                supplemental = ["#Shorts", "#Viral", "#Edukasi", "#Wawasan", "#FaktaMenarik"]
+
+            for tag in supplemental:
+                if tag.lower() not in [t.lower() for t in existing_tags]:
+                    existing_tags.append(tag)
+                if len(existing_tags) >= 5:
+                    break
+            text_without_tags = re.sub(r'(?:^|\n)\s*(?:#\w+\s*)+$', '', cleaned).strip()
+            cleaned = f"{text_without_tags}\n\n{' '.join(existing_tags[:5])}"
+
+        # Strictly enforce max 300 characters limit
+        final_caption = _trim_caption_to_limit(cleaned, max_chars=300)
+        if not final_caption:
+            final_caption = _build_fallback_caption(req, resolved_transcript)
+
+    return {"ok": True, "caption": final_caption}
+
+
 
 async def _probe_youtube_quality(url: str) -> dict:
     """Run quality_probe.py in a worker thread; {} on any failure (fail-open)."""
@@ -2699,6 +3087,7 @@ async def process_endpoint(
         'cmd': cmd,
         'env': env,
         'output_dir': job_output_dir,
+        'created_at': datetime.now(timezone.utc).isoformat(),
         'attestation': attestation,
         'user_id': user_id,
         'reservation_id': reservation_id,
@@ -2851,6 +3240,11 @@ def _locate_source(job_id: str):
                 candidate = os.path.join(OUTPUT_DIR, job_id, os.path.basename(name))
                 if os.path.exists(candidate):
                     return candidate
+        job_dir = os.path.join(OUTPUT_DIR, job_id)
+        if os.path.isdir(job_dir):
+            for f in os.listdir(job_dir):
+                if f.endswith('.mp4') and not f.startswith('clip_') and not f.startswith('subtitled_') and not f.startswith('hook_'):
+                    return os.path.join(job_dir, f)
     except Exception:
         pass
     return None
@@ -3136,34 +3530,197 @@ def _get_or_create_thumbnail(job_dir: str, jid: str, clip_idx: int, mp4_path: Op
         return None
     thumb_name = f"thumb_clip_{clip_idx + 1}.jpg"
     thumb_path = os.path.join(job_dir, thumb_name)
-    if os.path.isfile(thumb_path):
+    if os.path.isfile(thumb_path) and os.path.getsize(thumb_path) > 0:
         return f"/videos/{jid}/{thumb_name}"
 
     existing = glob.glob(os.path.join(job_dir, f"*_clip_{clip_idx + 1}*.jpg"))
-    if existing:
+    if existing and os.path.getsize(existing[0]) > 0:
         return f"/videos/{jid}/{os.path.basename(existing[0])}"
 
+    # 1. Locate clip MP4 in job_dir if not supplied
     if not mp4_path or not os.path.isfile(mp4_path):
-        return None
+        subs = glob.glob(os.path.join(job_dir, f"subtitled_*_clip_{clip_idx + 1}.mp4"))
+        if subs and os.path.isfile(subs[0]):
+            mp4_path = subs[0]
+        else:
+            cands = [
+                f for f in glob.glob(os.path.join(job_dir, f"*_clip_{clip_idx + 1}.mp4"))
+                if not os.path.basename(f).startswith("temp_")
+            ]
+            if cands and os.path.isfile(cands[0]):
+                mp4_path = cands[0]
+            else:
+                any_cands = glob.glob(os.path.join(job_dir, f"*_clip_{clip_idx + 1}.mp4"))
+                if any_cands and os.path.isfile(any_cands[0]):
+                    mp4_path = any_cands[0]
+                else:
+                    temps = glob.glob(os.path.join(job_dir, f"temp_*_clip_{clip_idx + 1}.mp4"))
+                    if temps and os.path.isfile(temps[0]):
+                        mp4_path = temps[0]
 
-    try:
-        import cv2
-        cap = cv2.VideoCapture(mp4_path)
-        cap.set(cv2.CAP_PROP_POS_MSEC, 500)
-        ok, frame = cap.read()
-        if not ok:
-            cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+    # 2. Extract frame from the clip MP4 directly
+    if mp4_path and os.path.isfile(mp4_path):
+        try:
+            import cv2
+            cap = cv2.VideoCapture(mp4_path)
+            cap.set(cv2.CAP_PROP_POS_MSEC, 500)
             ok, frame = cap.read()
-        cap.release()
-        if ok and frame is not None:
-            h, w = frame.shape[:2]
-            if w > 480:
-                nh = int(h * (480.0 / w))
-                frame = cv2.resize(frame, (480, nh))
-            cv2.imwrite(thumb_path, frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
-            return f"/videos/{jid}/{thumb_name}"
+            if not ok:
+                cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                ok, frame = cap.read()
+            cap.release()
+            if ok and frame is not None:
+                h, w = frame.shape[:2]
+                if w > 480:
+                    nh = int(h * (480.0 / w))
+                    frame = cv2.resize(frame, (480, nh))
+                cv2.imwrite(thumb_path, frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
+                if os.path.isfile(thumb_path) and os.path.getsize(thumb_path) > 0:
+                    return f"/videos/{jid}/{thumb_name}"
+        except Exception:
+            pass
+
+        # ffmpeg fallback
+        try:
+            import subprocess
+            cmd = [
+                "ffmpeg", "-y", "-ss", "00:00:00.500", "-i", mp4_path,
+                "-vframes", "1", "-vf", "scale='min(480,iw)':-2", "-q:v", "3", thumb_path
+            ]
+            res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+            if res.returncode == 0 and os.path.isfile(thumb_path) and os.path.getsize(thumb_path) > 0:
+                return f"/videos/{jid}/{thumb_name}"
+            # Retry at 0s if clip was shorter than 0.5s
+            cmd[3] = "00:00:00.000"
+            res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+            if res.returncode == 0 and os.path.isfile(thumb_path) and os.path.getsize(thumb_path) > 0:
+                return f"/videos/{jid}/{thumb_name}"
+        except Exception:
+            pass
+
+    # 3. Fallback: extract from original source video
+    try:
+        meta_files = glob.glob(os.path.join(job_dir, "*_metadata.json"))
+        if meta_files:
+            with open(meta_files[0], "r", encoding="utf-8") as mf:
+                mdata = json.load(mf)
+            shorts = mdata.get("shorts", [])
+            if clip_idx < len(shorts):
+                st = float(shorts[clip_idx].get("start", 0)) + 0.5
+                src_cands = (
+                    glob.glob(os.path.join(UPLOAD_DIR, f"{jid}_*.mp4"))
+                    + glob.glob(os.path.join(job_dir, f"{jid}_*.mp4"))
+                    + glob.glob(os.path.join(UPLOAD_DIR, f"*{jid}*.mp4"))
+                )
+                src_video = src_cands[0] if src_cands else None
+                if not src_video and mdata.get("source_video"):
+                    for base in (job_dir, UPLOAD_DIR):
+                        cand = os.path.join(base, mdata["source_video"])
+                        if os.path.isfile(cand):
+                            src_video = cand
+                            break
+                if src_video and os.path.isfile(src_video):
+                    import subprocess
+                    cmd = [
+                        "ffmpeg", "-y", "-ss", str(st), "-i", src_video,
+                        "-vframes", "1", "-vf", "scale='min(480,iw)':-2", "-q:v", "3", thumb_path
+                    ]
+                    res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+                    if res.returncode == 0 and os.path.isfile(thumb_path) and os.path.getsize(thumb_path) > 0:
+                        return f"/videos/{jid}/{thumb_name}"
     except Exception:
         pass
+
+    return None
+
+
+def _get_or_create_landscape_cover(job_dir: str, jid: str) -> Optional[str]:
+    """Retrieve or generate a 16:9 landscape cover from the source video or YouTube thumbnail."""
+    if not job_dir or not os.path.isdir(job_dir):
+        return None
+
+    # 1. Existing cover files
+    for name in ("thumb_cover.jpg", "thumb_16x9_original.jpg", "thumb_16x9.jpg", "thumb_youtube.jpg"):
+        p = os.path.join(job_dir, name)
+        if os.path.isfile(p) and os.path.getsize(p) > 0:
+            return f"/videos/{jid}/{name}"
+
+    # Check for any downloaded youtube thumbnail (.jpg, .webp, .png)
+    for ext in ("jpg", "jpeg", "webp", "png"):
+        cands = glob.glob(os.path.join(job_dir, f"*.{ext}")) + glob.glob(os.path.join(UPLOAD_DIR, f"{jid}*.{ext}"))
+        for c in cands:
+            bname = os.path.basename(c)
+            if not bname.startswith("thumb_clip_") and os.path.isfile(c) and os.path.getsize(c) > 0:
+                try:
+                    import cv2
+                    img = cv2.imread(c)
+                    if img is not None:
+                        h, w = img.shape[:2]
+                        if w > h:
+                            dst = os.path.join(job_dir, "thumb_cover.jpg")
+                            if w > 1280:
+                                img = cv2.resize(img, (1280, int(h * 1280 / w)))
+                            cv2.imwrite(dst, img, [cv2.IMWRITE_JPEG_QUALITY, 88])
+                            return f"/videos/{jid}/thumb_cover.jpg"
+                except Exception:
+                    pass
+
+    # 2. Extract 16:9 landscape frame from original source video
+    src_cands = (
+        glob.glob(os.path.join(UPLOAD_DIR, f"{jid}_*.mp4"))
+        + glob.glob(os.path.join(job_dir, f"{jid}_*.mp4"))
+        + glob.glob(os.path.join(UPLOAD_DIR, f"*{jid}*.mp4"))
+    )
+    src_video = src_cands[0] if src_cands else None
+    if not src_video:
+        meta_files = glob.glob(os.path.join(job_dir, "*_metadata.json"))
+        if meta_files:
+            try:
+                with open(meta_files[0], "r", encoding="utf-8") as mf:
+                    mdata = json.load(mf)
+                if mdata.get("source_video"):
+                    for base in (job_dir, UPLOAD_DIR):
+                        cand = os.path.join(base, mdata["source_video"])
+                        if os.path.isfile(cand):
+                            src_video = cand
+                            break
+            except Exception:
+                pass
+
+    if src_video and os.path.isfile(src_video):
+        dst = os.path.join(job_dir, "thumb_cover.jpg")
+        try:
+            import cv2
+            cap = cv2.VideoCapture(src_video)
+            for pos_ms in (5000, 2000, 500, 0):
+                cap.set(cv2.CAP_PROP_POS_MSEC, pos_ms)
+                ok, frame = cap.read()
+                if ok and frame is not None:
+                    h, w = frame.shape[:2]
+                    if w >= h:
+                        if w > 1280:
+                            nh = int(h * (1280.0 / w))
+                            frame = cv2.resize(frame, (1280, nh))
+                        cv2.imwrite(dst, frame, [cv2.IMWRITE_JPEG_QUALITY, 88])
+                        cap.release()
+                        if os.path.isfile(dst) and os.path.getsize(dst) > 0:
+                            return f"/videos/{jid}/thumb_cover.jpg"
+            cap.release()
+        except Exception:
+            pass
+
+        try:
+            import subprocess
+            cmd = [
+                "ffmpeg", "-y", "-ss", "00:00:05.000", "-i", src_video,
+                "-vframes", "1", "-vf", "scale='min(1280,iw)':-2", "-q:v", "3", dst
+            ]
+            res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+            if res.returncode == 0 and os.path.isfile(dst) and os.path.getsize(dst) > 0:
+                return f"/videos/{jid}/thumb_cover.jpg"
+        except Exception:
+            pass
+
     return None
 
 
@@ -3180,10 +3737,7 @@ async def get_history(request: Request):
         if jdata.get("status") == "completed":
             clips = jdata.get("result", {}).get("clips", [])
             job_dir = jdata.get("output_dir") or os.path.join(OUTPUT_DIR, jid)
-            created_at = None
-            if os.path.isdir(job_dir):
-                mtime = os.path.getmtime(job_dir)
-                created_at = datetime.fromtimestamp(mtime, timezone.utc).isoformat()
+            created_at = jdata.get("created_at") or _get_project_timestamp(job_dir)
 
             for i, c in enumerate(clips):
                 v_url = c.get("video_url")
@@ -3198,11 +3752,17 @@ async def get_history(request: Request):
                     if os.path.isfile(candidate):
                         mp4_file = candidate
 
-                thumb_url = c.get("thumbnail_url") or _get_or_create_thumbnail(job_dir, jid, i, mp4_file)
+                thumb_name = f"thumb_clip_{i + 1}.jpg"
+                thumb_path = os.path.join(job_dir, thumb_name)
+                if os.path.isfile(thumb_path) and os.path.getsize(thumb_path) > 0:
+                    thumb_url = f"/videos/{jid}/{thumb_name}"
+                else:
+                    thumb_url = _get_or_create_thumbnail(job_dir, jid, i, mp4_file) or c.get("thumbnail_url") or f"/videos/{jid}/{thumb_name}"
+
                 safe_title = c.get("video_title_for_youtube_short") or c.get("title") or f"Clip {i+1}"
                 duration = None
                 if c.get("end") is not None and c.get("start") is not None:
-                    duration = c["end"] - c["start"]
+                    duration = round(float(c["end"]) - float(c["start"]), 2)
                 items.append({
                     "id": f"{jid}_{i}",
                     "job_id": jid,
@@ -3215,7 +3775,7 @@ async def get_history(request: Request):
                     "download_url": v_url,
                     "thumbnail_url": thumb_url,
                 })
-    items.sort(key=lambda x: x.get("created_at") or "", reverse=True)
+    items.sort(key=lambda x: (x.get("created_at") or "", -(x.get("clip_index") or 0)), reverse=True)
     return {"videos": items}
 
 
@@ -3231,10 +3791,7 @@ async def get_projects(request: Request):
         if jdata.get("status") == "completed":
             clips = jdata.get("result", {}).get("clips", [])
             job_dir = jdata.get("output_dir") or os.path.join(OUTPUT_DIR, jid)
-            created_at = None
-            if os.path.isdir(job_dir):
-                mtime = os.path.getmtime(job_dir)
-                created_at = datetime.fromtimestamp(mtime, timezone.utc).isoformat()
+            created_at = jdata.get("created_at") or _get_project_timestamp(job_dir)
             first_title = None
             if clips:
                 first_title = clips[0].get("video_title_for_youtube_short")
@@ -3244,16 +3801,16 @@ async def get_projects(request: Request):
                     first_title = os.path.basename(meta_files[0]).replace("_metadata.json", "")
 
             first_thumb = None
-            if clips and clips[0].get("thumbnail_url"):
-                first_thumb = clips[0].get("thumbnail_url")
-            elif os.path.isdir(job_dir):
-                thumb_files = glob.glob(os.path.join(job_dir, "thumb_clip_*.jpg"))
-                if thumb_files:
-                    first_thumb = f"/videos/{jid}/{os.path.basename(thumb_files[0])}"
+            if os.path.isdir(job_dir):
+                thumb_path = os.path.join(job_dir, "thumb_clip_1.jpg")
+                if os.path.isfile(thumb_path) and os.path.getsize(thumb_path) > 0:
+                    first_thumb = f"/videos/{jid}/thumb_clip_1.jpg"
                 else:
-                    mp4s = glob.glob(os.path.join(job_dir, "*_clip_1.mp4"))
-                    if mp4s:
-                        first_thumb = _get_or_create_thumbnail(job_dir, jid, 0, mp4s[0])
+                    first_thumb = _get_or_create_thumbnail(job_dir, jid, 0, None)
+            if not first_thumb and clips and clips[0].get("thumbnail_url"):
+                first_thumb = clips[0].get("thumbnail_url")
+
+            cover_thumb = _get_or_create_landscape_cover(job_dir, jid)
 
             projs.append({
                 "job_id": jid,
@@ -3262,6 +3819,7 @@ async def get_projects(request: Request):
                 "clips_count": len(clips),
                 "status": "completed",
                 "thumbnail_url": first_thumb,
+                "cover_url": cover_thumb or first_thumb,
             })
     projs.sort(key=lambda x: x.get("created_at") or "", reverse=True)
     return {"projects": projs}
@@ -3278,12 +3836,14 @@ async def restore_project(job_id: str, request: Request):
         clips = jdata.get("result", {}).get("clips", [])
         if clips:
             title = clips[0].get("video_title_for_youtube_short")
+        has_source = bool(_locate_source(job_id))
         return {
             "job_id": job_id,
             "status": "completed",
             "result": jdata.get("result"),
             "project_state": None,
             "title": title or f"Project {job_id[:8]}",
+            "has_source": has_source,
         }
     from sqlalchemy import select
     from cloud.auth import get_current_user_required
@@ -3299,12 +3859,14 @@ async def restore_project(job_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Project not found")
 
     await _restore_job_files(job_id, proj, str(user.id))
+    has_source = bool(_locate_source(job_id))
     return {
         "job_id": job_id,
         "status": "completed",
         "result": jobs[job_id]['result'],
         "project_state": proj.state,
         "title": proj.title,
+        "has_source": has_source,
     }
 
 
@@ -5137,13 +5699,80 @@ import httpx
 async def post_to_socials(req: SocialPostRequest, request: Request):
     await _ensure_job_files(req.job_id, request)
     if req.job_id not in jobs:
-        raise HTTPException(status_code=404, detail="Job not found")
+        job_dir = os.path.join(OUTPUT_DIR, req.job_id)
+        results_path = os.path.join(job_dir, "results.json")
+        if os.path.exists(results_path):
+            try:
+                with open(results_path, "r", encoding="utf-8") as f:
+                    jobs[req.job_id] = {"result": json.load(f)}
+            except Exception:
+                pass
+        if req.job_id not in jobs:
+            raise HTTPException(status_code=404, detail="Job not found")
 
     # Resolve the Upload-Post key + profile. For managed users the server key is
     # used and their own profile is forced (body api_key / user_id are ignored).
     upload_key, forced_profile = await resolve_upload_post(request, req.api_key)
     if not upload_key:
-        raise HTTPException(status_code=400, detail="Missing Upload-Post API key")
+        from social_oauth import get_valid_token
+        from social_publishers import publish_clip_native
+        import social_scheduler
+
+        connected_platforms = []
+        for p in req.platforms:
+            tok = await get_valid_token(p.lower())
+            if tok:
+                connected_platforms.append(p.lower())
+
+        if not connected_platforms:
+            raise HTTPException(
+                status_code=400,
+                detail=f"No connected OAuth accounts found for {req.platforms}, and missing Upload-Post API key."
+            )
+
+        job = jobs[req.job_id]
+        await _assert_job_owner(request, job)
+        if 'result' not in job or 'clips' not in job['result']:
+            raise HTTPException(status_code=400, detail="Job result not available")
+
+        clip = job['result']['clips'][req.clip_index]
+        filename = clip['video_url'].split('/')[-1]
+        file_path = os.path.join(OUTPUT_DIR, req.job_id, filename)
+
+        if not os.path.exists(file_path):
+            raise HTTPException(status_code=404, detail=f"Video file not found: {file_path}")
+
+        final_title = req.title or clip.get('title', 'Viral Short')
+        final_description = req.description or clip.get('video_description_for_instagram') or clip.get('video_description_for_tiktok') or "Check this out!"
+
+        if req.scheduled_date:
+            scheduled_entry = social_scheduler.add_scheduled_post(
+                job_id=req.job_id,
+                clip_index=req.clip_index,
+                video_path=file_path,
+                title=final_title,
+                description=final_description,
+                platforms=connected_platforms,
+                scheduled_date=req.scheduled_date,
+                timezone_name=req.timezone or "UTC",
+            )
+            return {
+                "success": True,
+                "job_id": scheduled_entry["id"],
+                "mode": "native_scheduled",
+                "scheduled_date": req.scheduled_date,
+                "platforms": connected_platforms,
+                "message": f"Post successfully scheduled for {req.scheduled_date}"
+            }
+        else:
+            pub_res = await publish_clip_native(
+                video_path=file_path,
+                title=final_title,
+                description=final_description,
+                platforms=connected_platforms
+            )
+            return pub_res
+
     post_user = resolve_post_profile(forced_profile, req.user_id)
 
     job = jobs[req.job_id]
@@ -5474,30 +6103,305 @@ async def _scheduled_posts_for(api_key: str, profile: str) -> list:
 
 @app.get("/api/social/scheduled")
 async def social_scheduled(request: Request, user: Optional[str] = None):
-    """Pending scheduled posts for the caller's profile, soonest first."""
-    api_key, profile = await _social_analytics_auth(request, user)
-    rows = await _scheduled_posts_for(api_key, profile)
-    rows.sort(key=lambda r: r.get("scheduled_date") or "")
-    return {"profile_username": profile, "scheduled_posts": rows}
+    """Pending scheduled posts, merging native local scheduler and vendor queue."""
+    import social_scheduler
+    local_rows = social_scheduler.get_scheduled_posts()
+
+    combined_rows = []
+    for r in local_rows:
+        combined_rows.append({
+            "job_id": r.get("id"),
+            "original_job_id": r.get("job_id"),
+            "clip_index": r.get("clip_index", 0),
+            "scheduled_date": r.get("scheduled_date"),
+            "timezone": r.get("timezone", "UTC"),
+            "platforms": r.get("platforms", []),
+            "platform": r.get("platforms", ["tiktok"])[0] if r.get("platforms") else "tiktok",
+            "title": r.get("title", ""),
+            "caption": r.get("description", ""),
+            "description": r.get("description", ""),
+            "status": r.get("status", "pending"),
+            "created_at": r.get("created_at"),
+            "published_at": r.get("published_at"),
+            "error": r.get("error"),
+            "is_native": True,
+        })
+
+    # Merge vendor posts if configured
+    try:
+        api_key, profile = await _social_analytics_auth(request, user)
+        if api_key:
+            vendor_rows = await _scheduled_posts_for(api_key, profile)
+            for vr in vendor_rows:
+                vr["is_native"] = False
+                combined_rows.append(vr)
+    except Exception:
+        pass
+
+    combined_rows.sort(key=lambda r: r.get("scheduled_date") or "")
+    return {"profile_username": "local", "scheduled_posts": combined_rows}
 
 
 @app.delete("/api/social/scheduled/{job_id}")
 async def social_cancel_scheduled(job_id: str, request: Request, user: Optional[str] = None):
-    """Cancel one pending scheduled post, if it belongs to the caller."""
-    api_key, profile = await _social_analytics_auth(request, user)
-    rows = await _scheduled_posts_for(api_key, profile)
-    if not any(r.get("job_id") == job_id for r in rows):
-        # 404 rather than 403: never confirm that someone else's job exists.
-        raise HTTPException(status_code=404, detail="Scheduled post not found")
-    headers = {"Authorization": f"Apikey {api_key}"}
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.delete(
-            f"https://api.upload-post.com/api/uploadposts/schedule/{job_id}",
-            headers=headers)
-    if resp.status_code not in (200, 202, 204):
-        raise HTTPException(status_code=resp.status_code,
-                            detail=f"Vendor API Error: {resp.text}")
-    return {"success": True, "job_id": job_id}
+    """Cancel one pending scheduled post from local scheduler or vendor."""
+    import social_scheduler
+    if social_scheduler.cancel_scheduled_post(job_id):
+        return {"success": True, "job_id": job_id, "mode": "native"}
+
+    try:
+        api_key, profile = await _social_analytics_auth(request, user)
+        rows = await _scheduled_posts_for(api_key, profile)
+        if any(r.get("job_id") == job_id for r in rows):
+            headers = {"Authorization": f"Apikey {api_key}"}
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                resp = await client.delete(
+                    f"https://api.upload-post.com/api/uploadposts/schedule/{job_id}",
+                    headers=headers)
+            if resp.status_code in (200, 202, 204):
+                return {"success": True, "job_id": job_id, "mode": "vendor"}
+    except Exception:
+        pass
+
+    raise HTTPException(status_code=404, detail="Scheduled post not found")
+
+
+# -------------------------------------------------------------
+# Direct Native Social Publishing & OAuth (Opus Clip Style)
+# -------------------------------------------------------------
+from social_oauth import (
+    get_auth_url,
+    exchange_code_for_token,
+    get_connected_accounts,
+    disconnect_account,
+    get_app_credentials,
+    save_app_credentials,
+    get_redirect_base,
+    sync_user_profile,
+    TOKENS_FILE,
+    _load_json,
+    _save_json,
+)
+from social_publishers import publish_clip_native
+
+class NativePublishRequest(BaseModel):
+    job_id: str
+    clip_index: int = 0
+    title: Optional[str] = None
+    description: Optional[str] = None
+    platforms: List[str] = ["youtube"]
+    privacy: Optional[str] = "public"
+
+class NativeAppConfigRequest(BaseModel):
+    client_id: str
+    client_secret: str
+
+class UpdateSocialStatsRequest(BaseModel):
+    followers_count: Optional[int] = None
+    published_count: Optional[int] = None
+    engagement_rate: Optional[float] = None
+
+@app.get("/api/social/native/accounts")
+async def native_social_accounts():
+    """List connected social accounts with their names, avatars, and status."""
+    accounts = get_connected_accounts()
+    for acc in accounts:
+        if acc.get("connected") and not acc.get("avatar_url"):
+            try:
+                await sync_user_profile(acc.get("platform"))
+            except Exception:
+                pass
+    return {"accounts": get_connected_accounts()}
+
+@app.post("/api/social/native/sync/{platform}")
+async def native_sync_profile(platform: str):
+    """Sync live user profile from platform."""
+    plat = platform.lower()
+    updated = await sync_user_profile(plat)
+    return {"status": "ok", "account": updated}
+
+@app.post("/api/social/native/stats/{platform}")
+async def native_update_stats(platform: str, req: UpdateSocialStatsRequest):
+    """Update statistics (followers, published, engagement) for a connected account."""
+    plat = platform.lower()
+    tokens_store = _load_json(TOKENS_FILE)
+    if plat not in tokens_store or not tokens_store[plat].get("connected"):
+        raise HTTPException(status_code=404, detail="Connected account not found")
+    if req.followers_count is not None:
+        tokens_store[plat]["followers_count"] = req.followers_count
+    if req.published_count is not None:
+        tokens_store[plat]["published_count"] = req.published_count
+    if req.engagement_rate is not None:
+        tokens_store[plat]["engagement_rate"] = req.engagement_rate
+    _save_json(TOKENS_FILE, tokens_store)
+    return {"status": "ok", "account": tokens_store[plat]}
+
+@app.get("/api/social/oauth/login/{platform}")
+async def native_oauth_login(platform: str, request: Request, redirect_uri: Optional[str] = None):
+    """Directly redirect the browser / popup to the provider's login authorization page."""
+    plat = platform.lower()
+    allowed_plats = ("youtube", "tiktok", "instagram", "facebook", "x", "linkedin", "pinterest", "bluesky")
+    if plat not in allowed_plats:
+        raise HTTPException(status_code=400, detail="Unsupported platform")
+    
+    rb = get_redirect_base()
+    if rb:
+        cb_uri = redirect_uri or f"{rb.rstrip('/')}/api/social/oauth/callback/{plat}"
+    else:
+        cb_uri = redirect_uri or f"{request.base_url}api/social/oauth/callback/{plat}"
+    try:
+        url = get_auth_url(plat, cb_uri)
+        return RedirectResponse(url=url, status_code=307)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.get("/api/social/oauth/url/{platform}")
+async def native_oauth_url(platform: str, request: Request, redirect_uri: Optional[str] = None):
+    """Generate the official OAuth authorization URL for popup login."""
+    plat = platform.lower()
+    allowed_plats = ("youtube", "tiktok", "instagram", "facebook", "x", "linkedin", "pinterest", "bluesky")
+    if plat not in allowed_plats:
+        raise HTTPException(status_code=400, detail="Unsupported platform")
+    
+    rb = get_redirect_base()
+    if rb:
+        cb_uri = redirect_uri or f"{rb.rstrip('/')}/api/social/oauth/callback/{plat}"
+    else:
+        cb_uri = redirect_uri or f"{request.base_url}api/social/oauth/callback/{plat}"
+    try:
+        url = get_auth_url(plat, cb_uri)
+        return {"url": url, "platform": plat, "redirect_uri": cb_uri}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.get("/api/social/oauth/callback/{platform}")
+async def native_oauth_callback(platform: str, request: Request, code: Optional[str] = None, error: Optional[str] = None):
+    """Handle OAuth redirect callback from Google, TikTok, or Meta."""
+    plat = platform.lower()
+    if error:
+        return HTMLResponse(
+            content=f"""
+            <!DOCTYPE html>
+            <html>
+            <head><title>Authentication Failed</title></head>
+            <body style="font-family:sans-serif;text-align:center;padding:50px;">
+                <h2 style="color:#ef4444;">Autentikasi {plat.capitalize()} Dibatalkan</h2>
+                <p>{error}</p>
+                <button onclick="window.close()" style="padding:10px 20px;cursor:pointer;">Tutup Jendela</button>
+            </body>
+            </html>
+            """,
+            status_code=400
+        )
+
+    if not code:
+        raise HTTPException(status_code=400, detail="Missing authorization code")
+
+    rb = get_redirect_base()
+    if rb:
+        cb_uri = f"{rb.rstrip('/')}/api/social/oauth/callback/{plat}"
+    else:
+        cb_uri = str(request.url).split('?')[0].replace("127.0.0.1", "localhost")
+    try:
+        acc_data = await exchange_code_for_token(plat, code, cb_uri)
+        acc_name = acc_data.get("name", plat.capitalize())
+        return HTMLResponse(
+            content=f"""
+            <!DOCTYPE html>
+            <html>
+            <head><title>Authentication Successful</title></head>
+            <body style="font-family:sans-serif;text-align:center;padding:50px;background:#f8fafc;">
+                <div style="max-width:400px;margin:auto;padding:30px;background:white;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,0.08);">
+                    <div style="font-size:48px;margin-bottom:12px;">✅</div>
+                    <h2 style="margin:0 0 8px;color:#0f172a;">{plat.capitalize()} Terhubung!</h2>
+                    <p style="color:#64748b;font-size:14px;margin-bottom:24px;">Akun <b>{acc_name}</b> berhasil disambungkan ke ShortsCraft.</p>
+                    <p style="color:#0284c7;font-size:13px;">Menutup jendela otomatis...</p>
+                </div>
+                <script>
+                    if (window.opener) {{
+                        window.opener.postMessage({{ type: 'oauth_success', platform: '{plat}' }}, '*');
+                    }}
+                    setTimeout(() => {{ window.close(); }}, 1200);
+                </script>
+            </body>
+            </html>
+            """
+        )
+    except Exception as e:
+        return HTMLResponse(
+            content=f"""
+            <!DOCTYPE html>
+            <html>
+            <head><title>Authentication Error</title></head>
+            <body style="font-family:sans-serif;text-align:center;padding:50px;">
+                <h2 style="color:#ef4444;">Gagal Menyambungkan Akun</h2>
+                <p style="color:#64748b;">{str(e)}</p>
+                <button onclick="window.close()" style="padding:8px 16px;cursor:pointer;">Tutup</button>
+            </body>
+            </html>
+            """,
+            status_code=500
+        )
+
+@app.post("/api/social/native/disconnect/{platform}")
+async def native_social_disconnect(platform: str):
+    """Disconnect and clear credentials for a platform."""
+    plat = platform.lower()
+    success = disconnect_account(plat)
+    return {"success": success, "platform": plat}
+
+@app.get("/api/social/native/config/{platform}")
+async def native_social_get_config(platform: str):
+    """Get configured client_id (masked secret) for developer app."""
+    plat = platform.lower()
+    creds = get_app_credentials(plat)
+    has_secret = bool(creds.get("client_secret"))
+    return {
+        "platform": plat,
+        "client_id": creds.get("client_id", ""),
+        "has_secret": has_secret,
+    }
+
+@app.post("/api/social/native/config/{platform}")
+async def native_social_save_config(platform: str, req: NativeAppConfigRequest):
+    """Save developer client_id and client_secret for native OAuth."""
+    plat = platform.lower()
+    save_app_credentials(plat, {"client_id": req.client_id, "client_secret": req.client_secret})
+    return {"success": True, "platform": plat}
+
+@app.post("/api/social/native/publish")
+async def native_social_publish(req: NativePublishRequest, request: Request):
+    """Publish a processed clip directly to native social media platforms."""
+    await _ensure_job_files(req.job_id, request)
+    if req.job_id not in jobs:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    job = jobs[req.job_id]
+    await _assert_job_owner(request, job)
+    if 'result' not in job or 'clips' not in job['result']:
+        raise HTTPException(status_code=400, detail="Job result not available")
+
+    try:
+        clip = job['result']['clips'][req.clip_index]
+        filename = clip['video_url'].split('/')[-1]
+        file_path = os.path.join(OUTPUT_DIR, req.job_id, filename)
+
+        if not os.path.exists(file_path):
+            raise HTTPException(status_code=404, detail=f"Video file not found: {file_path}")
+
+        final_title = req.title or clip.get('title', 'Viral Short')
+        final_description = req.description or clip.get('video_description_for_instagram') or clip.get('video_description_for_tiktok') or "Check this out!"
+
+        res = await publish_clip_native(
+            video_path=file_path,
+            title=final_title,
+            description=final_description,
+            platforms=req.platforms,
+            privacy=req.privacy or "public"
+        )
+        return res
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # --- Thumbnail Studio Endpoints ---

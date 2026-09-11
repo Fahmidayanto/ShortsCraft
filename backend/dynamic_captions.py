@@ -1,10 +1,57 @@
 """One deterministic caption layout for the editor preview and ASS export."""
+from functools import lru_cache
 import json
+import os
+from pathlib import Path
 import subprocess
+
+from PIL import ImageFont
 
 from phrase_story import build_story_plan
 from subtitles import (_ass_time, _escape_ass_text, _hex_to_ass_inline_color,
                        _sanitize_font_name, _clamp_number)
+
+
+_MEASURE_SIZE = 256
+_WINDOWS_BOLD_FONTS = {
+    "arial": "arialbd.ttf",
+    "verdana": "verdanab.ttf",
+    "helvetica": "arialbd.ttf",
+    "georgia": "georgiab.ttf",
+    "courier new": "courbd.ttf",
+}
+
+
+@lru_cache(maxsize=16)
+def _measurement_font(font_name):
+    """Load the bold face that libass uses, with portable local fallbacks."""
+    safe_name = _sanitize_font_name(font_name)
+    bundled = Path(__file__).resolve().parent / "fonts" / "Anton-Regular.ttf"
+    if safe_name.casefold() == "impact" and bundled.is_file():
+        return ImageFont.truetype(bundled, _MEASURE_SIZE)
+
+    if os.name == "nt":
+        filename = _WINDOWS_BOLD_FONTS.get(safe_name.casefold())
+        windows_dir = os.environ.get("WINDIR")
+        candidate = Path(windows_dir) / "Fonts" / filename if windows_dir and filename else None
+        if candidate and candidate.is_file():
+            return ImageFont.truetype(candidate, _MEASURE_SIZE)
+    else:
+        try:
+            result = subprocess.run(
+                ["fc-match", "-f", "%{file}", f"{safe_name}:style=Bold"],
+                capture_output=True, text=True, check=True, timeout=3)
+            candidate = Path(result.stdout.strip())
+            if candidate.is_file():
+                return ImageFont.truetype(candidate, _MEASURE_SIZE)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    return ImageFont.load_default(size=_MEASURE_SIZE)
+
+
+def _glyph_width(text, font_name, font_size):
+    return max(1, _measurement_font(font_name).getlength(text) * font_size / _MEASURE_SIZE)
 
 
 def video_canvas(video_path):
@@ -61,7 +108,7 @@ def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1
         sizes = [body * (hero_scale if i == key and not seam else 1) for i in range(len(source))]
         rows = ([list(range(key)), [key], list(range(key + 1, len(source)))]
                 if variant in ("stack", "tilt", "side") else [list(range(len(source)))])
-        estimated_width = sum(len(t) * size * .72 for t, size in zip(text, sizes)) + 18 * unit * (len(source) - 1)
+        estimated_width = sum(_glyph_width(t, font_name, size) for t, size in zip(text, sizes)) + 18 * unit * (len(source) - 1)
         if not seam and estimated_width > width * .88:
             rows = [list(range(key)), [key], list(range(key + 1, len(source)))]
         rows = [row for row in rows if row]
@@ -72,8 +119,7 @@ def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1
         row_limit = width * (.43 if side else .76)
         words = []
         for row_index, row in enumerate(rows):
-            # Conservative glyph boxes reserve space for the entrance and badge.
-            widths = [max(1, len(text[i])) * sizes[i] * .72 for i in row]
+            widths = [_glyph_width(text[i], font_name, sizes[i]) for i in row]
             gap = 18 * unit
             fit = min(1, row_limit / (sum(widths) + gap * max(0, len(row) - 1)))
             widths = [w * fit for w in widths]

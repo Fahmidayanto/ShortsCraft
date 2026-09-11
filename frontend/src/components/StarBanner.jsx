@@ -16,7 +16,7 @@ export default function StarBanner({ message = 'Enjoying ShortsCraft?' }) {
       className="flex items-center gap-2 px-3 py-2 rounded-input bg-paper3 border border-rule text-sm text-muted hover:text-ink transition-colors"
     >
       <Github size={14} className="shrink-0" />
-      <span>{message} <span className="text-brass">Star us on GitHub ⭐</span></span>
+      <span>{message} <span className="text-brass">Star us on GitHub</span></span>
     </a>
   );
 }

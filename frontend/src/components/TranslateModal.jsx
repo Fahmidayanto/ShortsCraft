@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Loader2, Languages, AlertCircle } from 'lucide-react';
 import Modal from './ui/Modal';
+import CustomSelect from './ui/CustomSelect';
 
 const LANGUAGES = {
     "es": "Spanish",
@@ -111,18 +112,19 @@ export default function TranslateModal({ isOpen, onClose, onTranslate, isProcess
                 <label className="eyebrow block mb-2">
                     Target Language
                 </label>
-                <select
+                <CustomSelect
                     value={targetLanguage}
                     onChange={(e) => setTargetLanguage(e.target.value)}
-                    className="input-field appearance-none cursor-pointer"
                     disabled={isProcessing}
+                    fullWidth
+                    aria-label="Target Language"
                 >
                     {Object.entries(LANGUAGES).sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => (
                         <option key={code} value={code}>
                             {name}
                         </option>
                     ))}
-                </select>
+                </CustomSelect>
             </div>
 
             {/* Info */}
