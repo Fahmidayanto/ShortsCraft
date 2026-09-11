@@ -60,6 +60,28 @@ def quote_is_grounded(quote, source_text):
     return bool(needle and haystack and needle in haystack)
 
 
+def _find_quote_span(quote, words, near=None):
+    """Locate a grounded quote in timed words, preferring the nearest repeat."""
+    quote_tokens = [_plain_word(token) for token in str(quote or "").split()]
+    quote_tokens = [token for token in quote_tokens if token]
+    timed = _normalise_timed_words(words)
+    word_tokens = [_plain_word(word["text"]) for word in timed]
+    if not quote_tokens or len(quote_tokens) > len(word_tokens):
+        return None
+
+    matches = []
+    width = len(quote_tokens)
+    for index in range(len(word_tokens) - width + 1):
+        if word_tokens[index:index + width] == quote_tokens:
+            matches.append((timed[index]["start"], timed[index + width - 1]["end"]))
+    if not matches:
+        return None
+    if near is None:
+        return matches[0]
+    return min(matches, key=lambda span: min(abs(float(near) - span[0]),
+                                             abs(float(near) - span[1])))
+
+
 def build_semantic_units(words, pause_threshold=0.65):
     """Group timed words into sentence-like units.
 
@@ -98,7 +120,13 @@ def build_semantic_units(words, pause_threshold=0.65):
             "boundary_type": boundary_type,
             "word_start_index": current_start_index,
             "word_end_index": index,
-            "ends_dangling": _plain_word(current[-1]["text"]) in _DANGLING_END_WORDS,
+            # Terminal punctuation is a stronger completion signal than a
+            # pronoun/preposition word list. The list is only a fallback for a
+            # pause/eof boundary where ASR punctuation is absent.
+            "ends_dangling": (
+                boundary_type != "sentence"
+                and _plain_word(current[-1]["text"]) in _DANGLING_END_WORDS
+            ),
         })
         current = []
     return units
@@ -167,10 +195,32 @@ def resolve_clip_boundaries(start, end, words, video_duration,
     end_index = max(start_index, end_index)
     actions = []
 
+    def padding_for(first_unit, last_unit):
+        content_start = units[first_unit]["start"]
+        content_end = units[last_unit]["end"]
+        first_word = units[first_unit]["word_start_index"]
+        last_word = units[last_unit]["word_end_index"]
+        if first_word:
+            before_gap = max(0.0, content_start - timed[first_word - 1]["end"])
+            lead = min(float(max_lead), before_gap / 2)
+        else:
+            lead = min(float(max_lead), content_start)
+        if last_word + 1 < len(timed):
+            after_gap = max(0.0, timed[last_word + 1]["start"] - content_end)
+            tail = min(float(max_tail), after_gap / 2)
+        else:
+            tail = min(float(max_tail), max(0.0, float(video_duration) - content_end))
+        return lead, tail
+
+    def padded_duration(first_unit, last_unit):
+        lead, tail = padding_for(first_unit, last_unit)
+        return (units[last_unit]["end"] + tail
+                - (units[first_unit]["start"] - lead))
+
     # A pause-only unit ending on a connector is not a finished thought. Grow
     # only by whole units for either semantic completion or minimum duration.
     while (units[end_index]["ends_dangling"]
-           or units[end_index]["end"] - units[start_index]["start"] < minimum):
+           or padded_duration(start_index, end_index) < minimum - 1e-6):
         if end_index + 1 >= len(units):
             reason = ("DANGLING_END" if units[end_index]["ends_dangling"]
                       else "BELOW_MIN_DURATION")
@@ -182,8 +232,7 @@ def resolve_clip_boundaries(start, end, words, video_duration,
         end_index += 1
         if was_dangling and "dangling_end" not in actions:
             actions.append("dangling_end")
-        if (units[end_index]["end"] - units[start_index]["start"] >= minimum
-                and not was_dangling):
+        if not was_dangling and "minimum_duration" not in actions:
             actions.append("minimum_duration")
 
     # Preserve the ending/payoff. If necessary, discard earlier complete units
@@ -202,30 +251,22 @@ def resolve_clip_boundaries(start, end, words, video_duration,
             "valid": False, "status": "invalid", "reason": "DURATION_OVERFLOW",
             "repair_actions": actions,
         }
-    if content_duration < minimum - 1e-6:
-        return {
-            "valid": False, "status": "invalid", "reason": "BELOW_MIN_DURATION",
-            "repair_actions": actions,
-        }
-
-    first_word_index = units[start_index]["word_start_index"]
-    last_word_index = units[end_index]["word_end_index"]
-    if first_word_index:
-        before_gap = max(0.0, content_start - timed[first_word_index - 1]["end"])
-        lead = min(float(max_lead), before_gap / 2)
-    else:
-        lead = min(float(max_lead), content_start)
-    if last_word_index + 1 < len(timed):
-        after_gap = max(0.0, timed[last_word_index + 1]["start"] - content_end)
-        tail = min(float(max_tail), after_gap / 2)
-    else:
-        tail = min(float(max_tail), max(0.0, float(video_duration) - content_end))
+    lead, tail = padding_for(start_index, end_index)
 
     resolved_start = max(0.0, content_start - lead)
     resolved_end = min(float(video_duration), content_end + tail)
     if resolved_end - resolved_start > maximum:
-        # Padding is optional; spoken content is not.
-        resolved_start, resolved_end = content_start, content_end
+        # Padding is optional; spoken content is not. Trim silence before words.
+        excess = resolved_end - resolved_start - maximum
+        trim_lead = min(lead, excess)
+        resolved_start += trim_lead
+        excess -= trim_lead
+        resolved_end -= min(tail, excess)
+    if resolved_end - resolved_start < minimum - 1e-6:
+        return {
+            "valid": False, "status": "invalid", "reason": "BELOW_MIN_DURATION",
+            "repair_actions": actions,
+        }
 
     if (abs(resolved_start - proposed_start) > 1e-3
             or abs(resolved_end - proposed_end) > 1e-3):
@@ -278,12 +319,36 @@ def resolve_short_candidates(shorts, words, video_duration,
                     "repair_actions": [],
                 }
             else:
+                anchor_start = original_start
+                anchor_end = original_end
+                quote_aligned = False
+                if clip.get("opening_quote"):
+                    span = _find_quote_span(
+                        clip["opening_quote"], words, near=original_start,
+                    )
+                    if span:
+                        anchor_start = span[0]
+                        quote_aligned = True
+                if clip.get("closing_quote"):
+                    span = _find_quote_span(
+                        clip["closing_quote"], words, near=original_end,
+                    )
+                    if span:
+                        anchor_end = span[1]
+                        quote_aligned = True
                 result = resolve_clip_boundaries(
-                    original_start, original_end, words, video_duration,
+                    anchor_start, anchor_end, words, video_duration,
                     min_duration=min_duration, max_duration=max_duration,
                     pause_threshold=pause_threshold,
                     max_lead=max_lead, max_tail=max_tail,
                 )
+                if quote_aligned and result.get("valid"):
+                    result["repair_actions"] = [
+                        "quote_alignment",
+                        *[action for action in result["repair_actions"]
+                          if action != "quote_alignment"],
+                    ]
+                    result["status"] = "repaired"
 
         diagnostic = {
             "candidate_index": index,

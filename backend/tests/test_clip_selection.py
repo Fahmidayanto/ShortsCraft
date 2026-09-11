@@ -98,6 +98,24 @@ class BoundaryRegressionTest(unittest.TestCase):
         self.assertEqual(result["end"], 5.0)
         self.assertEqual(result["status"], "repaired")
 
+    def test_natural_lead_and_tail_can_satisfy_minimum_without_extra_sentence(self):
+        words = timed_words(
+            ["Previous.", "Chosen", "sentence.", "Next", "unrelated."],
+            step=1.0,
+            gaps={1: 0.2, 3: 0.2},
+        )
+
+        result = resolve_clip_boundaries(
+            1.2, 3.2, words, video_duration=5.4,
+            min_duration=2.2, max_duration=10,
+            max_lead=0.35, max_tail=0.45,
+        )
+
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["closing_text"], "Chosen sentence.")
+        self.assertAlmostEqual(result["start"], 1.1, places=3)
+        self.assertAlmostEqual(result["end"], 3.3, places=3)
+
     def test_rejects_one_incomplete_unit_that_exceeds_maximum_duration(self):
         words = timed_words(
             ["kata"] * 20 + ["selesai."],
@@ -171,6 +189,22 @@ class BoundaryRegressionTest(unittest.TestCase):
         self.assertFalse(result["valid"])
         self.assertEqual(result["reason"], "DANGLING_END")
 
+    def test_terminal_pronoun_is_a_complete_sentence_not_a_dangling_end(self):
+        words = timed_words([
+            "Semua", "berhasil", "karena", "diri", "lu.",
+            "Kalimat", "berikutnya.",
+        ])
+
+        result = resolve_clip_boundaries(
+            0, 2.0, words, video_duration=2.8,
+            min_duration=0, max_duration=10,
+            max_lead=0, max_tail=0,
+        )
+
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["closing_text"], "Semua berhasil karena diri lu.")
+        self.assertEqual(result["end"], 2.0)
+
     def test_resolves_valid_candidates_and_drops_only_invalid_candidate(self):
         words = timed_words([
             "Hook", "pertama.", "Penjelasan", "selesai.",
@@ -202,6 +236,36 @@ class BoundaryRegressionTest(unittest.TestCase):
             "Lu sudah pasti gagal.",
             "Lu tuh masih belum ketinggalan.",
         ))
+
+    def test_candidate_boundaries_follow_grounded_quotes_not_rough_llm_numbers(self):
+        words = timed_words([
+            "Intro", "yang", "tidak", "dipilih.",
+            "Hook", "yang", "dipilih.",
+            "Penjelasan", "utama.",
+            "Payoff", "yang", "selesai.",
+            "Topik", "berikutnya.",
+        ], step=1.0)
+        candidate = {
+            "start": 1.0,
+            "end": 9.0,
+            "source_window_id": "window_001",
+            "opening_quote": "Hook yang dipilih.",
+            "closing_quote": "Payoff yang selesai.",
+            "complete_thought": True,
+        }
+
+        valid, diagnostics = resolve_short_candidates(
+            [candidate], words, video_duration=14,
+            min_duration=0, max_duration=20,
+            max_lead=0, max_tail=0,
+            window_text_by_id={
+                "window_001": " ".join(word["w"] for word in words),
+            },
+        )
+
+        self.assertEqual(len(valid), 1)
+        self.assertEqual((valid[0]["start"], valid[0]["end"]), (4.0, 12.0))
+        self.assertIn("quote_alignment", diagnostics[0]["repair_actions"])
 
 
 if __name__ == "__main__":
