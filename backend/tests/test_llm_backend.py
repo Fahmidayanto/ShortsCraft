@@ -71,5 +71,36 @@ class LLMResponseTest(unittest.TestCase):
             self.generate(self.stream({"windows": [{"id": "w1"}]}))
 
 
+class DetailClipContractTest(unittest.TestCase):
+    def test_detail_schema_captures_complete_thought_evidence(self):
+        clip = gemini_worker.DetailClipModel(
+            start=10,
+            end=35,
+            source_window_id="window_001",
+            opening_quote="Kenapa hidup terasa tertinggal?",
+            closing_quote="Lu masih belum ketinggalan.",
+            core_message="Perasaan tertinggal bukan akhir hidup.",
+            payoff="Lu masih belum ketinggalan.",
+            complete_thought=True,
+            predicted_score=88,
+            video_description_for_tiktok="Description",
+            video_description_for_instagram="Description",
+            video_title_for_youtube_short="Title",
+            viral_hook_text="Lu belum ketinggalan",
+        )
+
+        self.assertTrue(clip.complete_thought)
+        self.assertEqual(clip.closing_quote, "Lu masih belum ketinggalan.")
+
+    def test_detail_prompt_prioritizes_complete_thought_over_clip_count(self):
+        prompt = gemini_worker.DETAIL_PROMPT_TEMPLATE
+
+        self.assertIn("opening_quote", prompt)
+        self.assertIn("closing_quote", prompt)
+        self.assertIn("complete_thought", prompt)
+        self.assertIn("quality and completeness", prompt.lower())
+        self.assertIn("skip", prompt.lower())
+
+
 if __name__ == "__main__":
     unittest.main()

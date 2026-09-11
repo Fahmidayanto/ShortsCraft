@@ -330,12 +330,15 @@ CLIP RULES:
 - Stay within the candidate window boundaries.
 - THE 2-SECOND RULE: the clip MUST open on its strongest moment. If the first
   2 seconds would not stop a cold viewer from scrolling, move the start or skip the clip.
-- Treat timestamps as approximate anchors. The backend will resolve them to
-  transcript sentence boundaries, so anchor them inside the intended opening
-  and closing sentences rather than guessing silence to the millisecond.
-- A valid clip contains ONE COMPLETE THOUGHT: hook, enough context to understand
-  it, and a payoff or conclusion. The final spoken words must sound complete
-  when playback stops.
+  - Treat timestamps as approximate anchors. The backend will resolve them to
+    transcript sentence boundaries, so anchor them inside the intended opening
+    and closing sentences rather than guessing silence to the millisecond.
+  - Provide the exact verbatim text of the first and last sentences in `opening_quote` and `closing_quote`.
+  - Identify the `core_message` and the `payoff` before choosing the timestamp.
+  - Set `complete_thought` to true only if the clip stands alone.
+  - A valid clip contains ONE COMPLETE THOUGHT: hook, enough context to understand
+    it, and a payoff or conclusion. The final spoken words must sound complete
+    when playback stops.
 - Start slightly before the hook and end slightly after the payoff when possible.
 - Do not cut in the middle of a word, clause, sentence, question/answer pair,
   story beat, or explanation/payoff pair.
