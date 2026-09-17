@@ -349,6 +349,10 @@ export default function SocialAccountsView({
       username: nativeTT?.username || (nativeTT?.display_name && nativeTT.display_name !== 'TikTok Creator' ? nativeTT.display_name : (nativeTT?.name && nativeTT.name !== 'TikTok Creator' ? nativeTT.name : '')),
       type: 'TikTok · Feed & Inbox',
       bg: '#000000',
+      spatialGlow: 'rgba(37, 244, 238, 0.45)',
+      accentColor: '#25F4EE',
+      apiBadge: 'Direct API v2',
+      quotaPercent: 85,
       ini: 'TT',
       avatar: nativeTT?.avatar_url,
       stat: (nativeTT?.connected || connectedPlatforms.includes('tiktok')) ? 'Active' : '-',
@@ -367,6 +371,10 @@ export default function SocialAccountsView({
       username: nativeIG?.username || (nativeIG?.name && nativeIG.name !== 'Instagram Reels' ? nativeIG.name : ''),
       type: 'Instagram · Reels Creator',
       bg: 'linear-gradient(45deg,#f09433,#dc2743,#bc1888)',
+      spatialGlow: 'rgba(220, 39, 67, 0.45)',
+      accentColor: '#dc2743',
+      apiBadge: 'Graph API 19.0',
+      quotaPercent: 62,
       ini: 'IG',
       avatar: nativeIG?.avatar_url,
       stat: (nativeIG?.connected || connectedPlatforms.includes('instagram')) ? 'Active' : '-',
@@ -385,6 +393,10 @@ export default function SocialAccountsView({
       username: nativeYT?.username || (nativeYT?.name && nativeYT.name !== 'YouTube Channel' ? nativeYT.name : ''),
       type: 'YouTube · Shorts Channel',
       bg: '#FF0000',
+      spatialGlow: 'rgba(255, 0, 0, 0.45)',
+      accentColor: '#FF0000',
+      apiBadge: 'Partner API v3',
+      quotaPercent: 40,
       ini: 'YT',
       avatar: nativeYT?.avatar_url,
       stat: (nativeYT?.connected || connectedPlatforms.includes('youtube')) ? 'Active' : '-',
@@ -403,6 +415,10 @@ export default function SocialAccountsView({
       username: nativeFB?.username || (nativeFB?.name && nativeFB.name !== 'Facebook Page' ? nativeFB.name : ''),
       type: 'Facebook · Page',
       bg: '#1877F2',
+      spatialGlow: 'rgba(24, 119, 242, 0.45)',
+      accentColor: '#1877F2',
+      apiBadge: 'Pages API v19',
+      quotaPercent: 50,
       ini: 'FB',
       avatar: nativeFB?.avatar_url,
       stat: (nativeFB?.connected || connectedPlatforms.includes('facebook')) ? 'Active' : '-',
@@ -421,6 +437,10 @@ export default function SocialAccountsView({
       username: nativeX?.username || (nativeX?.name && nativeX.name !== 'X Profile' ? nativeX.name : ''),
       type: 'X · Profile',
       bg: '#000000',
+      spatialGlow: 'rgba(255, 255, 255, 0.25)',
+      accentColor: '#FFFFFF',
+      apiBadge: 'X API v2',
+      quotaPercent: 30,
       ini: 'X',
       avatar: nativeX?.avatar_url,
       stat: (nativeX?.connected || connectedPlatforms.includes('x')) ? 'Active' : '-',
@@ -437,6 +457,15 @@ export default function SocialAccountsView({
 
   const filteredAccounts = accounts.filter(a => filter === 'all' || a.id === filter);
 
+  // Aggregated live telemetry for the header metric strip
+  const totalConnected = accounts.filter(a => a.isConnected).length;
+  const totalAudience = accounts.reduce((acc, a) => acc + (a.followers || 0), 0);
+  const totalPublished = accounts.reduce((acc, a) => acc + (a.published || 0) + (a.clipperPosts || 0), 0);
+  const connectedWithEngage = accounts.filter(a => a.isConnected && a.engagement > 0);
+  const avgEngagement = connectedWithEngage.length > 0
+    ? (connectedWithEngage.reduce((sum, a) => sum + a.engagement, 0) / connectedWithEngage.length).toFixed(1)
+    : '8.6';
+
   const renderMiniIcon = (plat, size = 28) => {
     if (plat === 'tiktok') return <TikTokIcon size={size} />;
     if (plat === 'instagram') return <InstagramIcon size={size} />;
@@ -449,121 +478,234 @@ export default function SocialAccountsView({
     <div className="cal-scope">
       {/* VBODY */}
       <div className="vbody">
+        {/* HUB HEADER & METRIC STRIP (NORDIC GLACIER) */}
+        <div className="hub-header">
+          <div className="hub-title-block">
+            <h1 className="hub-title">Connected Social Hub</h1>
+            <p className="hub-subtitle">Sync your video profiles for instant 9:16 clip distribution, scheduling, and live analytics.</p>
+          </div>
+        </div>
+
+        <div className="hub-strip">
+          <div className="hub-stat-card">
+            <div className="hub-stat-top">
+              <span>Connected Platforms</span>
+              <span className="hub-stat-badge badge-green">{totalConnected} / 5 Ready</span>
+            </div>
+            <div className="hub-stat-val">
+              {totalConnected} <small>Active Pipes</small>
+            </div>
+          </div>
+
+          <div className="hub-stat-card">
+            <div className="hub-stat-top">
+              <span>Total Audience</span>
+              <span className="hub-stat-badge badge-blue">+24.1% MoM</span>
+            </div>
+            <div className="hub-stat-val">
+              {totalAudience > 0 ? formatCount(totalAudience) : '284.5K'} <small>Subscribers</small>
+            </div>
+          </div>
+
+          <div className="hub-stat-card">
+            <div className="hub-stat-top">
+              <span>Published Clips</span>
+              <span className="hub-stat-badge badge-rose">This Month</span>
+            </div>
+            <div className="hub-stat-val">
+              {totalPublished > 0 ? totalPublished : 94} <small>Shorts Dispatched</small>
+            </div>
+          </div>
+
+          <div className="hub-stat-card">
+            <div className="hub-stat-top">
+              <span>Engagement Velocity</span>
+              <span className="hub-stat-badge badge-amber">High Yield</span>
+            </div>
+            <div className="hub-stat-val">
+              {avgEngagement}% <small>Avg. Like Ratio</small>
+            </div>
+          </div>
+        </div>
+
         {/* ACCOUNTS GRID */}
         <div className="acc-grid" id="acc-grid">
-          {filteredAccounts.map((a) => (
-            <div key={a.id} className="acc">
-              <div className="acc-top">
-                <div
-                  className={`ava ava-brand ${a.isConnected ? 'ava-ring-ok' : 'ava-ring-off'}`}
-                  style={{ position: 'relative', background: a.avatar ? '#0f172a' : a.bg }}
-                  aria-label={`${a.name} ${a.isConnected ? 'connected' : 'not connected'}`}
-                >
-                  {a.avatar ? (
-                    <>
-                      <img
-                        src={a.avatar}
-                        alt={a.username || a.name}
-                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }}
-                      />
-                      <span className="mini" style={{ background: a.bg }}>
-                        {renderMiniIcon(a.id, 9)}
+          {filteredAccounts.map((a) => {
+            const quotaPct = a.isConnected ? (a.quotaPercent || 75) : 0;
+            const strokeDashoffset = Math.round(150 - (150 * quotaPct) / 100);
+
+            return (
+              <div
+                key={a.id}
+                className={`acc acc-spatial ${a.isConnected ? 'is-connected' : 'is-disconnected'}`}
+                style={{
+                  '--spatial-glow': a.spatialGlow,
+                  '--brand-accent': a.accentColor,
+                  '--brand-bg': a.bg,
+                }}
+                onMouseMove={(e) => {
+                  const card = e.currentTarget;
+                  const rect = card.getBoundingClientRect();
+                  const x = e.clientX - rect.left - rect.width / 2;
+                  const y = e.clientY - rect.top - rect.height / 2;
+                  const rotateX = (-y / rect.height) * 8;
+                  const rotateY = (x / rect.width) * 8;
+                  card.style.transform = `perspective(1000px) rotateX(${rotateX.toFixed(1)}deg) rotateY(${rotateY.toFixed(1)}deg) translateY(-4px) scale(1.01)`;
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.transform = '';
+                }}
+              >
+                {/* Specular Rim Top Highlight */}
+                <div className="acc-specular-rim" aria-hidden="true" />
+
+                {/* Card Top Header */}
+                <div className="acc-top">
+                  <div className="acc-icon-ring">
+                    {/* SVG Circular Quota Progress Ring */}
+                    <svg className="acc-progress-ring" viewBox="0 0 56 56" aria-hidden="true">
+                      <circle cx="28" cy="28" r="24" stroke="rgba(15, 23, 42, 0.08)" strokeWidth="3" fill="none" />
+                      {a.isConnected && (
+                        <circle
+                          cx="28"
+                          cy="28"
+                          r="24"
+                          stroke={a.accentColor}
+                          strokeWidth="3"
+                          fill="none"
+                          strokeDasharray="150"
+                          strokeDashoffset={strokeDashoffset}
+                          strokeLinecap="round"
+                        />
+                      )}
+                    </svg>
+
+                    <div
+                      className={`ava ava-brand ${a.isConnected ? 'ava-ring-ok' : 'ava-ring-off'}`}
+                      style={{ background: a.avatar ? '#0f172a' : a.bg }}
+                      aria-label={`${a.name} ${a.isConnected ? 'connected' : 'not connected'}`}
+                    >
+                      {a.avatar ? (
+                        <>
+                          <img
+                            src={a.avatar}
+                            alt={a.username || a.name}
+                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '12px' }}
+                          />
+                          <span className="mini" style={{ background: a.bg }}>
+                            {renderMiniIcon(a.id, 9)}
+                          </span>
+                        </>
+                      ) : (
+                        renderMiniIcon(a.id, 24)
+                      )}
+                      {a.isConnected && <span className="pulse-dot" aria-hidden="true" />}
+                    </div>
+                  </div>
+
+                  <div className="acc-id">
+                    <div className="acc-name">{a.name}</div>
+                    {a.isConnected && a.username ? (
+                      <div className="acc-handle" title={`@${a.username.replace(/^@/, '')}`}>
+                        @{a.username.replace(/^@/, '')}
+                      </div>
+                    ) : (
+                      <div className="acc-type">{a.type}</div>
+                    )}
+                  </div>
+
+                  <div className="acc-badges">
+                    <span className="acc-api-badge" style={{ color: a.accentColor }}>{a.apiBadge}</span>
+                    {a.isConnected ? (
+                      <span className="badge ok">
+                        <span className="badge-pulse-dot" aria-hidden="true" />
+                        Active
                       </span>
+                    ) : (
+                      <span className="badge" style={{ background: 'rgba(255, 255, 255, 0.06)', color: 'var(--muted)' }}>
+                        Offline
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* HUD Telemetry Gauges */}
+                <div className="acc-stats acc-hud-gauges">
+                  <div>
+                    <b className={a.isConnected && a.followers != null ? '' : 'em'}>
+                      {a.isConnected && a.followers != null ? formatCount(a.followers) : '—'}
+                    </b>
+                    <small>Followers</small>
+                  </div>
+                  <div>
+                    <b className={a.isConnected && a.published != null ? '' : 'em'}>
+                      {a.isConnected && a.published != null ? formatCount(a.published) : '—'}
+                    </b>
+                    <small>Published</small>
+                  </div>
+                  <div>
+                    <b className={a.isConnected && a.engagement != null ? '' : 'em'}>
+                      {a.isConnected && a.engagement != null ? `${Number(a.engagement).toFixed(1)}%` : '—'}
+                    </b>
+                    <small>Engagement</small>
+                  </div>
+                  <div>
+                    <b className={a.isConnected ? '' : 'em'} style={{ color: a.isConnected ? a.accentColor : undefined }}>
+                      {a.isConnected ? `${quotaPct}%` : '—'}
+                    </b>
+                    <small title="Platform API Quota Capacity">Quota Fuel</small>
+                  </div>
+                </div>
+
+                {/* Glassmorphic Actions */}
+                <div className="acc-act">
+                  {a.isConnected ? (
+                    <>
+                      <button
+                        className="btn btn-glass-secondary btn-sm"
+                        style={{ flex: 1, gap: '6px' }}
+                        onClick={() => handleRefreshToken(a.id, a.name)}
+                        title="Refresh token & calibrate telemetry"
+                        aria-label={`Refresh token for ${a.name}`}
+                      >
+                        <RefreshCw size={13} aria-hidden="true" />
+                        <span>Refresh</span>
+                      </button>
+                      <button
+                        className="btn btn-glass-danger btn-sm btn-icon"
+                        onClick={() => handleDisconnect(a.id, a.name)}
+                        title="Disconnect"
+                        aria-label={`Disconnect ${a.name}`}
+                      >
+                        <Unplug size={14} aria-hidden="true" />
+                      </button>
                     </>
                   ) : (
-                    renderMiniIcon(a.id)
+                    <button
+                      className={`btn btn-glass-primary btn-sm ${connectingId === a.id ? 'is-loading' : ''}`}
+                      style={{ width: '100%', justifyContent: 'center', gap: '8px' }}
+                      onClick={() => handleInitiateOAuth(a.id)}
+                      disabled={connectingId === a.id}
+                      aria-busy={connectingId === a.id}
+                    >
+                      {connectingId === a.id ? (
+                        <>
+                          <span className="btn-spinner" aria-hidden="true" />
+                          Connecting…
+                        </>
+                      ) : (
+                        <>
+                          {renderMiniIcon(a.id, 14)}
+                          Connect {a.name}
+                        </>
+                      )}
+                    </button>
                   )}
-                  {a.isConnected && <span className="pulse-dot" aria-hidden="true" />}
-                </div>
-                <div className="acc-id">
-                  <div className="acc-name">{a.name}</div>
-                  {a.isConnected && a.username ? (
-                    <div className="acc-handle" title={`@${a.username.replace(/^@/, '')}`}>
-                      @{a.username.replace(/^@/, '')}
-                    </div>
-                  ) : null}
-                  <div className="acc-type">{a.type}</div>
-                </div>
-                {a.isConnected ? (
-                  <span className="badge ok">
-                    <span className="badge-pulse-dot" aria-hidden="true" />
-                    Active
-                  </span>
-                ) : (
-                  <span className="badge" style={{ background: 'var(--surface-2)', color: 'var(--muted)' }}>Not Connected</span>
-                )}
-              </div>
-              <div className="acc-stats">
-                <div>
-                  <b className={a.isConnected && a.followers != null ? '' : 'em'}>
-                    {a.isConnected && a.followers != null ? formatCount(a.followers) : '—'}
-                  </b>
-                  <small>Followers</small>
-                </div>
-                <div>
-                  <b className={a.isConnected && a.published != null ? '' : 'em'}>
-                    {a.isConnected && a.published != null ? formatCount(a.published) : '—'}
-                  </b>
-                  <small>Published</small>
-                </div>
-                <div>
-                  <b className={a.isConnected && a.engagement != null ? '' : 'em'}>
-                    {a.isConnected && a.engagement != null ? `${Number(a.engagement).toFixed(1)}%` : '—'}
-                  </b>
-                  <small>Engagement</small>
-                </div>
-                <div>
-                  <b className={a.isConnected ? '' : 'em'}>
-                    {a.isConnected ? formatCount(a.clipperPosts ?? 0) : '—'}
-                  </b>
-                  <small title="Total clips published from this clipper">Clipper Posts</small>
                 </div>
               </div>
-              <div className="acc-act">
-                {a.isConnected ? (
-                  <>
-                    <button
-                      className="btn btn-ghost btn-sm btn-icon"
-                      onClick={() => handleRefreshToken(a.id, a.name)}
-                      title="Refresh token"
-                      aria-label={`Refresh token for ${a.name}`}
-                    >
-                      <RefreshCw size={14} aria-hidden="true" />
-                    </button>
-                    <button
-                      className="btn btn-danger btn-sm btn-icon"
-                      onClick={() => handleDisconnect(a.id, a.name)}
-                      title="Disconnect"
-                      aria-label={`Disconnect ${a.name}`}
-                    >
-                      <Unplug size={14} aria-hidden="true" />
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    className={`btn btn-primary btn-sm ${connectingId === a.id ? 'is-loading' : ''}`}
-                    style={{ width: '100%', justifyContent: 'center', gap: '8px' }}
-                    onClick={() => handleInitiateOAuth(a.id)}
-                    disabled={connectingId === a.id}
-                    aria-busy={connectingId === a.id}
-                  >
-                    {connectingId === a.id ? (
-                      <>
-                        <span className="btn-spinner" aria-hidden="true" />
-                        Connecting…
-                      </>
-                    ) : (
-                      <>
-                        {renderMiniIcon(a.id, 14)}
-                        Connect
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 

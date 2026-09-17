@@ -175,7 +175,20 @@ class Settings:
     def allowed_origins(self) -> list:
         raw = os.environ.get("ALLOWED_ORIGINS", "")
         origins = [o.strip() for o in raw.split(",") if o.strip()]
-        return origins or [self.frontend_url]
+        defaults = [
+            self.frontend_url,
+            "https://shortscraft.brixx.workers.dev",
+            "https://www.shortscraft.app",
+            "http://localhost:5173",
+            "http://localhost:5175",
+            "http://localhost:8001",
+        ]
+        if not origins:
+            return defaults
+        for d in defaults:
+            if d not in origins:
+                origins.append(d)
+        return origins
 
     # Email (SMTP — e.g. Namecheap Private Email)
     @property

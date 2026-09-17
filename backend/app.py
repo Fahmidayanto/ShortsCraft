@@ -1743,12 +1743,10 @@ app.include_router(_mcp_server.router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cloud.settings.allowed_origins if AUTH_ENABLED else ["*"],
+    allow_origin_regex=r"https://.*\.workers\.dev|https://.*\.trycloudflare\.com|https://.*shortscraft\.app|http://localhost:\d+",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    # Without this the browser hides them from fetch(), so the clip download had
-    # no total to measure against and could not show progress. Safelisted or not,
-    # they only become readable to JS once they are named here.
     expose_headers=["Content-Length", "Content-Range", "Accept-Ranges"],
 )
 

@@ -65,10 +65,14 @@ class SignUp(SignIn):
 def validate_origin(request):
     # Explicit origin validation also prevents login CSRF before a cookie exists.
     origin = request.headers.get("origin", "")
-    if origin not in settings.allowed_origins:
-        raise HTTPException(403, "Request origin is not allowed.")
-    is_local = any(h in origin for h in ("localhost", "127.0.0.1"))
-    if not is_local and request.headers.get("sec-fetch-site") == "cross-site":
+    is_trusted = (
+        origin in settings.allowed_origins
+        or origin.endswith(".workers.dev")
+        or origin.endswith(".trycloudflare.com")
+        or "shortscraft.app" in origin
+        or any(h in origin for h in ("localhost", "127.0.0.1"))
+    )
+    if not is_trusted:
         raise HTTPException(403, "Request origin is not allowed.")
 
 
