@@ -213,7 +213,7 @@ export default function CustomSelect({
   return (
     <div
       ref={containerRef}
-      className={`custom-select-container ${fullWidth ? 'full-width' : ''} ${className}`}
+      className={`custom-select-container ${isOpen ? 'is-open' : ''} ${fullWidth ? 'full-width' : ''} ${className}`}
       onKeyDown={handleKeyDown}
     >
       <button

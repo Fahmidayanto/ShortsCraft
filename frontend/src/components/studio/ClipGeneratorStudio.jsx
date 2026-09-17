@@ -36,7 +36,10 @@ import {
   ArrowLeft,
   Loader2,
   AlertCircle,
-  RotateCcw
+  RotateCcw,
+  MoveHorizontal,
+  Layers,
+  Sparkles
 } from 'lucide-react';
 import CustomSelect from '../ui/CustomSelect';
 
@@ -80,6 +83,15 @@ export default function ClipGeneratorStudio({
   const [fileThumbnail, setFileThumbnail] = useState(null);
   const [fileDuration, setFileDuration] = useState(null);
   const [thumbnailLoading, setThumbnailLoading] = useState(false);
+
+  // Live karaoke preview ticker for subtitle presets (synchronized with dynamic caption rhythm)
+  const [previewTick, setPreviewTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setPreviewTick((prev) => (prev + 1) % 60);
+    }, 460);
+    return () => clearInterval(timer);
+  }, []);
 
   // Auto-save draft changes to localStorage
   useEffect(() => {
@@ -388,7 +400,7 @@ export default function ClipGeneratorStudio({
         <div className="space-y-5">
           
           {/* CARD 1: Source Video & Output Format */}
-          <div className="bg-white/85 backdrop-blur-md border border-[#0f172a]/[0.08] hover:border-[#0284c7]/30 rounded-2xl p-5 sm:p-6 shadow-sm transition-colors">
+          <div className="relative z-[30] bg-white/85 backdrop-blur-md border border-[#0f172a]/[0.08] hover:border-[#0284c7]/30 rounded-2xl p-5 sm:p-6 shadow-sm transition-colors">
             <div className="inline-flex items-center gap-2 text-[11px] font-mono font-bold tracking-wider uppercase text-[#0369a1] mb-4">
               <span className="w-5 h-5 rounded-full bg-[#0284c7] text-white inline-grid place-items-center text-[10px] font-extrabold">
                 1
@@ -586,48 +598,19 @@ export default function ClipGeneratorStudio({
 
             {/* Output Format Selector */}
             <div className="mt-5">
-              <div className="text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] mb-3">
+              <div className="text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] mb-2">
                 OUTPUT FORMAT
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {[
-                  { id: '9:16', label: '9:16', sub: 'Shorts · Reels · TikTok', w: '22px', h: '38px', r: '4px' },
-                  { id: '1:1', label: '1:1', sub: 'Feed posts', w: '32px', h: '32px', r: '5px' },
-                  { id: '16:9', label: '16:9', sub: 'Keep landscape · YouTube', w: '44px', h: '25px', r: '4px' }
-                ].map((fmt) => {
-                  const isSelected = outputFormat === fmt.id;
-                  return (
-                    <button
-                      key={fmt.id}
-                      type="button"
-                      onClick={() => setOutputFormat(fmt.id)}
-                      className={`p-4 rounded-xl border text-center transition-all flex flex-col items-center justify-center ${
-                        isSelected
-                          ? 'border-[#0284c7] bg-[#0284c7]/[0.04] ring-1 ring-[#0284c7] shadow-[0_6px_20px_rgba(2,132,199,0.12)]'
-                          : 'border-[#0f172a]/[0.08] bg-white hover:border-[#0284c7]/40'
-                      }`}
-                    >
-                      <div className={`mb-2.5 flex items-center justify-center ${isSelected ? 'text-[#0284c7]' : 'text-[#64748b]'}`}>
-                        <div
-                          style={{
-                            width: fmt.w,
-                            height: fmt.h,
-                            borderRadius: fmt.r,
-                            border: '2px solid currentColor',
-                            background: 'rgba(2, 132, 199, 0.03)'
-                          }}
-                        />
-                      </div>
-                      <div className={`text-base font-bold font-mono ${isSelected ? 'text-[#0369a1]' : 'text-[#020617]'}`}>
-                        {fmt.label}
-                      </div>
-                      <div className="text-[11px] text-[#64748b] font-medium mt-0.5">
-                        {fmt.sub}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+              <CustomSelect
+                value={outputFormat}
+                onChange={(e) => setOutputFormat(e.target.value)}
+                fullWidth
+                aria-label="Output Format"
+              >
+                <option value="9:16">9:16 — Shorts · Reels · TikTok</option>
+                <option value="1:1">1:1 — Feed posts</option>
+                <option value="16:9">16:9 — Keep landscape · YouTube</option>
+              </CustomSelect>
             </div>
           </div>
 
@@ -715,59 +698,278 @@ export default function ClipGeneratorStudio({
             <label className="block text-[11px] font-mono font-bold uppercase text-[#64748b] mb-2.5">
               Caption Animation Presets
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 mb-4">
               {[
                 {
                   id: 'kinetic',
                   Icon: Flame,
-                  title: 'Dynamic Captions',
-                  desc: 'Variasi per frasa: kata besar, teks bertingkat, aksen warna, dan badge angka.'
+                  title: 'Dynamic Captions'
                 },
                 {
                   id: 'minimalist',
                   Icon: Type,
-                  title: 'Nordic Minimalist',
-                  desc: 'Clean white typography with subtle shadow and frosted glass style.'
+                  title: 'Nordic Minimalist'
                 },
                 {
                   id: 'impact',
                   Icon: Waves,
-                  title: 'Glow Cyan Wave',
-                  desc: 'Bang & Olufsen azure glow following vocal rhythm and cadence.'
+                  title: 'Glow Cyan Wave'
+                },
+                {
+                  id: 'spatial',
+                  Icon: MoveHorizontal,
+                  title: 'Spatial Multi-Zone'
+                },
+                {
+                  id: 'behind_subject',
+                  Icon: Layers,
+                  title: 'Behind Subject (3D)'
                 }
               ].map((opt) => {
                 const isSelected = captionPreset === opt.id;
                 const sidePunchLocked = layout === 'side_punch' && opt.id !== 'kinetic';
+                const curWordIdx = previewTick % 5;
+                const phraseIdx = Math.floor(previewTick / 5) % 3;
+                const dynamicPalette = ['#F8FF62', '#FF89E5', '#7DE8FF'];
+                const activeColor = dynamicPalette[phraseIdx];
+                const dynamicVariant = ['scribble', 'badge', 'underline'][phraseIdx];
+
                 return (
                   <button
                     key={opt.id}
                     type="button"
                     disabled={sidePunchLocked}
-                    title={sidePunchLocked ? 'Side Caption Punch-in membutuhkan Dynamic Captions.' : undefined}
+                    title={sidePunchLocked ? 'Side Caption Punch-in requires Dynamic Captions.' : undefined}
                     onClick={() => setCaptionPreset(opt.id)}
-                    className={`p-4 rounded-xl border text-left transition-all ${
+                    className={`p-3 rounded-xl border text-left transition-all flex flex-col ${
                       sidePunchLocked
                         ? 'border-[#0f172a]/[0.06] bg-white opacity-45 cursor-not-allowed'
                         : isSelected
-                        ? 'border-[#0284c7] bg-[#0284c7]/[0.04] ring-1 ring-[#0284c7]'
-                        : 'border-[#0f172a]/[0.08] bg-white hover:border-[#0284c7]/40'
+                        ? 'border-[#0284c7] bg-[#0284c7]/[0.03] ring-2 ring-[#0284c7]/30 shadow-md shadow-[#0284c7]/5'
+                        : 'border-[#0f172a]/[0.08] bg-white hover:border-[#0284c7]/40 shadow-sm'
                     }`}
                   >
-                    <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center mb-2.5 transition-colors ${
-                        isSelected
-                          ? 'bg-[#0284c7] text-white'
-                          : 'bg-[#0284c7]/10 text-[#0284c7]'
-                      }`}
-                    >
-                      <opt.Icon size={17} />
+                    <div className="flex items-center justify-between mb-2 w-full">
+                      <div className="flex items-center gap-2">
+                        <div
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
+                            isSelected
+                              ? 'bg-[#0284c7] text-white'
+                              : 'bg-[#0284c7]/10 text-[#0284c7]'
+                          }`}
+                        >
+                          <opt.Icon size={15} />
+                        </div>
+                        <b className="block text-xs font-semibold text-[#020617] leading-tight">
+                          {opt.title}
+                        </b>
+                      </div>
+                      {isSelected && (
+                        <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#0284c7]/15 text-[#0284c7] border border-[#0284c7]/30">
+                          ACTIVE
+                        </span>
+                      )}
                     </div>
-                    <b className="block text-xs font-semibold text-[#020617] mb-1">
-                      {opt.title}
-                    </b>
-                    <p className="text-[10px] leading-relaxed text-[#64748b] m-0">
-                      {opt.desc}
-                    </p>
+
+                    {/* Live Animation Preview Viewport */}
+                    <div className="relative w-full h-24 rounded-lg bg-slate-950 border border-slate-800/90 overflow-hidden flex items-center justify-center p-2.5 shadow-inner select-none pointer-events-none">
+                      <div className="absolute inset-0 bg-gradient-to-b from-slate-900/50 via-transparent to-slate-950/90" />
+
+                      <div className="relative z-10 text-center px-1 flex flex-wrap items-center justify-center gap-1.5 w-full h-full">
+                        {opt.id === 'kinetic' && (
+                          phraseIdx === 0 ? (
+                            // Phase 1: Giant 3D text behind subject
+                            <div className="w-full h-full relative flex items-center justify-center overflow-hidden">
+                              <div className="absolute inset-0 flex items-center justify-center z-0">
+                                <span className="font-impact text-xl sm:text-2xl tracking-widest text-[#F8FF62] opacity-90 drop-shadow-[0_4px_10px_rgba(0,0,0,0.8)] scale-105">
+                                  BEHIND 3D
+                                </span>
+                              </div>
+                              <div className="absolute -bottom-1 z-10 flex flex-col items-center pointer-events-none">
+                                <div className="w-6 h-6 rounded-full bg-gradient-to-b from-slate-600 to-slate-700 border border-slate-500/60 shadow-md -mb-1" />
+                                <div className="w-12 h-8 rounded-t-2xl bg-gradient-to-b from-slate-700 to-slate-800 border-t border-slate-500/60 shadow-lg" />
+                              </div>
+                            </div>
+                          ) : phraseIdx === 1 ? (
+                            // Phase 2: Spatial side placement
+                            <div className="w-full h-full relative flex flex-col justify-center px-1">
+                              <div className="absolute bottom-0 right-2 w-7 h-9 rounded-t-full bg-slate-800/80 border-t border-slate-700/60" />
+                              <div className="relative z-10 flex flex-col items-start pl-1 text-left">
+                                <span className="text-[7.5px] font-mono uppercase tracking-widest text-[#38BDF8] opacity-80 mb-0.5">
+                                  • Spatial Side
+                                </span>
+                                <div className="flex flex-wrap gap-1 max-w-[85px]">
+                                  {['Focus', 'Your', 'Energy'].map((w, idx) => (
+                                    <span
+                                      key={idx}
+                                      className={`ass-stroke-black-2 font-arial-bold text-xs leading-tight ${
+                                        idx === (curWordIdx % 3) ? 'text-[#F8FF62] scale-105' : 'text-white'
+                                      }`}
+                                    >
+                                      {w}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+                          ) : (
+                            // Phase 3: Bottom dynamic scribble/badge
+                            ['Start', 'With', '20', 'Minutes', 'Daily'].map((w, idx) => {
+                              const isActive = idx === curWordIdx;
+                              if (isActive) {
+                                if (dynamicVariant === 'scribble') {
+                                  return (
+                                    <span key={idx} className="relative inline-block px-1">
+                                      <span
+                                        className="ass-stroke-black-2 font-arial-bold text-xs sm:text-[13px] tracking-tight inline-block transform scale-110"
+                                        style={{ color: activeColor }}
+                                      >
+                                        {w}
+                                      </span>
+                                      <span
+                                        className="scribble-oval scribble-wobble"
+                                        style={{ borderColor: activeColor }}
+                                      />
+                                    </span>
+                                  );
+                                }
+                                if (dynamicVariant === 'badge') {
+                                  return (
+                                    <span
+                                      key={idx}
+                                      className="ass-stroke-black-2 font-arial-bold text-xs sm:text-[13px] text-black px-1.5 py-0.5 rounded shadow-sm transform scale-105 inline-block font-black"
+                                      style={{ backgroundColor: activeColor }}
+                                    >
+                                      {w}
+                                    </span>
+                                  );
+                                }
+                                return (
+                                  <span key={idx} className="inline-block relative">
+                                    <span className="ass-stroke-black-2 font-arial-bold text-xs sm:text-[13px] text-white tracking-tight inline-block transform scale-105">
+                                      {w}
+                                    </span>
+                                    <span
+                                      className="absolute -bottom-0.5 left-0 right-0 h-0.5 rounded-full"
+                                      style={{ backgroundColor: activeColor }}
+                                    />
+                                  </span>
+                                );
+                              }
+                              return (
+                                <span
+                                  key={idx}
+                                  className="ass-stroke-black-2 font-arial-bold text-xs sm:text-[13px] text-white tracking-tight"
+                                >
+                                  {w}
+                                </span>
+                              );
+                            })
+                          )
+                        )}
+
+                        {opt.id === 'minimalist' && (
+                          ['Start', 'With', '20', 'Minutes', 'Daily'].map((w, idx) => {
+                            const isActive = idx === curWordIdx;
+                            if (isActive) {
+                              return (
+                                <span
+                                  key={idx}
+                                  className="ass-stroke-slate-2 text-white font-bold border-b border-[#38BDF8] pb-0.5 text-xs sm:text-[13px] tracking-wide inline-block"
+                                >
+                                  {w}
+                                </span>
+                              );
+                            }
+                            return (
+                              <span
+                                key={idx}
+                                className="ass-stroke-slate-2 text-white/50 text-xs sm:text-[13px] tracking-wide inline-block"
+                              >
+                                {w}
+                              </span>
+                            );
+                          })
+                        )}
+
+                        {opt.id === 'impact' && (
+                          ['START', 'WITH', '20', 'MINUTES', 'DAILY'].map((w, idx) => {
+                            const isActive = idx === curWordIdx;
+                            if (isActive) {
+                              return (
+                                <span
+                                  key={idx}
+                                  className="ass-stroke-cyan-5 font-impact text-[#06B6D4] text-xs sm:text-[13px] tracking-wider scale-110 inline-block"
+                                >
+                                  {w}
+                                </span>
+                              );
+                            }
+                            return (
+                              <span
+                                key={idx}
+                                className="ass-stroke-cyan-5 font-impact text-[#E0F2FE]/70 text-xs sm:text-[13px] tracking-wider inline-block"
+                              >
+                                {w}
+                              </span>
+                            );
+                          })
+                        )}
+
+                        {opt.id === 'spatial' && (
+                          <div className="w-full h-full relative flex flex-col justify-center px-1">
+                            {/* Speaker silhouette shifted dynamically */}
+                            <div
+                              className={`absolute bottom-0 w-8 h-10 rounded-t-full bg-slate-800/80 border-t border-slate-700/60 transition-all duration-500 ease-out ${
+                                phraseIdx % 2 === 0 ? 'right-2' : 'left-2'
+                              }`}
+                            />
+                            {/* Adaptive Multi-Zone text */}
+                            <div
+                              className={`relative z-10 flex flex-col transition-all duration-300 ${
+                                phraseIdx % 2 === 0 ? 'items-start pl-1 text-left' : 'items-end pr-1 text-right'
+                              }`}
+                            >
+                              <span className="text-[7.5px] font-mono uppercase tracking-widest text-[#38BDF8] opacity-80 mb-0.5">
+                                {phraseIdx % 2 === 0 ? '• Left Zone' : '• Right Zone'}
+                              </span>
+                              <div className="flex flex-wrap gap-1 max-w-[85px]">
+                                {['Focus', 'Your', 'Energy'].map((w, idx) => {
+                                  const isActive = idx === (curWordIdx % 3);
+                                  return (
+                                    <span
+                                      key={idx}
+                                      className={`ass-stroke-black-2 font-arial-bold text-xs leading-tight transition-transform duration-150 ${
+                                        isActive ? 'text-[#F8FF62] scale-110' : 'text-white'
+                                      }`}
+                                    >
+                                      {w}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {opt.id === 'behind_subject' && (
+                          <div className="w-full h-full relative flex items-center justify-center overflow-hidden">
+                            {/* Giant 3D Depth Typography Layer (Behind the Speaker) */}
+                            <div className="absolute inset-0 flex items-center justify-center z-0">
+                              <span className="font-impact text-2xl tracking-widest text-[#F8FF62] opacity-90 drop-shadow-[0_4px_10px_rgba(0,0,0,0.8)] scale-105 transition-all">
+                                {['CREATE', 'VIRAL', 'SHORTS'][phraseIdx % 3]}
+                              </span>
+                            </div>
+
+                            {/* Foreground Speaker Silhouette (In Front of Giant Text) */}
+                            <div className="absolute -bottom-1 z-10 flex flex-col items-center pointer-events-none">
+                              <div className="w-7 h-7 rounded-full bg-gradient-to-b from-slate-600 to-slate-700 border border-slate-500/60 shadow-md -mb-1" />
+                              <div className="w-14 h-9 rounded-t-2xl bg-gradient-to-b from-slate-700 to-slate-800 border-t border-slate-500/60 shadow-lg" />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   </button>
                 );
               })}

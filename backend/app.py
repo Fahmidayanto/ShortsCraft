@@ -3710,18 +3710,21 @@ def _get_or_create_thumbnail(job_dir: str, jid: str, clip_idx: int, mp4_path: Op
         try:
             import cv2
             cap = cv2.VideoCapture(mp4_path)
-            cap.set(cv2.CAP_PROP_POS_MSEC, 500)
+            cap.set(cv2.CAP_PROP_POS_MSEC, 1000)
             ok, frame = cap.read()
+            if not ok:
+                cap.set(cv2.CAP_PROP_POS_MSEC, 500)
+                ok, frame = cap.read()
             if not ok:
                 cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
                 ok, frame = cap.read()
             cap.release()
             if ok and frame is not None:
                 h, w = frame.shape[:2]
-                if w > 480:
-                    nh = int(h * (480.0 / w))
-                    frame = cv2.resize(frame, (480, nh))
-                cv2.imwrite(thumb_path, frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
+                if w > 720:
+                    nh = int(h * (720.0 / w))
+                    frame = cv2.resize(frame, (720, nh), interpolation=getattr(cv2, "INTER_LANCZOS4", cv2.INTER_AREA))
+                cv2.imwrite(thumb_path, frame, [cv2.IMWRITE_JPEG_QUALITY, 95])
                 if os.path.isfile(thumb_path) and os.path.getsize(thumb_path) > 0:
                     return f"/videos/{jid}/{thumb_name}"
         except Exception:
@@ -3731,13 +3734,17 @@ def _get_or_create_thumbnail(job_dir: str, jid: str, clip_idx: int, mp4_path: Op
         try:
             import subprocess
             cmd = [
-                "ffmpeg", "-y", "-ss", "00:00:00.500", "-i", mp4_path,
-                "-vframes", "1", "-vf", "scale='min(480,iw)':-2", "-q:v", "3", thumb_path
+                "ffmpeg", "-y", "-ss", "00:00:01.000", "-i", mp4_path,
+                "-vframes", "1", "-vf", "scale='min(720,iw)':-2", "-q:v", "2", thumb_path
             ]
             res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
             if res.returncode == 0 and os.path.isfile(thumb_path) and os.path.getsize(thumb_path) > 0:
                 return f"/videos/{jid}/{thumb_name}"
-            # Retry at 0s if clip was shorter than 0.5s
+            # Retry at 0.5s or 0s if clip was shorter than 1.0s
+            cmd[3] = "00:00:00.500"
+            res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+            if res.returncode == 0 and os.path.isfile(thumb_path) and os.path.getsize(thumb_path) > 0:
+                return f"/videos/{jid}/{thumb_name}"
             cmd[3] = "00:00:00.000"
             res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
             if res.returncode == 0 and os.path.isfile(thumb_path) and os.path.getsize(thumb_path) > 0:

@@ -478,7 +478,8 @@ export default function SocialAccountsView({
     <div className="cal-scope">
       {/* VBODY */}
       <div className="vbody">
-        {/* HUB HEADER & METRIC STRIP (NORDIC GLACIER) */}
+        <div className="social-hub-container">
+          {/* HUB HEADER & METRIC STRIP (NORDIC GLACIER) */}
         <div className="hub-header">
           <div className="hub-title-block">
             <h1 className="hub-title">Connected Social Hub</h1>
@@ -708,6 +709,7 @@ export default function SocialAccountsView({
           })}
         </div>
       </div>
+    </div>
 
       {/* TOAST */}
       <div className={`cal-toast ${toastVisible ? 'show' : ''}`}>

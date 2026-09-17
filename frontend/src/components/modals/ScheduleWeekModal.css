@@ -220,9 +220,9 @@
 
 .schedule-orbit__workspace {
   display: grid;
-  grid-template-columns: minmax(210px, .82fr) minmax(320px, 1.25fr) minmax(240px, .93fr);
-  height: 480px;
-  max-height: 480px;
+  grid-template-columns: minmax(230px, .82fr) minmax(360px, 1.25fr) minmax(270px, .95fr);
+  height: 520px;
+  max-height: 520px;
   overflow: hidden;
   border: 1px solid var(--orbit-line);
   border-radius: 18px;
@@ -241,7 +241,7 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  max-height: 480px;
+  max-height: 520px;
   overflow: hidden;
   padding: 14px 10px 14px 14px;
 }
@@ -251,7 +251,7 @@
   background: #f8fbfd;
   height: 100%;
   min-height: 0;
-  max-height: 480px;
+  max-height: 520px;
   overflow-y: auto;
   overflow-x: hidden;
   display: flex;
@@ -293,7 +293,7 @@
   border-radius: 8px;
   color: var(--orbit-blue-dark);
   background: var(--orbit-blue-soft);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
 }
 
@@ -397,6 +397,8 @@
   height: 100%;
   object-fit: contain;
   object-position: center;
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
 }
 
 .schedule-orbit__clip-copy {
@@ -607,21 +609,22 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: min(100%, 152px);
+  width: min(100%, 196px);
   height: auto;
   aspect-ratio: 9 / 16;
   margin-inline: auto;
   overflow: hidden;
   border-radius: 14px;
   color: #72859a;
-  background: #102033;
+  background: #09121d;
   cursor: pointer;
   transition: transform 180ms cubic-bezier(.23, 1, .32, 1), box-shadow 180ms ease;
+  box-shadow: 0 4px 16px rgba(11, 21, 37, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
 .schedule-orbit__preview:hover {
   transform: scale(1.025);
-  box-shadow: 0 10px 24px -4px rgba(7, 139, 211, 0.4);
+  box-shadow: 0 12px 28px -4px rgba(7, 139, 211, 0.45);
 }
 
 .schedule-orbit__play-overlay {
@@ -629,15 +632,16 @@
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgba(11, 21, 37, 0.25);
+  background: radial-gradient(circle at center, rgba(11, 21, 37, 0.28) 0%, transparent 68%);
   opacity: 0.85;
   transition: opacity 180ms ease, background-color 180ms ease;
   z-index: 5;
+  pointer-events: none;
 }
 
 .schedule-orbit__preview:hover .schedule-orbit__play-overlay {
   opacity: 1;
-  background: rgba(11, 21, 37, 0.45);
+  background: radial-gradient(circle at center, rgba(11, 21, 37, 0.45) 0%, transparent 80%);
 }
 
 .schedule-orbit__play-btn {
@@ -1254,36 +1258,34 @@
   margin: 0;
 }
 
-.schedule-orbit__footer p strong { font-size: 10px; }
-.schedule-orbit__footer p span { margin-top: 3px; color: var(--orbit-muted); font-size: 8px; }
-.schedule-orbit__footer > div { display: flex; gap: 8px; }
+.schedule-orbit__footer p strong { font-size: 12.5px; font-weight: 700; color: var(--orbit-ink); }
+.schedule-orbit__footer p span { margin-top: 3px; color: var(--orbit-muted); font-size: 11px; }
+.schedule-orbit__footer > div { display: flex; align-items: center; gap: 10px; }
 
 .schedule-orbit .schedule-orbit__primary,
 .schedule-orbit .schedule-orbit__secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 14px;
-  border-radius: 9px;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
   font-family: var(--font-sans, "Plus Jakarta Sans", -apple-system, sans-serif);
-  font-size: 8px;
-  font-weight: 800;
-  line-height: 14px;
-  letter-spacing: -0.005em;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 20px;
+  letter-spacing: -0.01em;
   cursor: pointer;
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  -webkit-text-stroke: 0.2px currentColor;
-  text-stroke: 0.2px currentColor;
   transition: transform 220ms cubic-bezier(.34, 1.56, .64, 1), background-color 220ms ease, box-shadow 220ms ease, color 220ms ease;
 }
 
 .schedule-orbit .schedule-orbit__secondary {
-  font-size: 7px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 700;
   border: 1px solid var(--orbit-line);
   color: var(--orbit-ink);
   background: #fff;

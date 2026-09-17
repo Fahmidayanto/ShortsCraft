@@ -262,3 +262,47 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* =====================================================
+   Caption Preview: ASS-style stroke text shadows
+   ===================================================== */
+.ass-stroke-black-2 {
+  text-shadow:
+    -1.5px -1.5px 0 #161320, 1.5px -1.5px 0 #161320,
+    -1.5px  1.5px 0 #161320, 1.5px  1.5px 0 #161320,
+    0 2px 4px rgba(0, 0, 0, 0.85);
+}
+
+.ass-stroke-slate-2 {
+  text-shadow:
+    -1.5px -1.5px 0 #0F172A, 1.5px -1.5px 0 #0F172A,
+    -1.5px  1.5px 0 #0F172A, 1.5px  1.5px 0 #0F172A,
+    0 2px 4px rgba(0, 0, 0, 0.7);
+}
+
+.ass-stroke-cyan-5 {
+  text-shadow:
+    -2px -2px 0 #083344, 2px -2px 0 #083344,
+    -2px  2px 0 #083344, 2px  2px 0 #083344,
+    0 0 12px #06B6D4, 0 0 20px rgba(6, 182, 212, 0.6);
+}
+
+/* Scribble oval annotation */
+.scribble-oval {
+  position: absolute;
+  inset: -4px -8px;
+  border: 2px solid currentColor;
+  border-radius: 54% 46% 52% 48% / 46% 54% 46% 54%;
+  transform: rotate(-2deg);
+  pointer-events: none;
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.6));
+}
+
+@keyframes scribbleWobble {
+  0%, 100% { opacity: 1; transform: scale(1) rotate(-2deg); }
+  50%       { opacity: 0.85; transform: scale(1.04) rotate(-1deg); }
+}
+
+.scribble-wobble {
+  animation: scribbleWobble 1.4s ease-in-out infinite;
+}

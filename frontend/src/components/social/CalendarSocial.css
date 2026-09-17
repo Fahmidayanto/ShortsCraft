@@ -533,8 +533,19 @@
 /* ═════════════════════════════════════════════════════════════════════════
    NORDIC GLACIER: CONNECTED SOCIAL HUB HEADER & LIVE METRIC STRIP
    ═════════════════════════════════════════════════════════════════════════ */
+.cal-scope .social-hub-container {
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 8px 12px 60px;
+  display: flex;
+  flex-direction: column;
+}
+
 .cal-scope .hub-header {
-  margin-bottom: 20px;
+  text-align: center;
+  max-width: 720px;
+  margin: 8px auto 26px;
 }
 
 .cal-scope .hub-title {
@@ -548,14 +559,27 @@
 .cal-scope .hub-subtitle {
   font-size: 13.5px;
   color: var(--muted);
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 .cal-scope .hub-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 14px;
-  margin-bottom: 24px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 28px;
+  width: 100%;
+}
+
+@media (max-width: 1024px) {
+  .cal-scope .hub-strip {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .cal-scope .hub-strip {
+    grid-template-columns: 1fr;
+  }
 }
 
 .cal-scope .hub-stat-card {
@@ -623,8 +647,10 @@
    ═════════════════════════════════════════════════════════════════════════ */
 .cal-scope .acc-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 18px;
+  justify-content: center;
+  width: 100%;
   margin-bottom: 24px;
   perspective: 1200px;
 }
@@ -1220,6 +1246,7 @@
 }
 
 .cal-pick {
+  position: relative;
   border: 2px solid rgba(15,23,42,.08);
   border-radius: 16px;
   background: #FFFFFF;
@@ -1229,6 +1256,43 @@
   flex-direction: column;
   gap: 8px;
   transition: all .15s;
+}
+
+.cal-wiz-tag {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(2, 132, 199, 0.12);
+  color: #0284c7;
+}
+
+.cal-pick-selected-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 10;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #0284c7;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.4);
+}
+
+.cal-pick-empty {
+  padding: 36px 20px;
+  text-align: center;
+  color: #64748b;
+  font-size: 13px;
+  background: #f8fafc;
+  border-radius: 12px;
+  border: 1px dashed #cbd5e1;
 }
 
 .cal-pick:hover {
@@ -1241,24 +1305,48 @@
 }
 
 .cal-thumb {
-  height: 106px;
+  height: 126px;
   border-radius: 12px;
   position: relative;
-  background: linear-gradient(135deg, #1e293b, #0f172a);
+  background: #020617;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 26px;
   overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+/* Background Ambient Glow: softly blurred aura of the media */
+.cal-thumb .cal-thumb-ambient {
+  position: absolute;
+  inset: -20%;
+  width: 140%;
+  height: 140%;
+  object-fit: cover;
+  filter: blur(18px) brightness(0.62) saturate(1.35);
+  transform: scale(1.12);
+  opacity: 0.85;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Foreground Media: Never cropped, preserve 100% full frame & head */
+.cal-thumb .cal-thumb-media {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+  display: block;
+  filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.45));
 }
 
 .cal-thumb img,
 .cal-thumb video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 12px;
-  display: block;
+  max-width: 100%;
+  max-height: 100%;
 }
 
 .cal-thumb .dur {
@@ -1266,14 +1354,16 @@
   bottom: 6px;
   right: 6px;
   z-index: 5;
-  background: rgba(0,0,0,.78);
-  backdrop-filter: blur(4px);
+  background: rgba(0,0,0,.82);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   color: #fff;
   font-family: "JetBrains Mono", monospace;
   font-size: 9.5px;
   font-weight: 600;
   padding: 2px 6px;
   border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   letter-spacing: 0.5px;
 }
 
@@ -1301,14 +1391,37 @@
   background: #020617;
   border: 1px solid rgba(15,23,42,.08);
   border-radius: 16px;
-  height: 255px;
+  height: 275px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   color: #fff;
   position: relative;
-  gap: 6px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.cal-preview-vid .cal-preview-ambient {
+  position: absolute;
+  inset: -20%;
+  width: 140%;
+  height: 140%;
+  object-fit: cover;
+  filter: blur(24px) brightness(0.55) saturate(1.4);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.82;
+}
+
+.cal-preview-vid .cal-preview-media {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.5));
 }
 
 .cal-preview-vid .cap {
@@ -1316,11 +1429,201 @@
   left: 8px;
   right: 8px;
   bottom: 8px;
-  background: rgba(0,0,0,.72);
+  z-index: 4;
+  background: rgba(0,0,0,.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 7px;
   padding: 6px 10px;
   font-size: 10.5px;
   font-weight: 600;
+}
+
+.cal-preview-vid.has-play-action {
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.cal-preview-vid.has-play-action:hover {
+  border-color: rgba(99, 102, 241, 0.5);
+  box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(99, 102, 241, 0.25);
+}
+
+.cal-preview-play-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: radial-gradient(circle at center, rgba(0, 0, 0, 0.2) 0%, rgba(0, 0, 0, 0.55) 100%);
+  transition: background 0.2s ease;
+  pointer-events: none;
+}
+
+.cal-preview-vid.has-play-action:hover .cal-preview-play-overlay {
+  background: radial-gradient(circle at center, rgba(0, 0, 0, 0.1) 0%, rgba(0, 0, 0, 0.4) 100%);
+}
+
+.cal-preview-play-btn {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.75);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.15);
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.cal-preview-play-btn svg {
+  margin-left: 3px;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.4));
+}
+
+.cal-preview-vid.has-play-action:hover .cal-preview-play-btn {
+  transform: scale(1.12);
+  background: #6366f1;
+  border-color: rgba(255, 255, 255, 0.7);
+  box-shadow: 0 12px 30px rgba(99, 102, 241, 0.55), 0 0 0 3px rgba(99, 102, 241, 0.3);
+}
+
+.cal-preview-play-hint {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: #ffffff;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: 4px 10px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  transition: transform 0.2s ease, opacity 0.2s ease, background 0.2s ease;
+}
+
+.cal-preview-vid.has-play-action:hover .cal-preview-play-hint {
+  transform: translateY(-2px);
+  background: rgba(99, 102, 241, 0.85);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Video Pop-up Modal */
+.cal-video-popup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(5, 15, 28, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: calPopupFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.cal-video-popup-card {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  max-height: 90vh;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #060e19;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 28px 70px -10px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  animation: calPopupScaleUp 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.cal-video-popup-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.8) 0%, transparent 100%);
+  color: #fff;
+  pointer-events: none;
+}
+
+.cal-video-popup-header span {
+  font-size: 13px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-right: 12px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.cal-video-popup-close {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #ffffff;
+  cursor: pointer;
+  transition: transform 140ms ease, background-color 160ms ease;
+}
+
+.cal-video-popup-close:hover {
+  transform: scale(1.1);
+  background: rgba(239, 68, 68, 0.88);
+}
+
+.cal-video-popup-screen {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cal-video-popup-screen video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+@keyframes calPopupFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes calPopupScaleUp {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
 }
 
 .cal-score-box {

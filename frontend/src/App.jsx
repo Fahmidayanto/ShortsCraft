@@ -2179,6 +2179,7 @@ function App() {
                 uploadPostKey={uploadPostKey}
                 uploadUserId={uploadUserId}
                 isManaged={isManaged}
+                connectedPlatforms={connectedSocials}
                 onConnectSocials={isManaged ? handleConnectSocials : () => setActiveTab('settings')}
                 filter={calFilter}
                 setFilter={setCalFilter}

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { apiJson } from '../../lib/api';
 import { getApiUrl } from '../../config';
 import CustomSelect from '../ui/CustomSelect';
+import ScheduleWeekModal from '../modals/ScheduleWeekModal';
 import './CalendarSocial.css';
 
 const PLATFORMS = {
@@ -67,7 +68,7 @@ export const formatDuration = (val) => {
  * 2. Falls back to native video frame at 0.5s if thumbnail is unavailable/fails.
  * 3. Falls back to clean branded placeholder if neither exists.
  */
-function CalCardThumb({ thumbnail, videoUrl, title, duration, height = '106px' }) {
+function CalCardThumb({ thumbnail, videoUrl, title, duration, height = '126px' }) {
   const [imgErr, setImgErr] = useState(false);
   const [vidErr, setVidErr] = useState(false);
 
@@ -82,22 +83,40 @@ function CalCardThumb({ thumbnail, videoUrl, title, duration, height = '106px' }
   return (
     <div className="cal-thumb" style={{ height }}>
       {finalThumb ? (
-        <img
-          src={finalThumb}
-          alt={title || ''}
-          onError={() => setImgErr(true)}
-          className="w-full h-full object-cover"
-          loading="lazy"
-        />
+        <>
+          <img
+            src={finalThumb}
+            alt=""
+            aria-hidden="true"
+            className="cal-thumb-ambient"
+          />
+          <img
+            src={finalThumb}
+            alt={title || ''}
+            onError={() => setImgErr(true)}
+            className="cal-thumb-media"
+            loading="lazy"
+          />
+        </>
       ) : finalVideo ? (
-        <video
-          src={`${finalVideo}#t=0.5`}
-          preload="metadata"
-          muted
-          playsInline
-          onError={() => setVidErr(true)}
-          className="w-full h-full object-cover pointer-events-none"
-        />
+        <>
+          <video
+            src={`${finalVideo}#t=0.5`}
+            preload="metadata"
+            muted
+            playsInline
+            aria-hidden="true"
+            className="cal-thumb-ambient pointer-events-none"
+          />
+          <video
+            src={`${finalVideo}#t=0.5`}
+            preload="metadata"
+            muted
+            playsInline
+            onError={() => setVidErr(true)}
+            className="cal-thumb-media pointer-events-none"
+          />
+        </>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)', color: 'rgba(255,255,255,0.7)' }}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -120,6 +139,7 @@ export default function CalendarView({
   uploadPostKey = '',
   uploadUserId = '',
   isManaged = false,
+  connectedPlatforms = null,
   onConnectSocials,
   filter: propFilter,
   setFilter: setPropFilter,
@@ -139,6 +159,14 @@ export default function CalendarView({
   // Month navigation state
   const [monthOffset, setMonthOffset] = useState(0);
 
+  // Step 1: Select Project Modal state
+  const [projectPickerOpen, setProjectPickerOpen] = useState(false);
+  const [chosenProjectId, setChosenProjectId] = useState(null);
+
+  // Step 2: Bulk Schedule Orbit Modal state
+  const [scheduleWeekOpen, setScheduleWeekOpen] = useState(false);
+  const [scheduleInitialDate, setScheduleInitialDate] = useState('');
+
   // Modals state
   const [wizOpen, setWizOpen] = useState(false);
   const [wizStep, setWizStep] = useState(1);
@@ -155,6 +183,21 @@ export default function CalendarView({
   // Detail modal state
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailPost, setDetailPost] = useState(null);
+
+  // Video popup player state
+  const [activeVideoModal, setActiveVideoModal] = useState(null);
+
+  useEffect(() => {
+    if (!activeVideoModal && !projectPickerOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (activeVideoModal) setActiveVideoModal(null);
+        else if (projectPickerOpen) setProjectPickerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeVideoModal, projectPickerOpen]);
 
   // Toast state
   const [toastMsg, setToastMsg] = useState('');
@@ -222,20 +265,28 @@ export default function CalendarView({
     return () => window.clearInterval(intervalId);
   }, [loadScheduledPosts]);
 
-  // Compute active projects list for Wizard Step 1
+  // Compute active projects list
   const availableProjects = useMemo(() => {
     const list = [];
+    const seenJobIds = new Set();
+
     if (results?.clips && results.clips.length > 0) {
+      const pJobId = jobId || results.job_id || 'current';
+      seenJobIds.add(pJobId);
       const firstClip = results.clips[0];
       const thumb = firstClip?.thumbnail_url || firstClip?.thumbnail || (jobId ? `/videos/${jobId}/thumb_clip_1.jpg` : null) || results.thumbnail_url || results.thumbnail || null;
       const vUrl = firstClip?.video_url || results.video_url || null;
       list.push({
-        id: jobId || 'current',
+        id: pJobId,
         name: results.title || (results.source_url ? results.source_url.replace(/https?:\/\//, '') : 'Active Clip Session'),
         clipsCount: results.clips.length,
         timeAgo: 'Just now',
         duration: formatDuration(results.duration || firstClip?.duration || 30),
-        clips: results.clips,
+        clips: results.clips.map((c, i) => ({
+          ...c,
+          job_id: pJobId,
+          clip_index: c.clip_index ?? i,
+        })),
         thumbnail: thumb,
         videoUrl: vUrl,
         icon: ''
@@ -243,32 +294,53 @@ export default function CalendarView({
     }
 
     if (Array.isArray(historyVideos) && historyVideos.length > 0) {
+      const byJob = new Map();
       historyVideos.forEach((v, idx) => {
         const jId = v.job_id || v.id || `hist-${idx}`;
-        if (!list.some(p => p.id === jId)) {
-          const vThumb = v.thumbnail_url || v.thumbnail || (v.clips && v.clips[0] && (v.clips[0].thumbnail_url || v.clips[0].thumbnail)) || (jId && !jId.startsWith('hist-') ? `/videos/${jId}/thumb_clip_1.jpg` : null) || null;
-          const vUrl = v.view_url || v.download_url || (v.clips && v.clips[0] && v.clips[0].video_url) || null;
-          const clipList = v.clips || (v.view_url ? [{
-            title: v.title,
-            video_url: v.view_url,
-            virality_score: 92,
-            duration: v.duration,
-            thumbnail: vThumb,
-            thumbnail_url: vThumb
-          }] : []);
+        if (!byJob.has(jId)) byJob.set(jId, []);
+        byJob.get(jId).push(v);
+      });
 
-          list.push({
-            id: jId,
-            name: v.title || v.name || `Video Project #${idx + 1}`,
-            clipsCount: v.clips?.length || (v.clip_index != null ? 1 : 0),
-            timeAgo: v.created_at ? new Date(v.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : `${idx + 1} days ago`,
-            duration: formatDuration(v.duration || (v.clips && v.clips[0]?.duration) || 30),
-            clips: clipList,
-            thumbnail: vThumb,
-            videoUrl: vUrl,
-            icon: ''
-          });
+      byJob.forEach((vids, jId) => {
+        if (seenJobIds.has(jId)) return;
+        seenJobIds.add(jId);
+
+        const first = vids[0] || {};
+        let clipList = [];
+        if (Array.isArray(first.clips) && first.clips.length > 0) {
+          clipList = first.clips.map((c, i) => ({
+            ...c,
+            job_id: jId,
+            clip_index: c.clip_index ?? i,
+          }));
+        } else {
+          vids.sort((a, b) => (a.clip_index ?? 0) - (b.clip_index ?? 0));
+          clipList = vids.map((v, i) => ({
+            ...v,
+            job_id: jId,
+            clip_index: v.clip_index ?? i,
+            title: v.title || `Clip ${i + 1}`,
+            video_url: v.view_url || v.download_url || v.video_url,
+            virality_score: v.virality_score || 90,
+            duration: v.duration,
+            thumbnail_url: v.thumbnail_url || v.thumbnail,
+          }));
         }
+
+        const vThumb = first.thumbnail_url || first.thumbnail || (clipList[0]?.thumbnail_url) || (jId && !jId.startsWith('hist-') ? `/videos/${jId}/thumb_clip_1.jpg` : null) || null;
+        const vUrl = first.view_url || first.download_url || first.video_url || clipList[0]?.video_url || null;
+
+        list.push({
+          id: jId,
+          name: first.original_title || first.title || `Project #${String(jId).slice(-6)}`,
+          clipsCount: clipList.length,
+          timeAgo: first.created_at ? new Date(first.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Recent',
+          duration: formatDuration(first.duration || (clipList[0]?.duration) || 30),
+          clips: clipList,
+          thumbnail: vThumb,
+          videoUrl: vUrl,
+          icon: ''
+        });
       });
     }
 
@@ -303,6 +375,37 @@ export default function CalendarView({
   }, [activeProject, jobId]);
 
   const activeClip = activeClips[selectedClipIndex] || activeClips[0] || null;
+
+  // Selected project object for Step 1 wizard
+  const selectedProjectObj = useMemo(() => {
+    if (!chosenProjectId) return availableProjects[0] || null;
+    return availableProjects.find(p => p.id === chosenProjectId) || availableProjects[0] || null;
+  }, [chosenProjectId, availableProjects]);
+
+  // Clips and JobId for ScheduleWeekModal (Bulk Schedule Orbit Modal)
+  const modalClips = useMemo(() => {
+    if (selectedProjectObj && Array.isArray(selectedProjectObj.clips) && selectedProjectObj.clips.length > 0) {
+      return selectedProjectObj.clips;
+    }
+    if (Array.isArray(results?.clips) && results.clips.length > 0) {
+      return results.clips;
+    }
+    for (const proj of availableProjects) {
+      if (Array.isArray(proj.clips) && proj.clips.length > 0) {
+        return proj.clips;
+      }
+    }
+    return [];
+  }, [selectedProjectObj, results, availableProjects]);
+
+  const modalJobId = useMemo(() => {
+    if (selectedProjectObj?.id && !selectedProjectObj.id.startsWith('demo-')) {
+      return selectedProjectObj.id;
+    }
+    if (jobId && !jobId.startsWith('demo-')) return jobId;
+    if (results?.job_id) return results.job_id;
+    return jobId || 'demo-job';
+  }, [selectedProjectObj, jobId, results]);
 
   // Dynamic calendar date generation based on monthOffset
   const calendarData = useMemo(() => {
@@ -353,14 +456,19 @@ export default function CalendarView({
     return c;
   }, [posts]);
 
-  // Open wizard
+  // Open wizard -> opens Step 1 (Select Project Modal)
   const handleOpenWizard = (date) => {
-    if (date) setWizDate(date);
-    setWizStep(1);
-    if (!selectedProjectId && availableProjects.length > 0) {
-      setSelectedProjectId(availableProjects[0].id);
+    setScheduleInitialDate(date || calendarData.todayStr);
+    if (!chosenProjectId && availableProjects.length > 0) {
+      setChosenProjectId(availableProjects[0].id);
     }
-    setWizOpen(true);
+    setProjectPickerOpen(true);
+  };
+
+  // Step 1 -> Step 2 transition
+  const handleProceedToSchedule = () => {
+    setProjectPickerOpen(false);
+    setScheduleWeekOpen(true);
   };
 
   useEffect(() => {
@@ -567,6 +675,112 @@ export default function CalendarView({
         </div>
       </div>
 
+      {/* STEP 1: Select Project Modal (Wizard) */}
+      {projectPickerOpen && (
+        <div className="cal-overlay" onClick={() => setProjectPickerOpen(false)} role="presentation">
+          <div className="cal-dialog" style={{ maxWidth: '640px' }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <div className="cal-dlg-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span className="cal-wiz-tag">Step 1 of 2</span>
+                <h3>Select Source Project</h3>
+              </div>
+              <button className="cal-dlg-x" onClick={() => setProjectPickerOpen(false)} aria-label="Close modal">&times;</button>
+            </div>
+            <div className="cal-dlg-body">
+              <div className="cal-pane-title">
+                <b>Choose video project to schedule</b>
+                <span>Select from your active session or clip history to publish on {scheduleInitialDate || 'selected date'}.</span>
+              </div>
+              {availableProjects.length > 0 ? (
+                <div className="cal-pick-grid">
+                  {availableProjects.map((p) => {
+                    const isSelected = (chosenProjectId || availableProjects[0]?.id) === p.id;
+                    return (
+                      <div
+                        key={p.id}
+                        className={`cal-pick ${isSelected ? 'on' : ''}`}
+                        onClick={() => setChosenProjectId(p.id)}
+                        onDoubleClick={handleProceedToSchedule}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setChosenProjectId(p.id);
+                          }
+                        }}
+                      >
+                        <CalCardThumb
+                          thumbnail={p.thumbnail}
+                          videoUrl={p.videoUrl}
+                          title={p.name}
+                          duration={p.duration}
+                          height="126px"
+                        />
+                        <div style={{ padding: '2px 4px 4px' }}>
+                          <b style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', color: 'var(--ink-strong)', marginBottom: '3px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {p.name}
+                          </b>
+                          <small style={{ fontSize: '11px', color: 'var(--muted)', display: 'block' }}>
+                            {p.clipsCount} clips ready · {p.timeAgo}
+                          </small>
+                        </div>
+                        {isSelected && (
+                          <div className="cal-pick-selected-badge" aria-hidden="true">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+                              <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="cal-pick-empty">
+                  No video projects found with ready-to-publish clips.
+                </div>
+              )}
+            </div>
+            <div className="cal-dlg-foot">
+              <button type="button" className="btn btn-ghost" onClick={() => setProjectPickerOpen(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleProceedToSchedule}
+                disabled={availableProjects.length === 0}
+              >
+                <span>Continue to Bulk Schedule →</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 2: BULK SCHEDULE ORBIT MODAL (Unified Schedule Popup) */}
+      <ScheduleWeekModal
+        isOpen={scheduleWeekOpen}
+        onClose={() => {
+          setScheduleWeekOpen(false);
+          loadScheduledPosts();
+        }}
+        clips={modalClips}
+        jobId={modalJobId}
+        uploadPostKey={uploadPostKey}
+        uploadUserId={uploadUserId}
+        isManaged={isManaged}
+        connectedPlatforms={connectedPlatforms}
+        onConnectSocials={onConnectSocials}
+        onOpenCalendar={() => {
+          setScheduleWeekOpen(false);
+          loadScheduledPosts();
+        }}
+        initialDate={scheduleInitialDate}
+        onScheduledSuccess={loadScheduledPosts}
+      />
+
       {/* MODAL: WIZARD */}
       {wizOpen && (
         <div className="cal-overlay" onClick={() => setWizOpen(false)}>
@@ -629,7 +843,7 @@ export default function CalendarView({
                               videoUrl={p.videoUrl}
                               title={p.name}
                               duration={p.duration}
-                              height="106px"
+                              height="126px"
                             />
                             <b>{p.name}</b>
                             <small>{p.clipsCount} clips ready · {p.timeAgo}</small>
@@ -682,7 +896,7 @@ export default function CalendarView({
                               videoUrl={c.videoUrl}
                               title={c.title}
                               duration={c.duration}
-                              height="132px"
+                              height="136px"
                             />
                             <b>{c.title}</b>
                             <small>Virality Score: {c.score}</small>
@@ -715,16 +929,75 @@ export default function CalendarView({
                   </div>
                   {activeClip ? (
                     <div className="cal-confirm-grid">
-                      <div className="cal-preview-vid">
+                      <div
+                        className={`cal-preview-vid ${activeClip.videoUrl ? 'has-play-action' : ''}`}
+                        onClick={() => {
+                          if (activeClip.videoUrl) {
+                            setActiveVideoModal({
+                              videoUrl: activeClip.videoUrl,
+                              poster: activeClip.thumbnail,
+                              title: activeClip.title || 'Clip Preview',
+                            });
+                          }
+                        }}
+                        role={activeClip.videoUrl ? 'button' : undefined}
+                        tabIndex={activeClip.videoUrl ? 0 : undefined}
+                        onKeyDown={(e) => {
+                          if (activeClip.videoUrl && (e.key === 'Enter' || e.key === ' ')) {
+                            e.preventDefault();
+                            setActiveVideoModal({
+                              videoUrl: activeClip.videoUrl,
+                              poster: activeClip.thumbnail,
+                              title: activeClip.title || 'Clip Preview',
+                            });
+                          }
+                        }}
+                        aria-label={activeClip.videoUrl ? `Play video preview: ${activeClip.title || 'Clip'}` : undefined}
+                      >
                         {activeClip.videoUrl ? (
-                          <video
-                            src={getApiUrl(activeClip.videoUrl)}
-                            poster={activeClip.thumbnail ? getApiUrl(activeClip.thumbnail) : undefined}
-                            controls
-                            className="w-full h-full object-cover rounded-xl"
-                          />
+                          <>
+                            {activeClip.thumbnail ? (
+                              <img
+                                src={getApiUrl(activeClip.thumbnail)}
+                                alt=""
+                                aria-hidden="true"
+                                className="cal-preview-ambient pointer-events-none"
+                              />
+                            ) : (
+                              <video
+                                src={getApiUrl(activeClip.videoUrl)}
+                                aria-hidden="true"
+                                className="cal-preview-ambient pointer-events-none"
+                                muted
+                              />
+                            )}
+                            {activeClip.thumbnail ? (
+                              <img
+                                src={getApiUrl(activeClip.thumbnail)}
+                                alt={activeClip.title || 'Clip thumbnail'}
+                                className="cal-preview-media rounded-xl"
+                              />
+                            ) : (
+                              <video
+                                src={getApiUrl(activeClip.videoUrl)}
+                                className="cal-preview-media rounded-xl"
+                                muted
+                              />
+                            )}
+                            <div className="cal-preview-play-overlay">
+                              <div className="cal-preview-play-btn" aria-hidden="true">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                                  <polygon points="6 4 20 12 6 20 6 4" />
+                                </svg>
+                              </div>
+                              <span className="cal-preview-play-hint">Click to play preview</span>
+                            </div>
+                          </>
                         ) : activeClip.thumbnail ? (
-                          <img src={getApiUrl(activeClip.thumbnail)} alt={activeClip.title || ''} className="w-full h-full object-cover rounded-xl" />
+                          <>
+                            <img src={getApiUrl(activeClip.thumbnail)} alt="" aria-hidden="true" className="cal-preview-ambient" />
+                            <img src={getApiUrl(activeClip.thumbnail)} alt={activeClip.title || ''} className="cal-preview-media rounded-xl" />
+                          </>
                         ) : (
                           <>
                             <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor">
@@ -957,6 +1230,47 @@ export default function CalendarView({
               <button className="btn btn-ghost" onClick={() => setDetailOpen(false)}>
                 Close
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Video Playback Pop-up Modal */}
+      {activeVideoModal && (
+        <div
+          className="cal-video-popup-backdrop"
+          onClick={() => setActiveVideoModal(null)}
+          role="presentation"
+        >
+          <div
+            className="cal-video-popup-card"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Video preview - ${activeVideoModal.title}`}
+          >
+            <div className="cal-video-popup-header">
+              <span title={activeVideoModal.title}>{activeVideoModal.title}</span>
+              <button
+                type="button"
+                className="cal-video-popup-close"
+                onClick={() => setActiveVideoModal(null)}
+                aria-label="Close video player"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+            <div className="cal-video-popup-screen">
+              <video
+                src={getApiUrl(activeVideoModal.videoUrl)}
+                poster={activeVideoModal.poster ? getApiUrl(activeVideoModal.poster) : undefined}
+                autoPlay
+                controls
+                playsInline
+              />
             </div>
           </div>
         </div>

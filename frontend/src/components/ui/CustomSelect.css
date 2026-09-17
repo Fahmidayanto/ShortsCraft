@@ -9,6 +9,10 @@
   width: 100%;
 }
 
+.custom-select-container.is-open {
+  z-index: 1000;
+}
+
 .custom-select-trigger {
   display: inline-flex;
   align-items: center;

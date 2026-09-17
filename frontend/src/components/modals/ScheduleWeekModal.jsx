@@ -87,9 +87,9 @@ function formatShortDate(date) {
 function ClipArtwork({ clip, title, preferVideo = false }) {
     const thumbnail = clip?.thumbnail_url ? getApiUrl(clip.thumbnail_url) : '';
     const video = clip?.view_url || clip?.video_url;
-    if (preferVideo && video) return <video src={`${getApiUrl(video)}#t=0.5`} muted playsInline preload="metadata" aria-label={`Preview of ${title}`} />;
+    if (preferVideo && video) return <video src={`${getApiUrl(video)}#t=1.0`} muted playsInline preload="metadata" aria-label={`Preview of ${title}`} />;
     if (thumbnail) return <img src={thumbnail} alt="" loading="lazy" />;
-    if (video) return <video src={`${getApiUrl(video)}#t=0.5`} muted playsInline preload="metadata" aria-label={`Preview of ${title}`} />;
+    if (video) return <video src={`${getApiUrl(video)}#t=1.0`} muted playsInline preload="metadata" aria-label={`Preview of ${title}`} />;
     return <Video size={20} aria-hidden="true" />;
 }
 
@@ -97,21 +97,25 @@ export default function ScheduleWeekModal({
     isOpen,
     onClose,
     clips = [],
-    jobId,
+    jobId = null,
     uploadPostKey,
     uploadUserId,
     isManaged,
     connectedPlatforms = null,
     onConnectSocials,
     onOpenCalendar,
+    initialDate = null,
+    onScheduledSuccess = null,
 }) {
+    const effectiveJobId = jobId;
+
     const [activeIndex, setActiveIndex] = useState(0);
-    const [startDate, setStartDate] = useState(() => localDateValue(1));
+    const [startDate, setStartDate] = useState(() => initialDate || localDateValue(1));
     const [time, setTime] = useState('12:00');
     const [timezone, setTimezone] = useState(detectTimezone);
     const [cadence, setCadence] = useState('daily');
     const defaultTimezoneRef = useRef(detectTimezone());
-    const defaultStartDateRef = useRef(localDateValue(1));
+    const defaultStartDateRef = useRef(initialDate || localDateValue(1));
     const isCustomized = startDate !== defaultStartDateRef.current
         || time !== '12:00'
         || cadence !== 'daily'
@@ -289,7 +293,7 @@ export default function ScheduleWeekModal({
     }, [isOpen]);
 
     const prevIsOpenRef = useRef(false);
-    const prevJobIdRef = useRef(jobId);
+    const prevJobIdRef = useRef(effectiveJobId);
     const prevClipsLenRef = useRef(0);
 
     useEffect(() => {
@@ -298,15 +302,17 @@ export default function ScheduleWeekModal({
             return;
         }
         const justOpened = !prevIsOpenRef.current;
-        const jobChanged = prevJobIdRef.current !== jobId;
+        const jobChanged = prevJobIdRef.current !== effectiveJobId;
         const clipsArrived = clips.length > 0 && prevClipsLenRef.current === 0;
         prevIsOpenRef.current = true;
-        prevJobIdRef.current = jobId;
+        prevJobIdRef.current = effectiveJobId;
         prevClipsLenRef.current = clips.length;
 
         if (justOpened || jobChanged || clipsArrived) {
             setActiveIndex(0);
-            setStartDate(localDateValue(1));
+            if (justOpened) {
+                setStartDate(initialDate || localDateValue(1));
+            }
             setSelectedPlatforms(Array.isArray(connectedPlatforms) ? connectedPlatforms : []);
             setAiCaptions(true);
             setCaptions(clips.map(generatedCaption));
@@ -315,7 +321,7 @@ export default function ScheduleWeekModal({
             setProgress({ current: 0, results: [] });
             setCustomizeTimeOpen(false);
         }
-    }, [clips, connectedPlatforms, isOpen, jobId]);
+    }, [clips, connectedPlatforms, effectiveJobId, initialDate, isOpen]);
 
     // Position the customize-time popover below its toggle.
     useEffect(() => {
@@ -414,7 +420,7 @@ export default function ScheduleWeekModal({
                 : (typeof active.index === 'number' ? active.index : 0);
 
             const payload = {
-                job_id: jobId || active.clip?.job_id || '',
+                job_id: active.clip?.job_id || effectiveJobId || '',
                 clip_index: clipIdx,
                 start: typeof active.clip?.start === 'number' ? active.clip.start : undefined,
                 end: typeof active.clip?.end === 'number' ? active.clip.end : undefined,
@@ -457,7 +463,7 @@ export default function ScheduleWeekModal({
         for (let position = 0; position < schedule.length; position += 1) {
             const { clip, index, date } = schedule[position];
             const payload = {
-                job_id: jobId,
+                job_id: clip?.job_id || effectiveJobId,
                 clip_index: clipIndex(clip, index),
                 api_key: uploadPostKey,
                 user_id: uploadUserId,
@@ -484,6 +490,7 @@ export default function ScheduleWeekModal({
 
         setScheduling(false);
         setDone(true);
+        onScheduledSuccess?.();
     };
 
     const handleClose = () => {
@@ -492,7 +499,7 @@ export default function ScheduleWeekModal({
 
     return (
     <>
-        <Modal isOpen={isOpen} onClose={handleClose} eyebrow="BULK SCHEDULE" size="xl" hideClose={scheduling}>
+        <Modal isOpen={isOpen} onClose={handleClose} eyebrow="BULK SCHEDULE" size="3xl" hideClose={scheduling}>
             <div className="schedule-orbit">
                 {!canPost && (
                     <div className="schedule-orbit__alert" role="alert">
@@ -503,6 +510,7 @@ export default function ScheduleWeekModal({
                 <div className="schedule-orbit__workspace">
                     <aside className="schedule-orbit__clip-list">
                         <div className="schedule-orbit__section-heading"><div><span>Selected clips</span><strong>Review queue</strong></div><span>{clips.length}</span></div>
+
                         <div className="schedule-orbit__clip-scroll">
               {schedule.map(({ clip, index, date }) => {
                                 const title = clipTitle(clip, index);
