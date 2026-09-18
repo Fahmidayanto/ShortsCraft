@@ -91,10 +91,12 @@ def normalise(ranges):
         try:
             if isinstance(r, dict):
                 s, e, layout = r["start"], r["end"], r.get("layout", "")
+            elif len(r) == 2:
+                s, e, layout = r[0], r[1], ""
             else:
-                s, e, layout = r
+                s, e, layout = r[0], r[1], r[2]
             s, e = float(s), float(e)
-        except (KeyError, TypeError, ValueError):
+        except (KeyError, TypeError, ValueError, IndexError):
             continue
         if e > s:
             out.append({"start": s, "end": e, "layout": str(layout).lower()})

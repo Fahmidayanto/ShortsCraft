@@ -1,0 +1,310 @@
+"""Marketing campaign copywriting framework and platform caption generator for ShortsCraft.
+
+Adheres strictly to the marketing-campaign skill standards:
+- Positioning before copy
+- Specificity over adjectives
+- Platform-native distinction (TikTok vs Instagram vs Shorts)
+- 5-second test hook
+- Earned CTA (never generic "klik link")
+- Hard bans on empty buzzwords
+"""
+
+from typing import Dict, List
+import re
+
+HARD_BANNED_WORDS: List[str] = [
+    "game-changing",
+    "game changer",
+    "revolutionary",
+    "revolusioner",
+    "in today's competitive landscape",
+    "di era lanskap kompetitif hari ini",
+    "world-class",
+    "cutting-edge",
+    "seamless",
+    "unleash",
+    "elevate",
+    "empower",
+    "journey",
+    "next-level",
+    "robust",
+]
+
+
+def sanitize_banned_copy(text: str) -> str:
+    """Remove or clean hollow marketing buzzwords banned by the copywriting rules."""
+    sanitized = text or ""
+    for phrase in HARD_BANNED_WORDS:
+        pattern = re.compile(re.escape(phrase), re.IGNORECASE)
+        sanitized = pattern.sub("", sanitized)
+    sanitized = re.sub(r"\s+", " ", sanitized).strip()
+    return sanitized
+
+
+def get_marketing_campaign_prompt_guidelines() -> str:
+    """Return marketing campaign copywriting instructions for LLM prompts."""
+    return (
+        "MARKETING CAMPAIGN & PLATFORM-NATIVE COPYWRITING GUIDELINES:\n"
+        "1. NON-NEGOTIABLES:\n"
+        "   - Positioning Before Copy: Every hook and description must anchor on the exact conflict, tension, or relatable problem in the clip.\n"
+        "   - Specificity Over Adjectives: Use exact figures, concrete verbs, and specific outcomes. Never use generic praise.\n"
+        "   - Platform-Native Distinction: TikTok and Instagram audience behaviors differ sharply; never duplicate copy verbatim.\n"
+        "   - 5-Second Test Hook: The opening line must stop scrolling immediately by highlighting relatable friction, surprise, or tension.\n"
+        "   - Earned CTA: Calls-to-action must be earned and natural (e.g. asking a thought-provoking question, inviting debate or comments). NEVER use lazy generic commands like 'klik link', 'link in bio', 'learn more', or 'click here'.\n"
+        "2. HARD BANS (STRICTLY FORBIDDEN):\n"
+        "   - Never use hollow buzzwords: 'game-changing', 'revolutionary', 'in today\\'s competitive landscape', 'world-class', 'cutting-edge', 'seamless', 'unleash', 'elevate', 'journey', 'empower'.\n"
+        "   - Never fabricate statistics, claims, or artificial urgency.\n"
+        "3. PLATFORM CAPTION SPECIFICATIONS:\n"
+        "   - video_description_for_tiktok:\n"
+        "     * Sharp 1-2 line hook exposing the core tension or relatable pain point.\n"
+        "     * 1 punchy takeaway insight without spoiling the full video payoff.\n"
+        "     * Natural earned CTA inviting opinion or comment.\n"
+        "     * Exactly 4-5 targeted TikTok hashtags (e.g., #BelajarHidup #MindsetSukses #PengembanganDiri #ShortsViral).\n"
+        "   - video_description_for_instagram:\n"
+        "     * Micro-blog caption format with clean spacing and line breaks.\n"
+        "     * Captivating opening hook that sparks curiosity.\n"
+        "     * 2-3 structured key takeaway bullets (using clean dashes or bullet points).\n"
+        "     * Thought-provoking question sparking meaningful discussion in the comments.\n"
+        "     * Exactly 5-6 relevant, niche-specific hashtags."
+    )
+
+
+def generate_platform_captions(
+    title: str,
+    hook: str,
+    blueprint_desc: str = "",
+    language: str = "id",
+) -> Dict[str, str]:
+    """Generate platform-native captions for TikTok and Instagram.
+
+    Returns a dict containing:
+      - video_description_for_tiktok
+      - video_description_for_instagram
+    """
+    clean_title = sanitize_banned_copy(title or "")
+    clean_hook = sanitize_banned_copy(hook or "")
+    clean_desc = sanitize_banned_copy(blueprint_desc or "")
+
+    is_en = str(language or "id").strip().lower().startswith("en")
+
+    headline = clean_hook if clean_hook else clean_title
+
+    insights: List[str] = []
+    if clean_desc:
+        raw_parts = [p.strip() for p in re.split(r"[.\n•\-]+", clean_desc) if len(p.strip()) > 10]
+        for part in raw_parts:
+            if part and part not in insights:
+                insights.append(part)
+                if len(insights) == 3:
+                    break
+
+    if is_en:
+        if not insights:
+            insights = [
+                f"Focus on the root cause behind {clean_title or 'this challenge'}, not just surface symptoms.",
+                "Build small, repeatable systems that eliminate friction daily.",
+                "Measure real outcomes instead of mistaking activity for progress.",
+            ]
+        elif len(insights) < 2:
+            insights.append("Eliminate friction early so consistency becomes sustainable.")
+        elif len(insights) < 3:
+            insights.append("Prioritize actionable execution over over-planning.")
+
+        tt_hook = headline if headline else "Stop making this mistake."
+        tt_insight = insights[0]
+        tt_cta = "Have you noticed this yourself? Drop your thoughts below 👇"
+        tt_tags = "#SelfGrowth #ProductivityHacks #MindsetShift #ShortsViral #DailyWisdom"
+
+        tiktok_desc = f"{tt_hook}\n\nKey insight: {tt_insight}\n\n{tt_cta}\n\n{tt_tags}"
+
+        ig_bullets = "\n".join(f"• {pt.rstrip('.')}" for pt in insights[:3])
+        ig_question = "Have you experienced this firsthand? Let's discuss in the comments!"
+        ig_tags = "#PersonalGrowth #MindsetMatters #ProductivityTips #DailyDiscipline #LifeLessons #ReelsGrowth"
+
+        instagram_desc = (
+            f"{headline}\n\n"
+            f"Most people get stuck in the exact same loop without addressing the real constraint:\n\n"
+            f"{ig_bullets}\n\n"
+            f"{ig_question}\n\n"
+            f"{ig_tags}"
+        )
+    else:
+        if not insights:
+            topic = clean_title if clean_title else "masalah ini"
+            insights = [
+                f"Fokus ke akar masalah seputar {topic}, bukan sekadar gejala di permukaan.",
+                "Bikin sistem kecil yang minim friksi supaya bisa diulang tiap hari.",
+                "Ukur progres nyata daripada sibuk tapi jalan di tempat.",
+            ]
+        elif len(insights) < 2:
+            insights.append("Kurangi distraksi sejak awal biar eksekusi jalan otomatis.")
+        elif len(insights) < 3:
+            insights.append("Utamakan aksi terukur daripada sekadar rencana panjang.")
+
+        tt_hook = headline if headline else "Kenyataan yang jarang dibahas."
+        tt_insight = insights[0]
+        tt_cta = "Menurutmu cara ini masuk akal atau nggak? Tulis pendapatmu di bawah 👇"
+        tt_tags = "#BelajarHidup #MindsetSukses #PengembanganDiri #ShortsViral #EdukasiTikTok"
+
+        tiktok_desc = f"{tt_hook}\n\nInsight inti: {tt_insight}\n\n{tt_cta}\n\n{tt_tags}"
+
+        ig_bullets = "\n".join(f"• {pt.rstrip('.')}" for pt in insights[:3])
+        ig_question = "Pernah ngalamin kondisi kayak gini juga? Ceritain pengalamanmu di kolom komentar yuk!"
+        ig_tags = "#PengembanganDiri #MindsetBertumbuh #TipsProduktivitas #BelajarBisnis #InspirasiHidup #ReelsIndonesia"
+
+        instagram_desc = (
+            f"{headline}\n\n"
+            f"Banyak dari kita terjebak di pola yang sama tanpa sadar letak friksi aslinya:\n\n"
+            f"{ig_bullets}\n\n"
+            f"{ig_question}\n\n"
+            f"{ig_tags}"
+        )
+
+    return {
+        "video_description_for_tiktok": tiktok_desc.strip(),
+        "video_description_for_instagram": instagram_desc.strip(),
+    }
+
+
+def generate_platform_captions_llm(
+    title: str,
+    hook: str,
+    transcript_text: str = "",
+    blueprint_desc: str = "",
+    language: str = "id",
+) -> Dict[str, str]:
+    """Generate platform-native titles and captions using fast LLM (Groq Qwen 3.8 27B) with instant rule-based fallback."""
+    import json
+    import os
+    try:
+        import httpx
+    except ImportError:
+        httpx = None
+
+    # 1. Base fallback
+    fallback = generate_platform_captions(title, hook, blueprint_desc, language)
+    first_sentence = (hook or "").split(".")[0].split("?")[0].strip()
+    words = first_sentence.split()
+    hook_short = " ".join(words[:6]) if len(words) > 7 else first_sentence
+    clean_fallback_title = hook_short if hook_short else (title or "Viral Short")
+    fallback["video_title_for_youtube_short"] = f"{clean_fallback_title[:60]} #Shorts"
+    fallback["video_description_for_youtube"] = f"{fallback.get('video_description_for_tiktok', '')}\n\n#Shorts #YouTubeShorts"
+
+    # 2. Retrieve Groq API key from env or .env files
+    groq_key = os.environ.get("GROQ_API_KEY", "").strip()
+    if not groq_key:
+        env_candidates = [
+            os.path.join(os.path.dirname(__file__), ".env"),
+            os.path.join(os.path.dirname(__file__), "..", ".env"),
+            os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "openshorts", ".env")),
+        ]
+        for ec in env_candidates:
+            if os.path.exists(ec):
+                try:
+                    with open(ec, "r", encoding="utf-8") as ef:
+                        for line in ef:
+                            if line.startswith("GROQ_API_KEY="):
+                                groq_key = line.split("=", 1)[1].strip().strip('"').strip("'")
+                                break
+                    if groq_key:
+                        break
+                except Exception:
+                    pass
+
+    if not groq_key or httpx is None:
+        return fallback
+
+    models_to_try = [
+        {
+            "name": os.environ.get("GROQ_PRIMARY_MODEL", "openai/gpt-oss-120b").strip(),
+            "temperature": 1.0,
+            "max_completion_tokens": 2048,
+            "top_p": 1.0,
+            "reasoning_effort": "medium"
+        },
+        {
+            "name": os.environ.get("GROQ_FALLBACK_MODEL", "qwen/qwen3.8-27b").strip(),
+            "temperature": 0.6,
+            "max_tokens": 900
+        }
+    ]
+    prompt_guidelines = get_marketing_campaign_prompt_guidelines()
+
+    context_text = (transcript_text or hook or title or "").strip()
+    if len(context_text) > 1500:
+        context_text = context_text[:1500] + "..."
+
+    is_en = str(language or "id").strip().lower().startswith("en")
+    lang_str = "English" if is_en else "Bahasa Indonesia"
+
+    system_prompt = (
+        f"{prompt_guidelines}\n"
+        "You are an elite video marketing copywriter. Based on the spoken transcript and key themes, "
+        "generate highly engaging, high-CTR, platform-native titles and captions.\n"
+        f"Language requirement: strictly output in {lang_str}.\n"
+        "CRITICAL RULES:\n"
+        "1. video_title_for_youtube_short: must be a catchy, viral, curiosity-driven YouTube Shorts title (5-8 words max, ends with #Shorts).\n"
+        "   NEVER use generic template names (e.g. 'Problem & Solution UGC' or 'Viral Hook Highlight'). Make it about the actual topic spoken!\n"
+        "2. video_description_for_youtube: 2-3 sentences summarising the actionable takeaway + 3 hashtags including #Shorts.\n"
+        "3. video_description_for_tiktok: hook line + 1 takeaway insight + engaging comment question + 5 targeted hashtags.\n"
+        "4. video_description_for_instagram: micro-blog format + 3 structured takeaway bullet points + discussion question + 5-6 hashtags.\n"
+        "Return strictly a JSON object with keys: video_title_for_youtube_short, video_description_for_youtube, video_description_for_tiktok, video_description_for_instagram."
+    )
+
+    user_prompt = (
+        f"Topic / Theme: {title}\n"
+        f"Spoken Hook: {hook}\n"
+        f"Clip Spoken Transcript:\n\"\"\"\n{context_text}\n\"\"\"\n"
+        "Generate the complete JSON response now."
+    )
+
+    url = "https://api.groq.com/openai/v1/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {groq_key}",
+        "Content-Type": "application/json"
+    }
+
+    for m in models_to_try:
+        model_name = m["name"]
+        payload = {
+            "model": model_name,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            "temperature": m.get("temperature", 0.7)
+        }
+        if "max_completion_tokens" in m:
+            payload["max_completion_tokens"] = m["max_completion_tokens"]
+        elif "max_tokens" in m:
+            payload["max_tokens"] = m["max_tokens"]
+        if "top_p" in m:
+            payload["top_p"] = m["top_p"]
+        if "reasoning_effort" in m:
+            payload["reasoning_effort"] = m["reasoning_effort"]
+
+        try:
+            with httpx.Client(timeout=15.0) as client:
+                resp = client.post(url, headers=headers, json=payload)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    content = data["choices"][0]["message"]["content"]
+                    parsed = json.loads(content)
+                    yt_title = (parsed.get("video_title_for_youtube_short") or "").strip()
+                    if yt_title:
+                        fallback["video_title_for_youtube_short"] = yt_title if "#Shorts" in yt_title else f"{yt_title} #Shorts"
+                    if parsed.get("video_description_for_youtube"):
+                        fallback["video_description_for_youtube"] = parsed["video_description_for_youtube"].strip()
+                    if parsed.get("video_description_for_tiktok"):
+                        fallback["video_description_for_tiktok"] = parsed["video_description_for_tiktok"].strip()
+                    if parsed.get("video_description_for_instagram"):
+                        fallback["video_description_for_instagram"] = parsed["video_description_for_instagram"].strip()
+                    print(f"[LLM COPYWRITER] Generated viral social package via Groq ({model_name}): {fallback['video_title_for_youtube_short']}", flush=True)
+                    return fallback
+                else:
+                    print(f"[LLM COPYWRITER WARN] Model {model_name} returned HTTP {resp.status_code}: {resp.text[:100]}. Trying next tier...", flush=True)
+        except Exception as err:
+            print(f"[LLM COPYWRITER WARN] Model {model_name} failed: {err}. Trying next tier...", flush=True)
+
+    return fallback

@@ -1060,17 +1060,21 @@ function App() {
         // but the dashboard always states the user's choice.
         auto_hook: data.autoHook ? '1' : '0',
         auto_hook_style: data.autoHook ? (data.autoHookStyle || 'classic') : null,
-        // Resolve layout choice: 'dynamic' -> 'punch_in', 'speaker' -> 'none' (single face lock)
+        // Resolve layout choice: 'dynamic' -> 'punch_in', 'speaker' -> 'side_punch' (if side punch active) or 'none' (single face lock)
         layouts: (() => {
           if (!data.layout || data.layout === 'auto') return null;
           if (data.layout === 'dynamic') return 'punch_in';
-          if (data.layout === 'speaker') return 'none';
+          if (data.layout === 'speaker') {
+            return (data.side_punch || data.sidePunch) ? 'side_punch' : 'none';
+          }
           return data.layout;
         })(),
+        side_punch: (data.side_punch || data.sidePunch) ? '1' : '0',
         caption_preset: data.captionPreset || null,
         curation_focus: data.clipTone || null,
         topic_focus: data.topicFocus || null,
         language: data.clipLang && data.clipLang !== 'bilingual' ? data.clipLang : null,
+        hypit_blueprint: data.hypitBlueprint ? (typeof data.hypitBlueprint === 'string' ? data.hypitBlueprint : JSON.stringify(data.hypitBlueprint)) : null,
       };
 
       const customLlmPayload = curProvider && curProvider !== 'gemini' ? {

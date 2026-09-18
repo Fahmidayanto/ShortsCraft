@@ -148,6 +148,49 @@ class SidePunchTest(unittest.TestCase):
                 self.assertEqual(len(result), 4)
                 self.assertEqual(result, [0.0, 4.0, 10.0, 14.0])
 
+    def test_api_layout_combinations(self):
+        app_path = Path(__file__).resolve().parents[1] / "app.py"
+        tree = ast.parse(app_path.read_text(encoding="utf-8"))
+        wanted = {"LAYOUT_ENV", "LAYOUT_IMPLIES"}
+        assignments = [node for node in tree.body if isinstance(node, ast.Assign)
+                       and any(isinstance(target, ast.Name) and target.id in wanted
+                               for target in node.targets)]
+        function = next(node for node in tree.body
+                        if isinstance(node, ast.FunctionDef) and node.name == "layout_env")
+        namespace = {}
+        exec(compile(ast.Module(body=[*assignments, function], type_ignores=[]),
+                     "app.py", "exec"), namespace)
+        fn = namespace["layout_env"]
+
+        # String single
+        self.assertEqual(fn("side_punch"), {"SIDE_PUNCH": "1", "PUNCH_IN": "1"})
+
+        # Split + side_punch flag
+        self.assertEqual(fn("split", side_punch=True),
+                         {"SPLIT_LAYOUT": "1", "SPEAKER_SIGNAL": "1", "SIDE_PUNCH": "1", "PUNCH_IN": "1"})
+
+        # Speaker + side_punch flag
+        self.assertEqual(fn("speaker", side_punch=True),
+                         {"AUTO_LAYOUT": "0", "SIDE_PUNCH": "1", "PUNCH_IN": "1"})
+
+        # Comma-separated string
+        self.assertEqual(fn("split,side_punch"),
+                         {"SPLIT_LAYOUT": "1", "SPEAKER_SIGNAL": "1", "SIDE_PUNCH": "1", "PUNCH_IN": "1"})
+
+        # JSON array string
+        self.assertEqual(fn('["split", "side_punch"]'),
+                         {"SPLIT_LAYOUT": "1", "SPEAKER_SIGNAL": "1", "SIDE_PUNCH": "1", "PUNCH_IN": "1"})
+
+        # side_punch as "1" or "true"
+        self.assertEqual(fn(None, side_punch="true"), {"SIDE_PUNCH": "1", "PUNCH_IN": "1"})
+        self.assertEqual(fn([], side_punch="1"), {"SIDE_PUNCH": "1", "PUNCH_IN": "1"})
+
+    def test_layout_ranges_normalise_supports_2tuples_and_dicts(self):
+        self.assertEqual(layout_ranges.normalise([(0.5, 3.0)]),
+                         [{"start": 0.5, "end": 3.0, "layout": ""}])
+        self.assertEqual(layout_ranges.normalise([{"start": 0.5, "end": 3.0, "layout": "split"}]),
+                         [{"start": 0.5, "end": 3.0, "layout": "split"}])
+
 
 if __name__ == "__main__":
     unittest.main()

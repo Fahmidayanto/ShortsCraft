@@ -287,11 +287,28 @@ def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1
         caption_side = None
         if not seam:
             for zone in side_punch_ranges or []:
-                a, b, *direction = zone
-                if a < phrase["end"] and b > phrase["start"]:
-                    caption_side = (direction[0] if direction and
-                                    direction[0] in ("left", "right") else "right")
-                    break
+                try:
+                    if isinstance(zone, dict):
+                        a = float(zone.get("start", 0))
+                        b = float(zone.get("end", 0))
+                        layout_val = str(zone.get("layout", "")).lower()
+                        if "left" in layout_val:
+                            direction = ["left"]
+                        elif "right" in layout_val or "side_punch" in layout_val:
+                            direction = ["right"]
+                        else:
+                            direction = []
+                    elif len(zone) >= 2:
+                        a, b = float(zone[0]), float(zone[1])
+                        direction = list(zone[2:])
+                    else:
+                        continue
+                    if a < phrase["end"] and b > phrase["start"]:
+                        caption_side = (direction[0] if direction and
+                                        direction[0] in ("left", "right") else "right")
+                        break
+                except (ValueError, TypeError, IndexError):
+                    continue
         side = caption_side is not None
 
         if is_multi_style:
@@ -415,35 +432,38 @@ def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1
         rows = [row for row in rows if row]
 
         # Check for dynamic face and body collision avoidance
-        mid_sec = (phrase["start"] + phrase["end"]) / 2.0
-        dyn_res = _evaluate_body_collision(
-            cap, mid_sec, width, height, caption_side, alignment, is_multi_style)
-        if len(dyn_res) == 4:
-            dyn_side, dyn_cx, dyn_cy, dyn_limit = dyn_res
-        else:
-            dyn_side, dyn_cx, dyn_cy = dyn_res
-            dyn_limit = None
+        if not seam:
+            mid_sec = (phrase["start"] + phrase["end"]) / 2.0
+            dyn_res = _evaluate_body_collision(
+                cap, mid_sec, width, height, caption_side, alignment, is_multi_style)
+            if len(dyn_res) == 4:
+                dyn_side, dyn_cx, dyn_cy, dyn_limit = dyn_res
+            else:
+                dyn_side, dyn_cx, dyn_cy = dyn_res
+                dyn_limit = None
 
-        if dyn_cx is not None and dyn_cy is not None:
-            caption_side = dyn_side
-            side = caption_side is not None
-            center_x = dyn_cx
-            center_y = dyn_cy
-            if dyn_limit is not None and side:
-                row_limit = min(row_limit, dyn_limit)
-            if side and not is_multi_style and variant not in ("seam", "side"):
-                variant = "side"
-            if side and len(rows) == 1 and len(source) >= 2:
-                rows = [list(range(key)), [key], list(range(key + 1, len(source)))]
-                rows = [row for row in rows if row]
+            if dyn_cx is not None and dyn_cy is not None:
+                caption_side = dyn_side
+                side = caption_side is not None
+                center_x = dyn_cx
+                center_y = dyn_cy
+                if dyn_limit is not None and side:
+                    row_limit = min(row_limit, dyn_limit)
+                if side and not is_multi_style and variant not in ("seam", "side"):
+                    variant = "side"
+                if side and len(rows) == 1 and len(source) >= 2:
+                    rows = [list(range(key)), [key], list(range(key + 1, len(source)))]
+                    rows = [row for row in rows if row]
+            else:
+                # Fallback when frame detection is unavailable
+                head_pos = .28
+                bottom_pos = .75 if is_multi_style else .73
+                center_y = height * (head_pos if side else
+                                     {"top": .22, "middle": .48, "bottom": bottom_pos}.get(alignment, bottom_pos))
+                center_x = width * ({"left": .22, "right": .78}.get(caption_side, .50))
         else:
-            # Fallback when frame detection is unavailable
-            head_pos = .28
-            bottom_pos = .75 if is_multi_style else .73
-            center_y = height * (head_pos if side else
-                                 .5 if seam else
-                                 {"top": .22, "middle": .48, "bottom": bottom_pos}.get(alignment, bottom_pos))
-            center_x = width * ({"left": .22, "right": .78}.get(caption_side, .50))
+            center_x = width * 0.50
+            center_y = height * 0.50
 
         # Calculate dimensions and scale for each row
         row_data = []

@@ -60,6 +60,21 @@ def build_story_plan(transcript, clip_start, clip_end, split_ranges=None):
     if current:
         groups.append(current)
 
+    norm_splits = []
+    for r in split_ranges or []:
+        try:
+            if isinstance(r, dict):
+                s, e = r.get("start", 0), r.get("end", 0)
+            elif len(r) >= 2:
+                s, e = r[0], r[1]
+            else:
+                continue
+            s, e = float(s), float(e)
+            if e > s:
+                norm_splits.append((s, e))
+        except (ValueError, TypeError, IndexError):
+            continue
+
     plan, last_zoom, last_sticker = [], -10.0, -10.0
     for index, group in enumerate(groups):
         start, end = group[0]["start"], max(w["end"] for w in group)
@@ -67,7 +82,7 @@ def build_story_plan(transcript, clip_start, clip_end, split_ranges=None):
             end = min(end, groups[index + 1][0]["start"])
         if end <= start:
             continue
-        split = any(a < end and b > start for a, b in (split_ranges or []))
+        split = any(a < end and b > start for a, b in norm_splits)
         ranked = [(i, kind) for i, w in enumerate(group)
                   for kind, tokens in REACTIONS.items() if _token(w["text"]) in tokens]
         keyword = ranked[0][0] if ranked else max(

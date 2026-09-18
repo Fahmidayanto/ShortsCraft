@@ -42,8 +42,8 @@ import {
 import CustomSelect from '../ui/CustomSelect';
 import HypitCloneModal from './HypitCloneModal';
 import {
-  captionToggleSettings,
-  layoutForCaptionPreset,
+  normalizeBaseLayout,
+  resolveEffectiveLayout,
 } from '../../lib/clip-generator-settings';
 
 const OUTPUT_FORMAT_OPTIONS = [
@@ -189,9 +189,8 @@ export default function ClipGeneratorStudio({
   const [file, setFile] = useState(null);
   const [outputFormat, setOutputFormat] = useState(() => savedDraft?.outputFormat || '9:16');
   const initialCaptionPreset = savedDraft?.captionPreset || 'multi_style';
-  const [layout, setLayout] = useState(() => layoutForCaptionPreset(
-    savedDraft?.layout || 'speaker', initialCaptionPreset
-  ));
+  const [layout, setLayout] = useState(() => normalizeBaseLayout(savedDraft?.layout || 'speaker'));
+  const [isSidePunchOn, setIsSidePunchOn] = useState(() => savedDraft?.isSidePunchOn ?? true);
   const [captionPreset, setCaptionPreset] = useState(initialCaptionPreset);
   const [autoHook, setAutoHook] = useState(() => savedDraft?.autoHook ?? false);
   const [autoHookStyle, setAutoHookStyle] = useState(() => savedDraft?.autoHookStyle || 'classic');
@@ -234,6 +233,7 @@ export default function ClipGeneratorStudio({
         url,
         outputFormat,
         layout,
+        isSidePunchOn,
         captionPreset,
         autoHook,
         autoHookStyle,
@@ -254,6 +254,7 @@ export default function ClipGeneratorStudio({
     url,
     outputFormat,
     layout,
+    isSidePunchOn,
     captionPreset,
     autoHook,
     autoHookStyle,
@@ -272,7 +273,8 @@ export default function ClipGeneratorStudio({
     setActiveHypitBlueprint(null);
     setSourceTab('url');
     setOutputFormat('9:16');
-    setLayout('side_punch');
+    setLayout('speaker');
+    setIsSidePunchOn(true);
     setCaptionPreset('multi_style');
     setAutoHook(false);
     setAutoHookStyle('classic');
@@ -285,12 +287,11 @@ export default function ClipGeneratorStudio({
     try {
       localStorage.removeItem(AUTOSAVE_KEY);
     } catch (_) { /* localStorage may be unavailable */ }
-    showToast('Pengaturan dan URL di-reset ke default.');
+    showToast('Preferences and URL reset to default.');
   };
 
   const handleCaptionPresetChange = (preset) => {
     setCaptionPreset(preset);
-    setLayout((currentLayout) => layoutForCaptionPreset(currentLayout, preset));
   };
 
   useEffect(() => {
@@ -466,12 +467,17 @@ export default function ClipGeneratorStudio({
       }
     }
 
+    const baseLayout = normalizeBaseLayout(layout);
     const payloadData = {
       type: sourceTab,
       payload: sourceTab === 'url' ? url : file,
       thumbnail: sourceTab === 'url' ? (videoMeta?.thumbnail || null) : (fileThumbnail || null),
       outputFormat,
-      layout: layoutForCaptionPreset(layout, captionPreset),
+      layout: baseLayout,
+      base_layout: baseLayout,
+      side_punch: isSidePunchOn,
+      sidePunch: isSidePunchOn,
+      effective_layout: resolveEffectiveLayout(baseLayout, isSidePunchOn),
       captionPreset,
       autoHook,
       autoHookStyle,
@@ -775,17 +781,18 @@ export default function ClipGeneratorStudio({
               </div>
             )}
 
-            {/* Output Format, Auto Hook Headline & Kinetic Captions Grid */}
+            {/* Output Format, Auto Hook Headline & Side Caption Punch-in Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-5 items-start">
               {/* Output Format */}
               <div>
-                <div className="text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] mb-2">
+                <div className="text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] h-5 flex items-center mb-2">
                   OUTPUT FORMAT
                 </div>
                 <CustomSelect
                   value={outputFormat}
                   onChange={(e) => setOutputFormat(e.target.value)}
                   options={OUTPUT_FORMAT_OPTIONS}
+                  triggerClassName="!h-[38px]"
                   fullWidth
                   aria-label="Output Format"
                 />
@@ -793,7 +800,7 @@ export default function ClipGeneratorStudio({
 
               {/* Auto Hook Headline */}
               <div>
-                <div className="text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] mb-2">
+                <div className="text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] h-5 flex items-center mb-2">
                   AUTO HOOK HEADLINE
                 </div>
                 <CustomSelect
@@ -807,40 +814,49 @@ export default function ClipGeneratorStudio({
                     }
                   }}
                   options={AUTO_HOOK_OPTIONS}
+                  triggerClassName="!h-[38px]"
                   fullWidth
                   aria-label="Auto Hook Headline Style"
                 />
               </div>
 
-              {/* Kinetic Captions Slide Toggle */}
+              {/* Side Caption Punch-in Slide Toggle */}
               <div>
-                <div className="text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] mb-2 flex items-center justify-between">
-                  <span>KINETIC CAPTIONS</span>
-                  <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${isKineticOn ? 'bg-[#0284c7]/10 text-[#0284c7] border border-[#0284c7]/20' : 'bg-slate-100 text-slate-500'}`}>
-                    {isKineticOn ? 'ON' : 'OFF'}
+                <div className="text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] h-5 flex items-center justify-between mb-2">
+                  <span>SIDE CAPTION PUNCH-IN</span>
+                  <span
+                    className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                      isSidePunchOn
+                        ? 'bg-[#0284c7]/10 text-[#0284c7] border border-[#0284c7]/20'
+                        : 'bg-slate-100 text-slate-500'
+                    }`}
+                  >
+                    [{isSidePunchOn ? 'ON' : 'OFF'}]
                   </span>
                 </div>
-                <div className="h-[42px] px-3.5 bg-white border border-[#0f172a]/[0.08] hover:border-[#0284c7]/40 rounded-xl flex items-center justify-between transition-colors shadow-sm">
+                <div className="h-[38px] px-3 bg-white border border-[#0f172a]/[0.12] hover:border-[#0284c7] rounded-lg flex items-center justify-between transition-colors shadow-sm">
                   <span className="text-xs font-semibold text-[#0f172a] truncate mr-2">
-                    {captionPreset === 'multi_style' ? 'Multi-Style Dynamic' : isKineticOn ? 'Dynamic Animated' : 'Standard Clean'}
+                    Side Caption Punch-in
                   </span>
                   <button
                     type="button"
                     role="switch"
-                    aria-checked={isKineticOn}
+                    aria-checked={isSidePunchOn}
                     onClick={() => {
-                      const next = captionToggleSettings(!isKineticOn);
-                      setCaptionPreset(next.captionPreset);
-                      setLayout(next.layout);
+                      const next = !isSidePunchOn;
+                      setIsSidePunchOn(next);
+                      if (next && captionPreset !== 'kinetic' && captionPreset !== 'multi_style') {
+                        setCaptionPreset('kinetic');
+                      }
                     }}
-                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                      isKineticOn ? 'bg-[#0284c7]' : 'bg-slate-300'
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#0284c7]/30 ${
+                      isSidePunchOn ? 'bg-[#0284c7]' : 'bg-slate-300'
                     }`}
-                    aria-label="Toggle Kinetic Captions"
+                    aria-label="Toggle Side Caption Punch-in"
                   >
                     <span
                       className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                        isKineticOn ? 'translate-x-4' : 'translate-x-0'
+                        isSidePunchOn ? 'translate-x-4' : 'translate-x-0'
                       }`}
                     />
                   </button>
@@ -965,7 +981,7 @@ export default function ClipGeneratorStudio({
               <span>AI Face Tracking &amp; Layout (9:16)</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {[
                 {
                   id: 'speaker',
@@ -978,18 +994,6 @@ export default function ClipGeneratorStudio({
                   Icon: Users,
                   title: 'Split-Screen 2 People',
                   desc: 'Smart stacked dual-speaker layout optimized for podcast dialogs.'
-                },
-                {
-                  id: 'dynamic',
-                  Icon: Zap,
-                  title: 'Dynamic Punch-in',
-                  desc: 'Dynamic punch-in zooms automatically on hooks and punchlines.'
-                },
-                {
-                  id: 'side_punch',
-                  Icon: Zap,
-                  title: 'Side Caption Punch-in',
-                  desc: 'Alternates the speaker and captions across opposite sides.'
                 }
               ].map((opt) => {
                 const isSelected = layout === opt.id;
@@ -997,11 +1001,7 @@ export default function ClipGeneratorStudio({
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => {
-                      setLayout(opt.id);
-                      if (opt.id === 'side_punch') setCaptionPreset('kinetic');
-                      else if (isKineticOn) setCaptionPreset('minimalist');
-                    }}
+                    onClick={() => setLayout(opt.id)}
                     className={`p-4 rounded-xl border text-left transition-all ${
                       isSelected
                         ? 'border-[#0284c7] bg-[#0284c7]/[0.04] ring-1 ring-[#0284c7]'
@@ -1061,7 +1061,7 @@ export default function ClipGeneratorStudio({
                 }
               ].map((opt) => {
                 const isSelected = captionPreset === opt.id;
-                const sidePunchLocked = layout === 'side_punch' && opt.id !== 'kinetic' && opt.id !== 'multi_style';
+                const sidePunchLocked = isSidePunchOn && opt.id !== 'kinetic' && opt.id !== 'multi_style';
                 const curWordIdx = previewTick % 5;
                 const phraseIdx = Math.floor(previewTick / 5) % 3;
                 const dynamicPalette = ['#F8FF62', '#FF89E5', '#7DE8FF'];
@@ -1074,7 +1074,7 @@ export default function ClipGeneratorStudio({
                     type="button"
                     disabled={sidePunchLocked}
                     aria-label={opt.title}
-                    title={sidePunchLocked ? 'Side Caption Punch-in requires Dynamic Captions.' : opt.title}
+                    title={sidePunchLocked ? 'Side Caption Punch-in requires Dynamic Captions or Multi-Style.' : opt.title}
                     onClick={() => handleCaptionPresetChange(opt.id)}
                     className={`p-2 rounded-xl border text-left transition-all flex flex-col relative ${
                       sidePunchLocked
@@ -1343,7 +1343,10 @@ export default function ClipGeneratorStudio({
                 </tr>
                 <tr className="border-b border-[#0f172a]/[0.08]">
                   <td className="py-2.5 text-[#64748b]">Framing Strategy</td>
-                  <td className="py-2.5 text-right font-mono font-semibold text-[#0f172a] capitalize">{layout}</td>
+                  <td className="py-2.5 text-right font-mono font-semibold text-[#0f172a]">
+                    {layout === 'split' ? 'Split-Screen' : 'Active Speaker'}
+                    {isSidePunchOn ? ' + Side Punch' : ''}
+                  </td>
                 </tr>
                 {billingEnabled && me ? (
                   <>
@@ -1458,6 +1461,7 @@ export default function ClipGeneratorStudio({
                     url,
                     outputFormat,
                     layout,
+                    isSidePunchOn,
                     captionPreset,
                     autoHook,
                     autoHookStyle,

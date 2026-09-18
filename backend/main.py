@@ -1732,24 +1732,33 @@ def get_viral_clips(transcript_result, video_duration, output_dir="."):
     # 0. Agent Hook: Publish transcript ready for Agent/Watcher & check override
     try:
         import agent_hook
-        import watch_hook
         video_title_src = os.environ.get("SOURCE_VIDEO_TITLE", "").strip() or "Source Video"
+
+        # Detect blueprint BEFORE publishing hook so the external watcher cannot
+        # race-create a stale override (with wrong duration) in the ~0.5s window
+        # between publish_transcript_hook and the stale-delete below.
+        bp_path = os.environ.get("HYPIT_BLUEPRINT") or os.path.join(output_dir, "hypit_blueprint.json")
+        has_hypit_blueprint = bool(bp_path and os.path.exists(bp_path))
+
+        if has_hypit_blueprint:
+            # Delete any stale override FIRST so the watcher cannot beat us
+            stale_ov = os.path.join(output_dir, "agent_clips_override.json")
+            if os.path.exists(stale_ov):
+                try:
+                    os.remove(stale_ov)
+                except Exception:
+                    pass
+            print("✨ [HYPIT ACTIVE] Hypit blueprint detected. Running AI-Native LLM processing (auto-curator reserved as fallback only).", flush=True)
+
         agent_hook.publish_transcript_hook(output_dir, transcript_result, video_duration, video_title_src)
 
-        wait_secs = int(os.environ.get("AGENT_WAIT_SECONDS", "20"))
-        override = agent_hook.check_agent_override(output_dir, wait_secs=wait_secs)
-
-        # If no agent injected an override within wait window, run auto-curator immediately
-        if not (override and "shorts" in override and len(override["shorts"]) > 0):
-            try:
-                watch_hook.auto_curate_hypit_clip(output_dir)
-                override = agent_hook.check_agent_override(output_dir, wait_secs=0)
-            except Exception as curate_err:
-                print(f"⚠️ [AGENT HOOK] Auto curator fallback error: {curate_err}")
-
-        if override and "shorts" in override and len(override["shorts"]) > 0:
-            print(f"🎯 [AGENT HOOK] Found active agent clip curation ({len(override['shorts'])} clips). Bypassing LLM call!")
-            return override
+        if not has_hypit_blueprint:
+            wait_secs = int(os.environ.get("AGENT_WAIT_SECONDS", "0"))
+            if wait_secs > 0:
+                override = agent_hook.check_agent_override(output_dir, wait_secs=wait_secs)
+                if override and "shorts" in override and len(override["shorts"]) > 0:
+                    print(f"🎯 [AGENT HOOK] Found active agent clip curation ({len(override['shorts'])} clips). Bypassing LLM call!")
+                    return override
     except Exception as hook_err:
         print(f"⚠️ [AGENT HOOK] Error during hook initialization: {hook_err}")
 
@@ -1800,11 +1809,17 @@ def get_viral_clips(transcript_result, video_duration, output_dir="."):
             try:
                 with open(bp_path, "r", encoding="utf-8") as bpf:
                     bp_obj = json.load(bpf)
-                print(f"✨ [HYPIT ACTIVE] Grounding viral moments on SVML Blueprint: '{bp_obj.get('meta', {}).get('title', 'Blueprint')}'", flush=True)
+                bp_title = bp_obj.get('meta', {}).get('title', 'Blueprint')
+                print(f"✨ [HYPIT ACTIVE] Grounding viral moments on SVML Blueprint: '{bp_title}'", flush=True)
                 bp_lines = [l.get("text", "") for l in bp_obj.get("script", []) if l.get("text")]
-                if bp_lines:
-                    bp_desc = " ".join(bp_lines[:4])
-                    topic_focus = f"{topic_focus + ' ' if topic_focus else ''}[Hypit Blueprint Hook & Structure: {bp_desc}]"
+                bp_desc = f" Reference Hook & Structure: {' '.join(bp_lines[:4])}" if bp_lines else ""
+                hypit_instruction = (
+                    "HYPIT SVML BLUEPRINT: Target arc is Problem -> Solution. "
+                    "Scan the full transcript to find where the speaker addresses the audience's friction "
+                    "and delivers an actionable solution/takeaway. Select that specific payoff window."
+                    f"{bp_desc}"
+                )
+                topic_focus = f"{topic_focus + ' ' if topic_focus else ''}[{hypit_instruction}]"
             except Exception as _bpe:
                 print(f"⚠️ [HYPIT] Blueprint read skipped: {_bpe}", flush=True)
 
@@ -1996,7 +2011,17 @@ def get_viral_clips(transcript_result, video_duration, output_dir="."):
             print(f"\U0001f4b0 Total cost ({model_name}, 2-pass, {len(costs)} calls): ${cost_analysis['total_cost']:.6f}")
 
         if not shorts:
-            print("⚠️ 2-pass returned no clips.")
+            print("⚠️ 2-pass returned no clips. Attempting fallback curation...")
+            try:
+                import agent_hook
+                import watch_hook
+                watch_hook.auto_curate_hypit_clip(output_dir)
+                override = agent_hook.check_agent_override(output_dir, wait_secs=1)
+                if override and "shorts" in override and len(override["shorts"]) > 0:
+                    print(f"🛡️ [AGENT HOOK] Recovered via Blueprint fallback after empty clips ({len(override['shorts'])} clips)!")
+                    return override
+            except Exception as fb_err:
+                print(f"⚠️ [AGENT HOOK] Fallback curation failed: {fb_err}")
             return None
 
         result = {

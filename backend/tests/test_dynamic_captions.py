@@ -189,6 +189,53 @@ class DynamicCaptionsTest(unittest.TestCase):
             self.assertIn("\\fscx90", generated.read_text(encoding="utf-8-sig"))
             self.assertNotIn("\\move(", generated.read_text(encoding="utf-8-sig"))
 
+    def test_harmonious_split_and_side_punch_coexistence(self):
+        source = transcript()
+        plan = build_dynamic_plan(
+            source, 0, 10, width=1080, height=1920,
+            split_ranges=[(0.0, 3.6)],
+            side_punch_ranges=[(3.6, 9.0, "right")]
+        )
+        seam_phrase = plan["phrases"][0]
+        self.assertEqual(seam_phrase["variant"], "seam")
+        self.assertIsNone(seam_phrase["captionSide"])
+        for word in seam_phrase["words"]:
+            self.assertEqual(word["y"], 1920 * 0.5)
+            self.assertEqual(word["decoration"], "none")
+
+        side_phrase = plan["phrases"][2]
+        self.assertEqual(side_phrase["variant"], "side")
+        self.assertEqual(side_phrase["captionSide"], "right")
+        for word in side_phrase["words"]:
+            self.assertGreaterEqual(word["x"] - word["width"] / 2, 1080 * 0.5)
+
+    @patch("dynamic_captions._evaluate_body_collision")
+    def test_harmonious_split_preserves_seam_even_with_body_collision_detected(self, mock_collision):
+        mock_collision.return_value = (None, 540.0, 1580.0, 800.0)
+        source = transcript()
+        with tempfile.NamedTemporaryFile(suffix=".mp4") as tmp:
+            with patch("cv2.VideoCapture"):
+                plan = build_dynamic_plan(
+                    source, 0, 10, width=1080, height=1920,
+                    split_ranges=[(0.0, 3.6)],
+                    side_punch_ranges=[(3.6, 9.0, "right")],
+                    video_path=tmp.name
+                )
+                seam_phrase = plan["phrases"][0]
+                self.assertEqual(seam_phrase["variant"], "seam")
+                for word in seam_phrase["words"]:
+                    self.assertEqual(word["y"], 1920 * 0.5)
+
+    def test_split_and_side_punch_ranges_with_dict_format(self):
+        source = transcript()
+        plan = build_dynamic_plan(
+            source, 0, 10, width=1080, height=1920,
+            split_ranges=[{"start": 0.0, "end": 3.6, "layout": "split"}],
+            side_punch_ranges=[{"start": 3.6, "end": 9.0, "layout": "side_punch_right"}]
+        )
+        self.assertEqual(plan["phrases"][0]["variant"], "seam")
+        self.assertEqual(plan["phrases"][2]["captionSide"], "right")
+
 
 class DynamicPreviewRouteTest(unittest.IsolatedAsyncioTestCase):
     async def test_owner_check_then_same_plan_as_export(self):

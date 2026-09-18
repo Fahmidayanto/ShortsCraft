@@ -614,9 +614,13 @@ def render(input_video, final_output_video, aspect_ratio, content_ranges=None,
                     out_w, out_h,
                     full_width_content_height(orig_w, orig_h, out_w))
             elif strategy == 'SPLIT':
-                left, right = splits[start_f]
-                graph = split_layout.split_filtergraph(
-                    orig_w, orig_h, out_w, out_h, left, right)
+                if start_f in splits:
+                    left, right = splits[start_f]
+                    graph = split_layout.split_filtergraph(
+                        orig_w, orig_h, out_w, out_h, left, right)
+                else:
+                    graph = general_filtergraph(out_w, out_h,
+                                                orig_w=orig_w, orig_h=orig_h)
             elif strategy == 'GENERAL':
                 graph = general_filtergraph(out_w, out_h,
                                             orig_w=orig_w, orig_h=orig_h)

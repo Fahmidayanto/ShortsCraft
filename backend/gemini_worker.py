@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from clip_selection import (clip_count_targets, clip_duration_bounds,
                             lookup_model_prices)
+import marketing_campaign
 
 load_dotenv()
 
@@ -86,6 +87,8 @@ For each clip write catchy copy in {language} (a scroll-stopping hook targeting
 5-8 words, hard-limited to 10 words and 60 characters, with exactly 1 relevant
 emoji, a TikTok and an Instagram description, and a YouTube title ≤100 chars). Order clips best
 to worst by how likely they are to stop a viewer scrolling.
+
+""" + marketing_campaign.get_marketing_campaign_prompt_guidelines() + """
 """
 
 
@@ -297,6 +300,7 @@ Rules:
   Never infer or invent horror, supernatural, or fictional themes from casual slang.
 - Prefer windows with strong hooks, conflict, surprise, outrage, emotion,
   novelty, big numbers, or a clear payoff.
+- HYPIT SVML BLUEPRINT / TOPIC FOCUS: If a Hypit SVML Blueprint or specific Topic Focus is specified in SOURCE VIDEO CONTEXT, prioritize candidate windows that match the Problem -> Solution arc and deliver the actionable payoff/solution. Windows where the speaker addresses audience friction and delivers a concrete takeaway/resolution must receive highest priority and scores.
 - Ignore weak filler, housekeeping, outros, rambling transitions, and
   low-signal padding unless there is an obvious hook or payoff.
 
@@ -367,6 +371,7 @@ CLIP RULES:
   story, or land the same joke — even across different windows. Pick the
   stronger one and drop the other. Two clips on the same broad topic are fine
   as long as each lands its own moment.
+- HYPIT SVML BLUEPRINT ALIGNMENT: If Hypit SVML Blueprint instructions are present in SOURCE VIDEO CONTEXT or Topic Focus, prioritize candidate windows and clips structured around the Problem -> Solution arc. The clip MUST capture where the speaker addresses the audience's friction and delivers an actionable solution or takeaway in the payoff. Ensure `payoff` and `closing_quote` firmly ground this payoff.
 
 FACTUAL GROUNDING & ANTI-HALLUCINATION (CRITICAL):
 - Ground all hooks, titles, and descriptions STRICTLY in what is actually said and the real topic of the video.
@@ -389,10 +394,10 @@ emoji, required):
   named, quote the clip's strongest sentence instead of summarising the topic.
 
 COPY RULES — ALL text fields (descriptions, title, hook) MUST be written in TRANSCRIPT_LANGUAGE ({language}):
-- Descriptions (TikTok + Instagram): 1-2 punchy sentences that tease the payoff
-  without spoiling it, then 3-5 topically relevant hashtags. No generic hashtag spam.
 - `video_title_for_youtube_short`: max 100 chars, curiosity-driven, factual, no fake or sensationalized claims.
 - `predicted_score`: honest 0-100 estimate of viral potential.
+
+""" + marketing_campaign.get_marketing_campaign_prompt_guidelines() + """
 
 BOUNDARY EVIDENCE (CRITICAL):
 - `opening_quote`: copy the first complete spoken sentence/clause VERBATIM from

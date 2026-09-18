@@ -3,6 +3,12 @@ import sys
 import time
 import json
 
+backend_dir = os.path.dirname(os.path.abspath(__file__))
+if backend_dir not in sys.path:
+    sys.path.insert(0, backend_dir)
+
+import marketing_campaign
+
 if hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -37,16 +43,47 @@ def auto_curate_hypit_clip(output_dir: str):
     curation_focus = os.environ.get("CURATION_FOCUS", "").strip()
 
     blueprint_title = ""
+    bp_data = {}
     if os.path.exists(bp_path):
         try:
             with open(bp_path, "r", encoding="utf-8") as bpf:
-                bp = json.load(bpf)
-            blueprint_title = bp.get("meta", {}).get("title", "")
+                bp_data = json.load(bpf)
+            blueprint_title = bp_data.get("meta", {}).get("title", "")
         except Exception:
             pass
 
     if not blueprint_title and topic_focus:
         blueprint_title = topic_focus
+
+    # Check blueprint meta duration
+    bp_meta = bp_data.get("meta", {}) if isinstance(bp_data, dict) else {}
+    bp_duration = None
+    if "duration" in bp_meta:
+        try:
+            bp_duration = float(bp_meta["duration"])
+        except (ValueError, TypeError):
+            pass
+
+    # Detect if blueprint is Problem & Solution
+    bp_script_text = " ".join(
+        line.get("text", "") for line in bp_data.get("script", []) if isinstance(line, dict)
+    )
+    bp_text_check = " ".join([
+        blueprint_title,
+        str(bp_data.get("id", "")),
+        str(bp_data.get("template_id", "")),
+        str(bp_meta.get("title", "")),
+        bp_script_text,
+        topic_focus,
+        curation_focus
+    ]).lower()
+    is_problem_solution = any(k in bp_text_check for k in ["problem", "solution", "solusi", "masalah"])
+
+    # Target duration adjustment:
+    # Jika blueprint meta duration <= 35, gunakan target durasi kompak (25-35 detik), jangan dipaksa 60-90 detik.
+    if (bp_duration is not None and bp_duration <= 35) or (is_problem_solution and bp_duration is None):
+        min_secs = 25.0
+        max_secs = 35.0
 
     with open(tr_path, "r", encoding="utf-8") as trf:
         tr_data = json.load(trf)
@@ -93,31 +130,137 @@ def auto_curate_hypit_clip(output_dir: str):
             derived_headline = title_label or "Must Watch Momen"
 
         clean_title = title_label or tr_data.get("video_title") or "Viral Highlight"
+
+        # Collect full spoken transcript text for this clip window
+        window_segs = [
+            s.get("text", "").strip()
+            for s in segments[start_idx:]
+            if s.get("end", 0.0) <= end_time + 1.5
+        ]
+        window_transcript_text = " ".join(window_segs)
+
+        captions = marketing_campaign.generate_platform_captions_llm(
+            clean_title, hook_text, transcript_text=window_transcript_text, blueprint_desc=topic_focus or blueprint_title, language="id"
+        )
+
+        yt_title = captions.get("video_title_for_youtube_short")
+        if not yt_title or yt_title == f"{clean_title} #Shorts":
+            yt_title = f"{derived_headline} #Shorts"
+
         return {
             "start": start_time,
             "end": end_time,
             "title": clean_title,
             "hook": hook_text,
             "viral_hook_text": f"{derived_headline[:28]} {default_hook_emoji}",
-            "video_title_for_youtube_short": f"{clean_title} #Shorts",
+            "video_title_for_youtube_short": yt_title,
+            "video_description_for_youtube": captions.get("video_description_for_youtube", ""),
+            "video_description_for_tiktok": captions.get("video_description_for_tiktok", ""),
+            "video_description_for_instagram": captions.get("video_description_for_instagram", ""),
             "reasoning": f"Curated {round(end_time - start_time, 1)}s window ({start_time}s-{end_time}s) matching Studio target [{int(min_secs)}-{int(max_secs)}s].",
             "virality_score": 98
         }
 
-    # Find candidate starting points based on topic_focus and hook strength
-    keywords = [w.lower() for w in topic_focus.split() if len(w) > 2]
-    keywords.extend(["masalah", "problem", "solusi", "solution", "bingung", "kunci", "kontrol", "fokus", "tips", "rahasia", "sukses"])
-    
+    strong_transition_phrases = [
+        "caranya gini", "caranya adalah", "solusinya gini", "solusinya adalah",
+        "jadi solusinya", "kuncinya adalah", "tipsnya adalah", "ini caranya",
+        "here is how", "here's how", "the solution is", "how to solve",
+        "yang harus lu", "yang harus kamu", "yang perlu lu", "yang bisa lu",
+        "kontrol hal kecil", "kontrol hal-hal kecil", "pasang timer", "set timer",
+        "breakdown tugas", "pecah tugas", "langkah pertama", "step pertama",
+        "cara ngatasin", "cara mengatasi", "jalan keluarnya", "jalan keluar",
+        "mulai dari hal kecil", "fokus pada aksi", "aksi nyata"
+    ]
+
+    solution_keywords = [
+        "solusi", "solusinya", "solution", "solve", "caranya", "cara", "tips", "trik", "trick",
+        "aksi", "action", "actionable", "timer", "breakdown", "kontrol", "control",
+        "hal kecil", "kunci", "kuncinya", "langkah", "step", "steps", "metode",
+        "strategi", "teknik", "formula", "resep", "tahapan", "tahap", "lakukan", "lakuin",
+        "praktek", "praktik", "coba", "mulai"
+    ]
+
+    hook_openers = [
+        "kalo lu", "kalau lu", "ingat", "pernah", "kenapa", "gimana", "jangan",
+        "tahukah kamu", "tau gak", "stop", "berhenti", "rahasia"
+    ]
+
     scored_starts = []
+    video_end_time = round(segments[-1].get("end", 0.0), 2)
+
     for idx, seg in enumerate(segments):
-        txt = (seg.get("text") or "").lower()
-        score = 0
-        for kw in keywords:
-            if kw in txt:
-                score += 3
-        if any(h in txt for h in ["kalo lu", "kalau lu", "ingat", "pernah", "kenapa", "gimana", "jangan"]):
-            score += 2
-        scored_starts.append((score, idx))
+        s_time = round(seg.get("start", 0.0), 2)
+        if video_end_time - s_time < min_secs * 0.6:
+            continue
+
+        # Window text covering the potential clip duration
+        window_words = []
+        w_dur = 0.0
+        for w_i in range(idx, len(segments)):
+            w_seg = segments[w_i]
+            window_words.append(w_seg.get("text") or "")
+            w_dur = round(w_seg.get("end", s_time) - s_time, 2)
+            if w_dur >= max_secs:
+                break
+        window_text = " ".join(window_words).lower()
+        seg_text = (seg.get("text") or "").lower()
+
+        if is_problem_solution:
+            score = 0
+            has_direct_transition = any(p in seg_text for p in strong_transition_phrases)
+            if has_direct_transition:
+                score += 25
+
+            for p in strong_transition_phrases:
+                if p in window_text:
+                    score += 10
+
+            if "kontrol hal kecil" in window_text or "kontrol hal-hal kecil" in window_text:
+                score += 15
+            if "timer" in window_text:
+                score += 10
+            if "breakdown" in window_text:
+                score += 10
+            if "aksi" in window_text or "action" in window_text:
+                score += 8
+            if "tips" in window_text or "cara" in window_text:
+                score += 6
+            if "solusi" in window_text or "solution" in window_text:
+                score += 8
+
+            distinct_sol = sum(1 for kw in solution_keywords if kw in window_text)
+            score += min(distinct_sol * 3, 20)
+
+            # Mid-video solution bonus (minute 1-5 / 60s-360s)
+            # Prioritizes deep solution segments over introductory complaints
+            if 60.0 <= s_time <= 360.0 and distinct_sol >= 2:
+                score += 25
+
+            if any(h in seg_text for h in hook_openers) and distinct_sol >= 1:
+                score += 5
+
+            # Deprecate early intro (detik 0-60) if it lacks a concrete solution
+            if s_time < 60.0:
+                if distinct_sol < 2 and not has_direct_transition:
+                    score = 0
+                else:
+                    score = max(0, score - 10)
+        else:
+            keywords = [w.lower() for w in topic_focus.split() if len(w) > 2]
+            keywords.extend(["kunci", "fokus", "tips", "rahasia", "sukses", "penting", "menarik"])
+            score = 0
+            for kw in keywords:
+                if kw in seg_text:
+                    score += 4
+                elif kw in window_text:
+                    score += 2
+            if any(h in seg_text for h in hook_openers):
+                score += 4
+            if len(seg_text.split()) >= 6:
+                score += 2
+
+        if score > 0:
+            scored_starts.append((score, idx))
 
     scored_starts.sort(key=lambda x: x[0], reverse=True)
 
@@ -132,15 +275,35 @@ def auto_curate_hypit_clip(output_dir: str):
         if any(abs(s_time - ur[0]) < min_secs for ur in used_ranges):
             continue
 
-        title_label = blueprint_title or ("Solusi & Kunci Utama" if "solution" in topic_focus.lower() else "Viral Hook Highlight")
-        clip = extract_window(s_idx, title_label, "💡" if "solution" in topic_focus.lower() else "🔥")
+        title_label = blueprint_title or ("Solusi & Kunci Utama" if is_problem_solution else "Viral Hook Highlight")
+        clip = extract_window(s_idx, title_label, "💡" if is_problem_solution else "🔥")
         if clip:
             clips_to_submit.append(clip)
             used_ranges.append((clip["start"], clip["end"]))
 
-    # Fallback to opening if no scored window found
+    # Dynamic fallback: avoid unconditionally defaulting to second 0
     if not clips_to_submit:
-        clip_fallback = extract_window(0, blueprint_title or "Viral Hook Highlight", "🔥")
+        chosen_fallback_idx = None
+        if is_problem_solution:
+            # Search for any segment with actionable/directive words, preferably after intro (>30s)
+            for f_idx, f_seg in enumerate(segments):
+                f_time = f_seg.get("start", 0.0)
+                f_txt = (f_seg.get("text") or "").lower()
+                if f_time >= 30.0 and any(w in f_txt for w in ["cara", "solusi", "tips", "harus", "bisa", "lakukan", "coba", "mulai"]):
+                    chosen_fallback_idx = f_idx
+                    break
+        
+        if chosen_fallback_idx is None:
+            for f_idx, f_seg in enumerate(segments):
+                if len((f_seg.get("text") or "").split()) >= 6:
+                    chosen_fallback_idx = f_idx
+                    break
+
+        if chosen_fallback_idx is None:
+            chosen_fallback_idx = 0
+
+        title_label = blueprint_title or ("Solusi & Kunci Utama" if is_problem_solution else "Viral Hook Highlight")
+        clip_fallback = extract_window(chosen_fallback_idx, title_label, "💡" if is_problem_solution else "🔥")
         if clip_fallback:
             clips_to_submit.append(clip_fallback)
 

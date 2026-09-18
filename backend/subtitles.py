@@ -431,7 +431,20 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
     # (start, end) in clip seconds (layout_ranges.split_ranges); the style's
     # own alignment still rules everywhere else. Only the ASS path can do
     # this: SRT burns carry one alignment for the whole file.
-    seam_ranges = [(float(a), float(b)) for a, b in (split_ranges or [])]
+    seam_ranges = []
+    for r in split_ranges or []:
+        try:
+            if isinstance(r, dict):
+                s, e = r.get("start", 0), r.get("end", 0)
+            elif len(r) >= 2:
+                s, e = r[0], r[1]
+            else:
+                continue
+            s, e = float(s), float(e)
+            if e > s:
+                seam_ranges.append((s, e))
+        except (ValueError, TypeError, IndexError):
+            continue
 
     def seam_prefix(t):
         return "{\\an5}" if any(a <= t < b for a, b in seam_ranges) else ""

@@ -1738,6 +1738,9 @@ elif AUTH_ENABLED:
 import mcp_server as _mcp_server
 app.include_router(_mcp_server.router)
 
+import hypit_router
+app.include_router(hypit_router.router)
+
 # Enable CORS for frontend. Cloud mode locks this down to the configured origins;
 # self-host keeps the permissive wildcard it has always used.
 app.add_middleware(
@@ -2776,7 +2779,7 @@ def _take_pending_upload(upload_id, user_id):
     return slot
 
 
-def layout_env(requested):
+def layout_env(requested, side_punch=None):
     """Env overrides for the layouts this job allows. Unknown names are ignored
     rather than rejected: a newer dashboard must not break an older API.
 
@@ -2787,8 +2790,51 @@ def layout_env(requested):
     the deployment runs with AUTO_LAYOUT=1, for the user who wants the plain
     single crop and nothing clever.
     """
+    import json
     env = {}
-    for name in requested or []:
+
+    items = []
+    if isinstance(requested, str):
+        cleaned = requested.strip()
+        if cleaned.startswith("[") and cleaned.endswith("]"):
+            try:
+                parsed = json.loads(cleaned)
+                if isinstance(parsed, list):
+                    items.extend(parsed)
+                else:
+                    items.append(parsed)
+            except Exception:
+                items.extend([x.strip() for x in cleaned.strip("[]").split(",") if x.strip()])
+        else:
+            items.extend([x.strip() for x in cleaned.split(",") if x.strip()])
+    elif isinstance(requested, (list, tuple, set)):
+        for entry in requested:
+            if isinstance(entry, str):
+                cleaned = entry.strip()
+                if cleaned.startswith("[") and cleaned.endswith("]"):
+                    try:
+                        parsed = json.loads(cleaned)
+                        if isinstance(parsed, list):
+                            items.extend(parsed)
+                        else:
+                            items.append(parsed)
+                    except Exception:
+                        items.extend([x.strip() for x in cleaned.strip("[]").split(",") if x.strip()])
+                elif "," in cleaned:
+                    items.extend([x.strip() for x in cleaned.split(",") if x.strip()])
+                elif cleaned:
+                    items.append(cleaned)
+            elif entry:
+                items.append(entry)
+    elif requested:
+        items.append(requested)
+
+    if side_punch is not None:
+        is_sp = str(side_punch).strip().lower() in ("1", "true", "yes") if not isinstance(side_punch, bool) else side_punch
+        if is_sp and "side_punch" not in [str(x).strip().lower() for x in items]:
+            items.append("side_punch")
+
+    for name in items:
         key = str(name).strip().lower()
         if key == "auto":
             env["AUTO_LAYOUT"] = "1"
@@ -2813,6 +2859,8 @@ async def process_endpoint(
     acknowledged: Optional[str] = Form(None),
     output_format: Optional[str] = Form(None),
     layouts: Optional[str] = Form(None),
+    layout: Optional[str] = Form(None),
+    side_punch: Optional[str] = Form(None),
     force_low_quality: Optional[str] = Form(None),
     webhook_url: Optional[str] = Form(None),
     webhook_secret: Optional[str] = Form(None),
@@ -2832,6 +2880,7 @@ async def process_endpoint(
     llm_model: Optional[str] = Form(None),
     llm_api_key: Optional[str] = Form(None),
     topic_focus: Optional[str] = Form(None),
+    hypit_blueprint: Optional[str] = Form(None),
 ):
     api_key = await resolve_gemini(request)
 
@@ -2856,6 +2905,10 @@ async def process_endpoint(
         force_low = bool(body.get("force_low_quality"))
         output_format = body.get("output_format")
         layouts = body.get("layouts")
+        if not layout:
+            layout = body.get("layout")
+        if side_punch is None and "side_punch" in body:
+            side_punch = body.get("side_punch")
         webhook_url = body.get("webhook_url")
         webhook_secret = body.get("webhook_secret")
         target_clips = body.get("target_clips")
@@ -2874,6 +2927,7 @@ async def process_endpoint(
         req_llm_model = body.get("llm_model") or req_llm_model
         req_llm_api_key = body.get("llm_api_key") or req_llm_api_key
         topic_focus = body.get("topic_focus") or topic_focus
+        hypit_blueprint = body.get("hypit_blueprint") or hypit_blueprint
 
     # Translate localhost to host.docker.internal when inside Docker container
     is_docker = os.path.exists("/.dockerenv") or bool(os.environ.get("RUNNING_IN_DOCKER"))
@@ -3030,7 +3084,12 @@ async def process_endpoint(
     # Optional layouts are per job. The renderer reads these at import time in
     # the subprocess, so they must be set before Popen — same path WATERMARK
     # already takes.
-    chosen = layout_env(layouts)
+    req_layouts = []
+    if layouts:
+        req_layouts.append(layouts)
+    if layout and layout not in req_layouts:
+        req_layouts.append(layout)
+    chosen = layout_env(req_layouts if req_layouts else None, side_punch=side_punch)
     env.update(chosen)
     if chosen:
         print(f"[layouts] job={job_id} enabled={sorted(chosen)}")
@@ -3098,6 +3157,24 @@ async def process_endpoint(
     if topic_focus and str(topic_focus).strip():
         env["TOPIC_FOCUS"] = str(topic_focus).strip()
         print(f"[topic-focus] job={job_id} focus={env['TOPIC_FOCUS']}")
+
+    if hypit_blueprint and (not isinstance(hypit_blueprint, str) or hypit_blueprint.strip()):
+        blueprint_file = os.path.join(job_output_dir, "hypit_blueprint.json")
+        try:
+            if isinstance(hypit_blueprint, str):
+                try:
+                    parsed_bp = json.loads(hypit_blueprint)
+                    content_to_write = json.dumps(parsed_bp, ensure_ascii=False, indent=2)
+                except Exception:
+                    content_to_write = hypit_blueprint
+            else:
+                content_to_write = json.dumps(hypit_blueprint, ensure_ascii=False, indent=2)
+            with open(blueprint_file, "w", encoding="utf-8") as f:
+                f.write(content_to_write)
+            env["HYPIT_BLUEPRINT"] = blueprint_file
+            print(f"[hypit-blueprint] job={job_id} attached blueprint file", flush=True)
+        except Exception as e:
+            print(f"[hypit-blueprint] job={job_id} failed to write blueprint: {e}", flush=True)
 
     if language and str(language).strip() and str(language).strip().lower() not in ("auto", "bilingual"):
         env["WHISPER_LANGUAGE"] = str(language).strip().lower()
