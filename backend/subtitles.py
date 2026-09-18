@@ -449,6 +449,30 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
     def seam_prefix(t):
         return "{\\an5}" if any(a <= t < b for a, b in seam_ranges) else ""
 
+    punch_zones = []
+    for r in side_punch_ranges or []:
+        try:
+            if isinstance(r, dict):
+                s, e = r.get("start", 0), r.get("end", 0)
+                side_dir = r.get("caption_side", "right")
+            elif len(r) >= 3:
+                s, e, side_dir = r[0], r[1], r[2]
+            elif len(r) == 2:
+                s, e, side_dir = r[0], r[1], "right"
+            else:
+                continue
+            s, e = float(s), float(e)
+            if e > s:
+                punch_zones.append((s, e, str(side_dir).lower()))
+        except (ValueError, TypeError, IndexError):
+            continue
+
+    def side_punch_prefix(t):
+        for a, b, side_dir in punch_zones:
+            if a <= t < b:
+                return "{\\an4}" if side_dir == "left" else "{\\an6}"
+        return ""
+
     safe_font = _sanitize_font_name(font_name)
     base_opacity = _clamp_number(base_opacity, 0.05, 1.0, 1.0)
     # Dim inactive words via a fully-opaque scaled color (NOT alpha — see
@@ -527,9 +551,10 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
                 else:
                     parts.append(text)
 
+            pos_override = seam_prefix(ev_start) or side_punch_prefix(ev_start)
             events.append(
                 f"Dialogue: 0,{_ass_time(ev_start)},{_ass_time(ev_end)},Default,,0,0,0,,"
-                f"{seam_prefix(ev_start)}{' '.join(parts)}"
+                f"{pos_override}{' '.join(parts)}"
             )
 
     if not events:

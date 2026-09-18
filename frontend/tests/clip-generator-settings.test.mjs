@@ -29,13 +29,13 @@ assert.equal(layoutForCaptionPreset('side_punch', 'minimalist'), 'speaker');
 // Side punch support and modifier checking
 assert.equal(isSidePunchSupported('kinetic'), true);
 assert.equal(isSidePunchSupported('multi_style'), true);
-assert.equal(isSidePunchSupported('minimalist'), false);
-assert.equal(isSidePunchSupported('impact'), false);
+assert.equal(isSidePunchSupported('minimalist'), true);
+assert.equal(isSidePunchSupported('impact'), true);
 
 assert.equal(isSidePunchEnabled('kinetic', true), true);
 assert.equal(isSidePunchEnabled('multi_style', true), true);
 assert.equal(isSidePunchEnabled('kinetic', false), false);
-assert.equal(isSidePunchEnabled('minimalist', true), false);
+assert.equal(isSidePunchEnabled('minimalist', true), true);
 assert.equal(isSidePunchEnabled('minimalist', false), false);
 
 // Caption toggle preserves base layout and modifies sidePunch flag

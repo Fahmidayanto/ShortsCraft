@@ -1,18 +1,24 @@
 @echo off
 setlocal
-title ShortsCraft Cloudflare Tunnel (:5173)
+title ShortsCraft Cloudflare Tunnel (:8001 Backend API)
 
 echo ===================================================
-echo   ShortsCraft Cloudflare Tunnel to Frontend
+echo   ShortsCraft Cloudflare Tunnel to Backend (:8001)
 echo ===================================================
 echo.
 
 cd /d "%~dp0"
 
 set "CLOUDFLARED=%~dp0cloudflared.exe"
-set "FRONTEND_URL=http://localhost:5173"
+set "TARGET_URL=http://localhost:8001"
 
-if not "%~1"=="" set "FRONTEND_URL=%~1"
+if not "%~1"=="" (
+    if "%~1"=="fe" set "TARGET_URL=http://localhost:5173"
+    if "%~1"=="frontend" set "TARGET_URL=http://localhost:5173"
+    if "%~1"=="be" set "TARGET_URL=http://localhost:8001"
+    if "%~1"=="backend" set "TARGET_URL=http://localhost:8001"
+    if not "%~1"=="fe" if not "%~1"=="frontend" if not "%~1"=="be" if not "%~1"=="backend" set "TARGET_URL=%~1"
+)
 
 if not exist "%CLOUDFLARED%" (
     where cloudflared >nul 2>&1
@@ -27,12 +33,12 @@ if not exist "%CLOUDFLARED%" (
     )
 )
 
-echo [INFO] Target URL : %FRONTEND_URL%
+echo [INFO] Target Backend URL : %TARGET_URL%
 echo [INFO] Starting Cloudflare Quick Tunnel...
 echo [INFO] Public URL will appear below (https://*.trycloudflare.com):
 echo.
 
-"%CLOUDFLARED%" tunnel --url "%FRONTEND_URL%"
+"%CLOUDFLARED%" tunnel --url "%TARGET_URL%"
 
 if errorlevel 1 (
     echo.
@@ -40,4 +46,3 @@ if errorlevel 1 (
     pause
 )
 exit /b %errorlevel%
-

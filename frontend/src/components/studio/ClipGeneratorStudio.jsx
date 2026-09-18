@@ -1061,7 +1061,7 @@ export default function ClipGeneratorStudio({
                 }
               ].map((opt) => {
                 const isSelected = captionPreset === opt.id;
-                const sidePunchLocked = isSidePunchOn && opt.id !== 'kinetic' && opt.id !== 'multi_style';
+                const sidePunchLocked = false;
                 const curWordIdx = previewTick % 5;
                 const phraseIdx = Math.floor(previewTick / 5) % 3;
                 const dynamicPalette = ['#F8FF62', '#FF89E5', '#7DE8FF'];
@@ -1074,7 +1074,7 @@ export default function ClipGeneratorStudio({
                     type="button"
                     disabled={sidePunchLocked}
                     aria-label={opt.title}
-                    title={sidePunchLocked ? 'Side Caption Punch-in requires Dynamic Captions or Multi-Style.' : opt.title}
+                    title={opt.title}
                     onClick={() => handleCaptionPresetChange(opt.id)}
                     className={`p-2 rounded-xl border text-left transition-all flex flex-col relative ${
                       sidePunchLocked

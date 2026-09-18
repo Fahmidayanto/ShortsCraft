@@ -5,7 +5,7 @@ export function normalizeBaseLayout(layout) {
 }
 
 export function isSidePunchSupported(captionPreset) {
-  return ['kinetic', 'multi_style'].includes(captionPreset);
+  return ['kinetic', 'multi_style', 'minimalist', 'impact'].includes(captionPreset);
 }
 
 export function isSidePunchEnabled(captionPreset, sidePunchModifier = true) {

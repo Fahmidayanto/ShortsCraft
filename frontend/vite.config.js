@@ -12,10 +12,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), seo()],
     server: {
       host: '0.0.0.0',
-      allowedHosts: [
-        'shortscraft.app',
-        'www.shortscraft.app'
-      ],
+      allowedHosts: true,
       proxy: {
         '/api': { target: backend, changeOrigin: true },
         '/videos': { target: backend, changeOrigin: true },

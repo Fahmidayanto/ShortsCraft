@@ -191,6 +191,34 @@ class SidePunchTest(unittest.TestCase):
         self.assertEqual(layout_ranges.normalise([{"start": 0.5, "end": 3.0, "layout": "split"}]),
                          [{"start": 0.5, "end": 3.0, "layout": "split"}])
 
+    def test_generate_ass_side_punch_positions(self):
+        from subtitles import generate_ass
+        import tempfile
+        transcript_data = {
+            "segments": [{
+                "words": [
+                    {"word": " halo", "start": 0.5, "end": 1.0},
+                    {"word": " dunia", "start": 1.5, "end": 2.0},
+                    {"word": " tengah", "start": 2.5, "end": 3.0},
+                    {"word": " biasa", "start": 3.5, "end": 4.0},
+                ]
+            }]
+        }
+        with tempfile.TemporaryDirectory() as td:
+            out_file = Path(td) / "test.ass"
+            ok = generate_ass(
+                transcript_data, 0, 5.0, out_file,
+                split_ranges=[(2.0, 3.2)],
+                side_punch_ranges=[(0.0, 1.2, "left"), (1.2, 2.0, "right")]
+            )
+            self.assertTrue(ok)
+            content = out_file.read_text(encoding="utf-8-sig")
+            lines = [line for line in content.splitlines() if line.startswith("Dialogue:")]
+            self.assertIn("{\\an4}", lines[0])
+            self.assertIn("{\\an6}", lines[1])
+            self.assertIn("{\\an5}", lines[2])
+            self.assertNotIn("{\\an", lines[3])
+
 
 if __name__ == "__main__":
     unittest.main()
