@@ -25,3 +25,4 @@ if errorlevel 1 (
     echo [ERROR] Watcher stopped with error code %errorlevel%.
     pause
 )
+

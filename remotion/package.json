@@ -20,7 +20,7 @@
     "remotion": "4.0.523",
     "three": "^0.170.0",
     "troika-three-text": "^0.52.4",
-    "zod": "^4.3.6"
+    "zod": "4.5.4"
   },
   "devDependencies": {
     "@types/react": "^18.2.64",
