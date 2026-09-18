@@ -88,8 +88,8 @@ class DynamicCaptionsTest(unittest.TestCase):
         for word in side["words"]:
             self.assertGreaterEqual(word["x"] - word["width"] / 2, 432 * .5)
             self.assertLessEqual(word["x"] + word["width"] / 2, 432 * .96)
-            self.assertGreaterEqual(word["y"], 848 * .45)
-            self.assertLessEqual(word["y"], 848 * .65)
+            self.assertGreaterEqual(word["y"], 848 * .18)
+            self.assertLessEqual(word["y"], 848 * .42)
         self.assertNotEqual(plan["phrases"][1]["variant"], "side")
 
     def test_side_punch_places_captions_in_alternating_zones(self):
@@ -113,7 +113,7 @@ class DynamicCaptionsTest(unittest.TestCase):
         self.assertEqual([p["variant"] for p in plan["phrases"]],
                          ["beast", "extrude_3d", "comic", "wipe", "arc"])
         self.assertEqual([p["captionSide"] for p in plan["phrases"]],
-                         ["right", "right", "left", "left", "left"])
+                         ["right", None, "left", "left", None])
         self.assertTrue(all(1 <= len(p["words"]) <= 3 for p in plan["phrases"]))
         self.assertTrue(all(w["layer"] == 2 for p in plan["phrases"] for w in p["words"]))
 

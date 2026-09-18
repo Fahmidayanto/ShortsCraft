@@ -127,10 +127,16 @@ def render_multi_style(video_path, plan, output_path, timeout=1800):
         with urlopen(f"{service}/render/{quote(render_id)}", timeout=30) as response:
             status = json.load(response)
         if status["status"] == "done":
-            rendered = os.path.join(os.path.dirname(output_path),
-                                    os.path.basename(status["outputUrl"]))
-            os.replace(rendered, output_path)
-            return True
+            out_url = status.get("outputUrl") or ""
+            if os.path.isabs(out_url) and os.path.exists(out_url):
+                rendered = out_url
+            else:
+                rendered = os.path.join(os.path.dirname(output_path),
+                                        os.path.basename(out_url))
+            if os.path.exists(rendered):
+                os.replace(rendered, output_path)
+                return True
+            raise FileNotFoundError(f"Remotion rendered video not found at {rendered}")
         if status["status"] == "error":
             raise RuntimeError(status.get("error") or "Remotion render failed")
         time.sleep(.5)
@@ -138,16 +144,16 @@ def render_multi_style(video_path, plan, output_path, timeout=1800):
 
 
 def _evaluate_body_collision(cap, mid_sec, width, height, proposed_side, alignment="bottom", is_multi_style=False):
-    """Dynamically detects face and body boundaries to find collision-free caption placement."""
+    """Dynamically detects face (MediaPipe) and full body (YOLO) boundaries to find collision-free caption placement."""
     if cap is None:
-        return (proposed_side, None, None)
+        return (proposed_side, None, None, None)
 
     try:
         import cv2
         cap.set(cv2.CAP_PROP_POS_MSEC, max(0, mid_sec * 1000))
         ret, frame = cap.read()
         if not ret or frame is None:
-            return (proposed_side, None, None)
+            return (proposed_side, None, None, None)
 
         try:
             import main as _m
@@ -155,41 +161,93 @@ def _evaluate_body_collision(cap, mid_sec, width, height, proposed_side, alignme
         except Exception:
             faces = []
 
-        if not faces:
-            return (proposed_side, None, None)
+        try:
+            import main as _m
+            body_box = _m.detect_full_person_yolo(frame)
+        except Exception:
+            body_box = None
 
-        best_face = max(faces, key=lambda f: f.get('score', 0))
-        fx, fy, fw, fh = best_face['box']
+        if not faces and not body_box:
+            return (proposed_side, None, None, None)
+
         h, w, _ = frame.shape
+        sx = float(width) / float(w)
+        sy = float(height) / float(h)
 
-        # Measure horizontal shoulder/chest span centered on face
-        face_center_x = (fx + fw / 2.0) / float(w)
-        shoulder_span = (fw * 1.35) / float(w)
-        body_left = max(0.0, face_center_x - shoulder_span)
-        body_right = min(1.0, face_center_x + shoulder_span)
+        # Scale detection coordinates
+        if faces:
+            best_face = max(faces, key=lambda f: f.get('score', 0))
+            fx, fy, fw, fh = best_face['box']
+            fx, fy, fw, fh = fx * sx, fy * sy, fw * sx, fh * sy
+        elif body_box:
+            bx, by, bw, bh = [coord * (sx if i % 2 == 0 else sy) for i, coord in enumerate(body_box)]
+            fw = bw * 0.55
+            fh = bh * 0.28
+            fx = bx + (bw - fw) / 2.0
+            fy = by
+        else:
+            return (proposed_side, None, None, None)
 
-        # Torso and mic span downward from chin
-        torso_bottom = min(0.85, (fy + fh + 2.0 * fh) / float(h))
+        if body_box:
+            bx, by, bw, bh = [coord * (sx if i % 2 == 0 else sy) for i, coord in enumerate(body_box)]
+            body_left, body_right = bx, bx + bw
+            body_top, body_bottom = by, by + bh
+        else:
+            body_left, body_right = fx - fw * 0.8, fx + fw * 1.8
+            body_top, body_bottom = fy + fh, fy + fh * 3.5
 
-        collision = False
-        if proposed_side == "right" and body_right > 0.52:
-            collision = True
-        elif proposed_side == "left" and body_left < 0.48:
-            collision = True
+        head_left = fx
+        head_right = fx + fw
+        head_center_x = fx + fw / 2.0
+        head_center_y = fy + fh / 2.0
+        chin_y = fy + fh
 
-        if collision:
-            # Shift away from body to safe lower-third
-            safe_y = max(torso_bottom + 0.04, 0.79 if is_multi_style else 0.73)
-            safe_y = min(safe_y, 0.86)
-            return (None, width * 0.50, height * safe_y)
-        elif proposed_side in ("left", "right"):
-            target_x = width * (0.78 if proposed_side == "right" else 0.22)
-            return (proposed_side, target_x, height * 0.55)
+        edge_margin = width * 0.04
+        head_margin = 16.0 * (width / 1080.0)
+
+        # Compute open pockets on both sides of the head
+        pocket_right_start = head_right + head_margin
+        pocket_right_end = width - edge_margin
+        open_w_right = max(0.0, pocket_right_end - pocket_right_start)
+
+        pocket_left_start = edge_margin
+        pocket_left_end = head_left - head_margin
+        open_w_left = max(0.0, pocket_left_end - pocket_left_start)
+
+        # Determine effective side:
+        # Side caption ONLY applies when proposed_side was explicitly requested by LLM/punchline ranges.
+        chosen_side = None
+
+        if proposed_side == "right":
+            if open_w_right >= width * 0.20 and head_center_x <= width * 0.58:
+                chosen_side = "right"
+        elif proposed_side == "left":
+            if open_w_left >= width * 0.20 and head_center_x >= width * 0.42:
+                chosen_side = "left"
+
+        if chosen_side == "right":
+            target_x = (pocket_right_start + pocket_right_end) / 2.0
+            target_y = head_center_y
+            target_limit = open_w_right * 0.92
+            return (chosen_side, target_x, target_y, target_limit)
+        elif chosen_side == "left":
+            target_x = (pocket_left_start + pocket_left_end) / 2.0
+            target_y = head_center_y
+            target_limit = open_w_left * 0.92
+            return (chosen_side, target_x, target_y, target_limit)
+        else:
+            # Speaker is centered or side pocket is too narrow: place safely below the torso/chest
+            target_x = width * 0.50
+            target_limit = width * 0.76
+            # Below the chin and chest, dynamically computed
+            torso_clearing = max(chin_y + height * 0.16, min(body_bottom, height * 0.72) + height * 0.04)
+            target_y = min(max(torso_clearing, height * (0.74 if is_multi_style else 0.72)), height * 0.83)
+            return (None, target_x, target_y, target_limit)
 
     except Exception:
         pass
 
-    return (proposed_side, None, None)
+    return (proposed_side, None, None, None)
 
 
 def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1920,
@@ -234,8 +292,6 @@ def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1
                     caption_side = (direction[0] if direction and
                                     direction[0] in ("left", "right") else "right")
                     break
-        if is_multi_style and not seam and caption_side is None and side_punch_ranges:
-            caption_side = "left" if index % 2 == 0 else "right"
         side = caption_side is not None
 
         if is_multi_style:
@@ -360,37 +416,82 @@ def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1
 
         # Check for dynamic face and body collision avoidance
         mid_sec = (phrase["start"] + phrase["end"]) / 2.0
-        dyn_side, dyn_cx, dyn_cy = _evaluate_body_collision(
+        dyn_res = _evaluate_body_collision(
             cap, mid_sec, width, height, caption_side, alignment, is_multi_style)
+        if len(dyn_res) == 4:
+            dyn_side, dyn_cx, dyn_cy, dyn_limit = dyn_res
+        else:
+            dyn_side, dyn_cx, dyn_cy = dyn_res
+            dyn_limit = None
 
         if dyn_cx is not None and dyn_cy is not None:
             caption_side = dyn_side
             side = caption_side is not None
             center_x = dyn_cx
             center_y = dyn_cy
+            if dyn_limit is not None and side:
+                row_limit = min(row_limit, dyn_limit)
+            if side and not is_multi_style and variant not in ("seam", "side"):
+                variant = "side"
+            if side and len(rows) == 1 and len(source) >= 2:
+                rows = [list(range(key)), [key], list(range(key + 1, len(source)))]
+                rows = [row for row in rows if row]
         else:
-            # Side captions belong beside the torso. Lower-third captions stay clear of
-            # face, chest, and microphone (~0.79 height), well above social UI bars.
-            bottom_pos = .79 if is_multi_style else .73
-            center_y = height * (.55 if side else
+            # Fallback when frame detection is unavailable
+            head_pos = .28
+            bottom_pos = .75 if is_multi_style else .73
+            center_y = height * (head_pos if side else
                                  .5 if seam else
                                  {"top": .22, "middle": .48, "bottom": bottom_pos}.get(alignment, bottom_pos))
             center_x = width * ({"left": .22, "right": .78}.get(caption_side, .50))
+
+        # Calculate dimensions and scale for each row
+        row_data = []
+        row_heights = []
+        for r in rows:
+            w_list = [_glyph_width(text[i], phrase_font, sizes[i]) for i in r]
+            fit = min(1.0, row_limit / max(1, sum(w_list) + gap * max(0, len(r) - 1)))
+            scaled_widths = [w * fit for w in w_list]
+            act_gap = gap * fit
+            total_w = sum(scaled_widths) + act_gap * max(0, len(r) - 1)
+            row_h = max((sizes[i] * fit for i in r), default=body)
+            row_data.append({
+                "row": r,
+                "fit": fit,
+                "widths": scaled_widths,
+                "gap": act_gap,
+                "total": total_w,
+                "height": row_h
+            })
+            row_heights.append(row_h)
+
+        # Space lines comfortably apart without any chance of collision or overlap
+        line_gap = max(18.0 * unit, body * 0.35)
+        total_block_h = sum(row_heights) + line_gap * max(0, len(rows) - 1)
+
+        # Bound the ENTIRE block as a single rigid unit within safe bounds
+        safe_top = height * 0.08
+        safe_bottom = height * 0.86
+        bounded_center_y = center_y
+        if bounded_center_y - total_block_h / 2.0 < safe_top:
+            bounded_center_y = safe_top + total_block_h / 2.0
+        if bounded_center_y + total_block_h / 2.0 > safe_bottom:
+            bounded_center_y = safe_bottom - total_block_h / 2.0
+
+        # Position each row cleanly within the block so vertical overlap is physically impossible
+        curr_y = bounded_center_y - total_block_h / 2.0
         words = []
-        for row_index, row in enumerate(rows):
-            widths = [_glyph_width(text[i], phrase_font, sizes[i]) for i in row]
-            fit = min(1.0, row_limit / max(1, sum(widths) + gap * max(0, len(row) - 1)))
-            widths = [w * fit for w in widths]
-            actual_gap = gap * fit
-            total = sum(widths) + actual_gap * max(0, len(row) - 1)
-            shift = (row_index - (len(rows) - 1) / 2) * 22 * unit if variant in ("tilt", "glitch") else 0
-            left = center_x - total / 2 + shift
-            cy = center_y + (row_index - (len(rows) - 1) / 2) * body * 1.55
-            max_size = max(sizes[i] * fit for i in row) if row else body
-            if cy + max_size > height * 0.89:
-                cy = height * 0.89 - max_size
-            if cy - max_size < height * 0.05:
-                cy = height * 0.05 + max_size
+        for row_index, rd in enumerate(row_data):
+            row = rd["row"]
+            widths = rd["widths"]
+            fit = rd["fit"]
+            actual_gap = rd["gap"]
+            total = rd["total"]
+            cy = curr_y + rd["height"] / 2.0
+            curr_y += rd["height"] + line_gap
+
+            shift = (row_index - (len(rows) - 1) / 2.0) * 22 * unit if variant in ("tilt", "glitch") else 0
+            left = center_x - total / 2.0 + shift
 
             margin_left = width * 0.05
             margin_right = width * 0.93
@@ -405,7 +506,7 @@ def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1
                     "text": text[i],
                     "startMs": round(word["start"] * 1000),
                     "endMs": round(phrase["end"] * 1000),
-                    "x": round(left + word_width / 2, 3),
+                    "x": round(left + word_width / 2.0, 3),
                     "y": round(cy, 3),
                     "width": round(word_width, 3),
                     "fontSize": round(sizes[i] * fit, 3),

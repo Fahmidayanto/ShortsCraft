@@ -24,6 +24,40 @@ def sidecar_path(video_path):
     return video_path + SIDECAR_SUFFIX
 
 
+def resolve_sidecar_path(video_path):
+    """Find sidecar path, falling back to original clip name if this is a derived file."""
+    direct = sidecar_path(video_path)
+    if os.path.exists(direct):
+        return direct
+
+    import re
+    dirname, filename = os.path.split(video_path)
+    cleaned = filename
+    prev = None
+    while prev != cleaned:
+        prev = cleaned
+        cleaned = re.sub(r'^(?:hooked_\d+_|subtitled_\d+_|subtitled_|edited_)', '', cleaned)
+
+    if cleaned != filename:
+        candidate = os.path.join(dirname, sidecar_path(cleaned))
+        if os.path.exists(candidate):
+            return candidate
+
+    m = re.search(r'(_clip_\d+\.mp4)', filename)
+    if m:
+        clip_marker = m.group(1)
+        try:
+            for fname in os.listdir(dirname):
+                if fname.endswith(clip_marker + SIDECAR_SUFFIX):
+                    candidate = os.path.join(dirname, fname)
+                    if os.path.exists(candidate):
+                        return candidate
+        except OSError:
+            pass
+
+    return direct
+
+
 def write(video_path, ranges):
     """``ranges``: iterable of (start_s, end_s, strategy). Best effort: a
     failure here must never fail a render that already succeeded."""
@@ -40,8 +74,9 @@ def write(video_path, ranges):
 def read(video_path):
     """The ranges recorded for this file, or [] (no sidecar, v1 render, or
     a file that was never reframed)."""
+    target = resolve_sidecar_path(video_path)
     try:
-        with open(sidecar_path(video_path)) as f:
+        with open(target) as f:
             data = json.load(f)
     except (OSError, ValueError):
         return []

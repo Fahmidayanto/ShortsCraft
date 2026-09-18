@@ -372,7 +372,8 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
                  highlight_color="#FFD700", bg_color="#000000", bg_opacity=0.0,
                  effect="none", base_opacity=1.0, uppercase=False,
                  margin_v=SAFE_MARGIN_V, split_ranges=None, side_punch_ranges=None,
-                 canvas_width=1080, canvas_height=1920, video_path=None):
+                 canvas_width=1080, canvas_height=1920, video_path=None,
+                 video_output_path=None):
     """
     Generates a karaoke-style ASS file: each block is shown like the SRT path,
     but the currently spoken word is rendered in highlight_color (modern
@@ -383,9 +384,16 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
             "pop" (active word scales up) | "box" (thick colored outline).
     base_opacity: opacity of the non-active words — dimmed base text is the
     modern captioneer look (e.g. 0.4).
+
+    video_output_path: for multi_style effect only — the final video path where
+    Remotion will write the composited output. When provided and Remotion is
+    available, returns "remotion" instead of True so the caller can skip
+    burn_subtitles(). Falls back to ASS automatically on any error.
     """
     if effect in ("dynamic", "multi_style"):
-        from dynamic_captions import build_dynamic_plan, write_dynamic_ass
+        from dynamic_captions import (
+            build_dynamic_plan, write_dynamic_ass, render_multi_style
+        )
         plan = build_dynamic_plan(
             transcript, clip_start, clip_end, width=canvas_width, height=canvas_height,
             alignment=alignment, fontsize=fontsize, font_name=font_name,
@@ -394,7 +402,15 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
             bg_color=bg_color, bg_opacity=bg_opacity, split_ranges=split_ranges,
             side_punch_ranges=side_punch_ranges, style_mode=effect,
             video_path=video_path)
+        if effect == "multi_style" and video_path and video_output_path:
+            try:
+                ok = render_multi_style(video_path, plan, video_output_path)
+                if ok:
+                    return "remotion"
+            except Exception as _remotion_err:
+                print(f"[multi_style] Remotion render failed, falling back to ASS: {_remotion_err}")
         return write_dynamic_ass(plan, output_path)
+
     blocks = _collect_word_blocks(transcript, clip_start, clip_end, max_chars, max_duration)
     if not blocks:
         return False

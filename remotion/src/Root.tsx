@@ -72,6 +72,50 @@ const DEFAULT_PROPS: ShortVideoProps = {
   },
 };
 
+import { DynamicSubtitles } from "./compositions/DynamicSubtitles";
+import type { DynamicCaptionPlan } from "./lib/types";
+
+const DEMO_DYNAMIC_PLAN: DynamicCaptionPlan = {
+  width: 1080,
+  height: 1920,
+  fontFamily: "Impact",
+  borderColor: "#000000",
+  borderWidth: 4,
+  background: "#000000",
+  backgroundOpacity: 0,
+  styleMode: "multi_style",
+  phrases: [
+    {
+      startMs: 0,
+      endMs: 2800,
+      variant: "extrude_3d",
+      words: [
+        { text: "REAL", startMs: 0, endMs: 800, x: 280, y: 1550, width: 180, fontSize: 84, color: "#00E5FF", rotation: 0, decoration: "none", emphasis: true, styleVariant: "extrude_3d" },
+        { text: "3D", startMs: 800, endMs: 1600, x: 520, y: 1550, width: 140, fontSize: 96, color: "#FFFFFF", rotation: 0, decoration: "none", emphasis: false, styleVariant: "extrude_3d" },
+        { text: "TEXT", startMs: 1600, endMs: 2800, x: 780, y: 1550, width: 220, fontSize: 84, color: "#00E5FF", rotation: 0, decoration: "none", emphasis: true, styleVariant: "extrude_3d" },
+      ],
+    },
+    {
+      startMs: 2900,
+      endMs: 5600,
+      variant: "beast",
+      words: [
+        { text: "BEAST", startMs: 2900, endMs: 3800, x: 340, y: 1550, width: 240, fontSize: 88, color: "#82FF00", rotation: -4, decoration: "none", emphasis: true, styleVariant: "beast" },
+        { text: "MODE", startMs: 3800, endMs: 5600, x: 680, y: 1550, width: 260, fontSize: 88, color: "#FFFFFF", rotation: 4, decoration: "none", emphasis: false, styleVariant: "beast" },
+      ],
+    },
+    {
+      startMs: 5700,
+      endMs: 8400,
+      variant: "glitch",
+      words: [
+        { text: "CYBER", startMs: 5700, endMs: 7000, x: 360, y: 1550, width: 260, fontSize: 82, color: "#00FFFF", rotation: -2, decoration: "none", emphasis: true, styleVariant: "glitch" },
+        { text: "PUNCH", startMs: 7000, endMs: 8400, x: 720, y: 1550, width: 260, fontSize: 82, color: "#FF0055", rotation: 2, decoration: "none", emphasis: true, styleVariant: "glitch" },
+      ],
+    },
+  ],
+};
+
 export const RemotionRoot: React.FC = () => {
   return (
     <>
@@ -91,6 +135,15 @@ export const RemotionRoot: React.FC = () => {
           height: props.height,
         })}
       />
+      <Composition
+        id="DynamicSubtitlesPreview"
+        component={() => <DynamicSubtitles plan={DEMO_DYNAMIC_PLAN} />}
+        durationInFrames={300}
+        fps={30}
+        width={1080}
+        height={1920}
+      />
     </>
   );
 };
+

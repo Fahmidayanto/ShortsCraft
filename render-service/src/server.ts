@@ -38,16 +38,32 @@ const renderRequestSchema = z.object({
   }),
 });
 
+import fs from "node:fs";
+import path from "node:path";
+
 // --- Express app ---
 
 const app = express();
 app.use(express.json({ limit: "10mb" }));
 
 const PORT = parseInt(process.env.PORT || "3100", 10);
-const OUTPUT_DIR = process.env.OUTPUT_DIR || "/output";
 
-// Serve video files from the shared output volume so Remotion can access them via HTTP
-app.use("/output", express.static(OUTPUT_DIR));
+const localBackendOutput = path.resolve(import.meta.dirname, "../../backend/output");
+const localRootOutput = path.resolve(import.meta.dirname, "../../output");
+
+const outputCandidates = [
+  process.env.OUTPUT_DIR,
+  localBackendOutput,
+  localRootOutput,
+  "/output",
+].filter(Boolean) as string[];
+
+for (const dir of outputCandidates) {
+  if (fs.existsSync(dir)) {
+    console.log(`[server] Serving /output from: ${dir}`);
+    app.use("/output", express.static(dir));
+  }
+}
 
 // Health check
 app.get("/health", (_req, res) => {

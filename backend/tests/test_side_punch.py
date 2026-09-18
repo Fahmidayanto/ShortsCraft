@@ -100,6 +100,55 @@ class SidePunchTest(unittest.TestCase):
                 ([1.0, 8.0], "audio"),
             )
 
+    def test_layout_ranges_resolves_canonical_sidecar_for_derived_clips(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            base_clip = Path(td) / "job_clip_1.mp4"
+            sidecar = Path(td) / "job_clip_1.mp4.layout.json"
+            sidecar.write_text('{"ranges": [{"start": 0.5, "end": 2.5, "layout": "side_punch_right"}]}', encoding="utf-8")
+
+            # Derived hooked clip
+            hooked_clip = Path(td) / "hooked_123456_job_clip_1.mp4"
+            self.assertEqual(layout_ranges.read(str(hooked_clip)),
+                             [{"start": 0.5, "end": 2.5, "layout": "side_punch_right"}])
+            self.assertEqual(layout_ranges.side_punch_zones(layout_ranges.read(str(hooked_clip))),
+                             [(0.5, 2.5, "right")])
+
+            # Subtitled from hooked
+            subtitled_clip = Path(td) / "subtitled_9999_hooked_123456_job_clip_1.mp4"
+            self.assertEqual(layout_ranges.read(str(subtitled_clip)),
+                             [{"start": 0.5, "end": 2.5, "layout": "side_punch_right"}])
+
+    def test_limit_punch_times_limits_greater_than_four_beats_to_evenly_spaced(self):
+        beats = [1.0, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0]
+        limited = punch_in.limit_punch_times(beats, max_count=4)
+        self.assertEqual(len(limited), 4)
+        self.assertEqual(limited, [1.0, 5.0, 9.0, 13.0])
+
+        ten_beats = [float(i) for i in range(10)]
+        limited_default = punch_in.limit_punch_times(ten_beats)
+        self.assertEqual(len(limited_default), 4)
+        self.assertEqual(limited_default, [0.0, 3.0, 6.0, 9.0])
+
+    def test_limit_punch_times_leaves_sub_or_equal_four_beats_untouched(self):
+        self.assertEqual(punch_in.limit_punch_times([]), [])
+        self.assertEqual(punch_in.limit_punch_times([2.5]), [2.5])
+        three_beats = [1.0, 5.0, 10.0]
+        self.assertEqual(punch_in.limit_punch_times(three_beats), three_beats)
+        four_beats = [1.0, 5.0, 10.0, 15.0]
+        self.assertEqual(punch_in.limit_punch_times(four_beats), four_beats)
+
+    def test_emphasis_times_caps_candidate_beats_to_max_punch_count(self):
+        envelope = [0.0] * 200
+        for idx in range(0, 80, 10):
+            envelope[idx] = 1.0
+        with patch("active_speaker.audio_envelope", return_value=envelope):
+            with patch.object(punch_in, "MAX_PUNCH_COUNT", 4):
+                result = punch_in.emphasis_times("video.mp4", 40, window=0.2, min_gap=1.0, prominence=0.5)
+                self.assertEqual(len(result), 4)
+                self.assertEqual(result, [0.0, 4.0, 10.0, 14.0])
+
 
 if __name__ == "__main__":
     unittest.main()
+

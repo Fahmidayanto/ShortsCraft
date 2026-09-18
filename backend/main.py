@@ -493,6 +493,34 @@ def detect_person_yolo(frame):
                 
     return best_box
 
+def detect_full_person_yolo(frame):
+    """
+    Detect largest person using YOLO and return the full body bounding box [x, y, w, h]
+    in ORIGINAL frame coordinates. Used for body collision detection in caption layout.
+    """
+    small, scale = _detection_frame(frame)
+    with DETECT_LOCK:
+        results = model(small, verbose=False, classes=[0])
+
+    if not results:
+        return None
+
+    best_box = None
+    max_area = 0
+
+    for result in results:
+        boxes = result.boxes
+        for box in boxes:
+            x1, y1, x2, y2 = [int(i * scale) for i in box.xyxy[0]]
+            w = x2 - x1
+            h = y2 - y1
+            area = w * h
+            if area > max_area:
+                max_area = area
+                best_box = [x1, y1, w, h]
+
+    return best_box
+
 def create_general_frame(frame, output_width, output_height):
     """
     Creates a 'General Shot' frame: 
@@ -1085,8 +1113,10 @@ def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=
             recorded = _layouts.read(clip_path)
             split_ranges = _layouts.split_ranges(recorded)
             if side_punch_ranges is None:
-                side_punch_ranges = _layouts.side_punch_ranges(recorded)
-        if not _subs.generate_ass(
+                side_punch_ranges = _layouts.side_punch_zones(recorded)
+        is_multi_style = (style.get("effect") == "multi_style")
+        remotion_out = out_path if is_multi_style else None
+        success = _subs.generate_ass(
                 transcript, clip_start, clip_end, ass_path,
                 split_ranges=split_ranges, side_punch_ranges=side_punch_ranges,
                 max_chars=style["max_chars"], max_duration=style["max_duration"],
@@ -1095,9 +1125,15 @@ def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=
                 border_color=style["border_color"], border_width=style["border_width"],
                 highlight_color=style["highlight_color"], effect=style["effect"],
                 base_opacity=style["base_opacity"], uppercase=style["uppercase"],
-                video_path=clip_path):
+                video_path=clip_path,
+                video_output_path=remotion_out)
+        if not success:
             print("   ℹ️ No words in range — clip ships without captions.")
             return None
+
+        if success == "remotion":
+            print(f"   💬 Captions rendered via Remotion 3D: {os.path.basename(out_path)}")
+            return out_path
 
         _subs.burn_subtitles(
             clip_path, ass_path, out_path,
@@ -2353,7 +2389,7 @@ if __name__ == '__main__':
                         captioned = auto_caption_clip(
                             deliver_path, transcript, start, end,
                             split_ranges=_layouts.split_ranges(clip['layout_ranges']),
-                            side_punch_ranges=_layouts.side_punch_ranges(clip['layout_ranges']))
+                            side_punch_ranges=_layouts.side_punch_zones(clip['layout_ranges']))
                         print(f"   ✅ Clip {i+1} ready: {clip_final_path}")
                         # Hand the API the file to actually serve for this clip.
                         # Without it the status poller guesses the clean reframe

@@ -4428,7 +4428,7 @@ async def preview_dynamic_subtitles(req: SubtitleRequest, request: Request):
         border_width=req.border_width, uppercase=req.uppercase,
         bg_color=req.bg_color, bg_opacity=req.bg_opacity,
         split_ranges=layout_ranges.split_ranges(recorded_layouts),
-        side_punch_ranges=layout_ranges.side_punch_ranges(recorded_layouts),
+        side_punch_ranges=layout_ranges.side_punch_zones(recorded_layouts),
         style_mode=("multi_style" if getattr(req, "effect", "dynamic") == "multi_style" else "dynamic"),
         video_path=path)
 
@@ -5418,14 +5418,14 @@ async def add_subtitles(req: SubtitleRequest, request: Request):
     seam_ranges = layout_ranges.split_ranges(recorded_layouts)
     karaoke_opts = dict(
         split_ranges=seam_ranges,
-        side_punch_ranges=layout_ranges.side_punch_ranges(recorded_layouts),
+        side_punch_ranges=layout_ranges.side_punch_zones(recorded_layouts),
         alignment=req.position, fontsize=req.font_size, font_name=req.font_name,
         font_color=req.font_color, border_color=req.border_color,
         border_width=req.border_width, highlight_color=req.highlight_color,
         bg_color=req.bg_color, bg_opacity=req.bg_opacity,
         effect=req.effect, base_opacity=req.base_opacity, uppercase=req.uppercase,
     )
-    if is_karaoke and req.effect == "dynamic":
+    if is_karaoke and req.effect in ("dynamic", "multi_style"):
         from dynamic_captions import video_canvas
         width, height = await asyncio.to_thread(video_canvas, input_path)
         karaoke_opts.update(canvas_width=width, canvas_height=height)
@@ -5466,7 +5466,10 @@ async def add_subtitles(req: SubtitleRequest, request: Request):
             loop = asyncio.get_event_loop()
             success = await loop.run_in_executor(None, run_transcribe_srt)
         elif is_karaoke:
-            success = generate_ass(sub_transcript, sub_start, sub_end, srt_path, video_path=input_path, **karaoke_opts)
+            remotion_out = output_path if req.effect == "multi_style" else None
+            success = generate_ass(sub_transcript, sub_start, sub_end, srt_path,
+                                   video_path=input_path, video_output_path=remotion_out,
+                                   **karaoke_opts)
         else:
             success = generate_srt(sub_transcript, sub_start, sub_end, srt_path)
 
@@ -5474,16 +5477,20 @@ async def add_subtitles(req: SubtitleRequest, request: Request):
              raise HTTPException(status_code=400, detail="No words found for this clip range.")
 
         # 2. Burn Subtitles
-        # Run in thread pool
-        def run_burn():
-             burn_subtitles(input_path, srt_path, output_path,
-                           alignment=req.position, fontsize=req.font_size,
-                           font_name=req.font_name, font_color=req.font_color,
-                           border_color=req.border_color, border_width=req.border_width,
-                           bg_color=req.bg_color, bg_opacity=req.bg_opacity)
-        
-        loop = asyncio.get_event_loop()
-        await loop.run_in_executor(None, run_burn)
+        # Skipped when Remotion already composited the video (multi_style + Remotion path).
+        if success == "remotion":
+            pass  # render_multi_style() already wrote the final video to output_path
+        else:
+            def run_burn():
+                 burn_subtitles(input_path, srt_path, output_path,
+                               alignment=req.position, fontsize=req.font_size,
+                               font_name=req.font_name, font_color=req.font_color,
+                               border_color=req.border_color, border_width=req.border_width,
+                               bg_color=req.bg_color, bg_opacity=req.bg_opacity)
+
+            loop = asyncio.get_event_loop()
+            await loop.run_in_executor(None, run_burn)
+
         
     except Exception as e:
         print(f"❌ Subtitle Error: {e}")

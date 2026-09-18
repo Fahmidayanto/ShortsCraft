@@ -30,6 +30,7 @@ ENABLED = os.environ.get("PUNCH_IN", "0") == "1" or SIDE_ENABLED
 MAX_ZOOM = float(os.environ.get("PUNCH_IN_ZOOM", "1.12"))
 SIDE_MAX_ZOOM = float(os.environ.get("SIDE_PUNCH_ZOOM", "1.28"))
 SIDE_SUBJECT_X = float(os.environ.get("SIDE_PUNCH_SUBJECT_X", "0.32"))
+MAX_PUNCH_COUNT = int(os.environ.get("MAX_PUNCH_COUNT", "4"))
 
 # Envelope, in seconds: snap in, sit there, drift out.
 RISE_SECONDS = 0.25
@@ -220,6 +221,16 @@ def sendcmd_lines(boxes, fps, target="crop@c"):
     return lines
 
 
+def limit_punch_times(times, max_count=None):
+    """Evenly limit emphasis timestamps to at most max_count beats."""
+    max_count = MAX_PUNCH_COUNT if max_count is None else max_count
+    if not times or len(times) <= max_count:
+        return times
+    indices = np.round(np.linspace(0, len(times) - 1, max_count)).astype(int)
+    chosen = sorted(list(dict.fromkeys([times[i] for i in indices])))
+    return chosen
+
+
 def emphasis_times(video_path, duration, window=BEAT_WINDOW,
                    min_gap=None, prominence=None):
     """Seconds where the audio leaps above its own baseline.
@@ -253,7 +264,7 @@ def emphasis_times(video_path, duration, window=BEAT_WINDOW,
         if v >= threshold and t - last >= min_gap:
             times.append(round(t, 3))
             last = t
-    return times
+    return limit_punch_times(times)
 
 
 def resolve_emphasis_times(video_path, duration, semantic_times=None,
@@ -275,7 +286,8 @@ def resolve_emphasis_times(video_path, duration, semantic_times=None,
     envelope = active_speaker.audio_envelope(
         video_path, 0.0, duration, window_s=window)
     if not envelope:
-        return sorted(set(round(value, 3) for value in cleaned)), "semantic"
+        snapped = sorted(set(round(value, 3) for value in cleaned))
+        return limit_punch_times(snapped), "semantic"
 
     values = np.asarray(envelope, dtype=float)
     radius = max(1, int(round(SEMANTIC_SNAP_SECONDS / window)))
@@ -289,4 +301,4 @@ def resolve_emphasis_times(video_path, duration, semantic_times=None,
         result = round((lo + int(np.argmax(values[lo:hi]))) * window, 3)
         if not snapped or result - snapped[-1] >= SEMANTIC_MIN_GAP_SECONDS:
             snapped.append(result)
-    return snapped, "semantic"
+    return limit_punch_times(snapped), "semantic"

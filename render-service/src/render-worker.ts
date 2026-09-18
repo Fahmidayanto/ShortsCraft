@@ -51,9 +51,17 @@ export async function executeRender(params: RenderParams): Promise<void> {
     });
 
     // Determine output directory and file path
-    const outputDir = process.env.OUTPUT_DIR
-      ? path.resolve(process.env.OUTPUT_DIR)
-      : path.resolve(import.meta.dirname, "../../output");
+    const localBackendOutput = path.resolve(import.meta.dirname, "../../backend/output");
+    const localRootOutput = path.resolve(import.meta.dirname, "../../output");
+
+    const outputCandidates = [
+      process.env.OUTPUT_DIR,
+      localBackendOutput,
+      localRootOutput,
+      "/output",
+    ].filter(Boolean) as string[];
+
+    const outputDir = outputCandidates.find((d) => fs.existsSync(d)) || localBackendOutput;
 
     const jobOutputDir = path.join(outputDir, jobId);
     fs.mkdirSync(jobOutputDir, { recursive: true });

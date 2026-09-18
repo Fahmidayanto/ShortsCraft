@@ -1045,27 +1045,19 @@ export default function ClipGeneratorStudio({
               {[
                 {
                   id: 'multi_style',
-                  Icon: Sparkles,
-                  title: 'Multi-Style Dynamic',
-                  desc: 'Auto-cycles Beast, 3D, Comic & Glitch'
+                  title: 'Multi-Style Dynamic'
                 },
                 {
                   id: 'kinetic',
-                  Icon: Flame,
-                  title: 'Dynamic Captions',
-                  desc: 'Side-positioned scribble, badge & highlights'
+                  title: 'Dynamic Captions'
                 },
                 {
                   id: 'minimalist',
-                  Icon: Type,
-                  title: 'Nordic Minimalist',
-                  desc: 'Clean subtle baseline indicator'
+                  title: 'Nordic Minimalist'
                 },
                 {
                   id: 'impact',
-                  Icon: Waves,
-                  title: 'Glow Cyan Wave',
-                  desc: 'Bold impact font with cyan glow'
+                  title: 'Glow Cyan Wave'
                 }
               ].map((opt) => {
                 const isSelected = captionPreset === opt.id;
@@ -1081,9 +1073,10 @@ export default function ClipGeneratorStudio({
                     key={opt.id}
                     type="button"
                     disabled={sidePunchLocked}
-                    title={sidePunchLocked ? 'Side Caption Punch-in requires Dynamic Captions.' : undefined}
+                    aria-label={opt.title}
+                    title={sidePunchLocked ? 'Side Caption Punch-in requires Dynamic Captions.' : opt.title}
                     onClick={() => handleCaptionPresetChange(opt.id)}
-                    className={`p-3 rounded-xl border text-left transition-all flex flex-col ${
+                    className={`p-2 rounded-xl border text-left transition-all flex flex-col relative ${
                       sidePunchLocked
                         ? 'border-[#0f172a]/[0.06] bg-white opacity-45 cursor-not-allowed'
                         : isSelected
@@ -1091,38 +1084,14 @@ export default function ClipGeneratorStudio({
                         : 'border-[#0f172a]/[0.08] bg-white hover:border-[#0284c7]/40 shadow-sm'
                     }`}
                   >
-                    <div className="flex items-center justify-between mb-2 w-full">
-                      <div className="flex items-center gap-2">
-                        <div
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
-                            isSelected
-                              ? 'bg-[#0284c7] text-white'
-                              : 'bg-[#0284c7]/10 text-[#0284c7]'
-                          }`}
-                        >
-                          <opt.Icon size={15} />
-                        </div>
-                        <div>
-                          <b className="block text-xs font-semibold text-[#020617] leading-tight">
-                            {opt.title}
-                          </b>
-                          {opt.desc && (
-                            <span className="block text-[9px] text-[#64748b] leading-tight mt-0.5">
-                              {opt.desc}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                    {/* Live Animation Preview Viewport */}
+                    <div className="relative w-full h-28 rounded-lg bg-slate-950 border border-slate-800/90 overflow-hidden flex items-center justify-center p-2.5 shadow-inner select-none pointer-events-none">
+                      <div className="absolute inset-0 bg-gradient-to-b from-slate-900/50 via-transparent to-slate-950/90" />
                       {isSelected && (
-                        <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#0284c7]/15 text-[#0284c7] border border-[#0284c7]/30">
+                        <span className="absolute top-1.5 right-1.5 z-20 text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#0284c7] text-white shadow-sm border border-sky-400/30">
                           ACTIVE
                         </span>
                       )}
-                    </div>
-
-                    {/* Live Animation Preview Viewport */}
-                    <div className="relative w-full h-24 rounded-lg bg-slate-950 border border-slate-800/90 overflow-hidden flex items-center justify-center p-2.5 shadow-inner select-none pointer-events-none">
-                      <div className="absolute inset-0 bg-gradient-to-b from-slate-900/50 via-transparent to-slate-950/90" />
 
                       <div className="relative z-10 text-center px-1 flex flex-wrap items-center justify-center gap-1.5 w-full h-full">
                         {opt.id === 'multi_style' && (() => {
