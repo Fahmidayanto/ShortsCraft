@@ -72,9 +72,20 @@ def split_ranges(ranges):
 
 
 def side_punch_ranges(ranges):
-    """(start, end) pairs where the subject is punched toward the left side."""
+    """Legacy (start, end) pairs for every side-caption punch."""
     return [(r["start"], r["end"]) for r in normalise(ranges)
-            if r["layout"] == "side_punch"]
+            if r["layout"] in ("side_punch", "side_punch_left", "side_punch_right")]
+
+
+def side_punch_zones(ranges):
+    """(start, end, caption_side) triples; legacy punches open the right."""
+    zones = []
+    for r in normalise(ranges):
+        if r["layout"] == "side_punch_left":
+            zones.append((r["start"], r["end"], "left"))
+        elif r["layout"] in ("side_punch", "side_punch_right"):
+            zones.append((r["start"], r["end"], "right"))
+    return zones
 
 
 def in_split(t, splits):

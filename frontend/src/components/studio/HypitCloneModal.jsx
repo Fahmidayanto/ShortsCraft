@@ -16,20 +16,165 @@ import {
 } from 'lucide-react';
 import { getApiUrl } from '../../config';
 
+export const DEFAULT_TEMPLATES = [
+  {
+    id: 'viral-ranking',
+    title: 'Top 3 Ranked Countdown',
+    description: 'High retention countdown template with instant hook and kinetic pacing.',
+    svml: `<svml>
+  <Meta title="Top 3 Ranked" aspectRatio="9:16" duration="30" />
+  <Script>
+    <Line id="1" character="Host" voice="adam">Stop scrolling! Here are 3 things you must know today.</Line>
+    <Line id="2" character="Host" voice="adam">Number 3 will completely blow your mind.</Line>
+    <Line id="3" character="Host" voice="adam">Number 2 is the secret top creators never tell you.</Line>
+    <Line id="4" character="Host" voice="adam">And Number 1 is changing the whole game right now.</Line>
+  </Script>
+  <MediaTrack>
+    <Media id="m1" type="b-roll" src="hook_visual.mp4" anchor="Stop scrolling" />
+    <Media id="m2" type="motion_graphic" graphic="sparkles" anchor="blow your mind" />
+    <Media id="m3" type="b-roll" src="reveal.mp4" anchor="changing the whole game" />
+  </MediaTrack>
+  <CaptionTrack preset="hormozi" highlightColor="#FFE600" fontSize="38" />
+</svml>`
+  },
+  {
+    id: 'problem-solution',
+    title: 'Hook, Problem & Solution',
+    description: 'Standard UGC format that hooks in the first 2 seconds, explains the pain point, and presents the solution.',
+    svml: `<svml>
+  <Meta title="Problem & Solution UGC" aspectRatio="9:16" duration="25" />
+  <Script>
+    <Line id="1" character="Narrator" voice="antoni">If you struggle with video editing, stop doing it manually.</Line>
+    <Line id="2" character="Narrator" voice="antoni">Most people waste 5 hours cutting clips and syncing subtitles.</Line>
+    <Line id="3" character="Narrator" voice="antoni">Here is how AI agents automate the entire pipeline in 60 seconds.</Line>
+  </Script>
+  <MediaTrack>
+    <Media id="m1" type="face" src="talking_head.mp4" anchor="struggle with" />
+    <Media id="m2" type="b-roll" src="frustrated_editor.mp4" anchor="waste 5 hours" />
+    <Media id="m3" type="screen_demo" src="software_demo.mp4" anchor="in 60 seconds" />
+  </MediaTrack>
+  <CaptionTrack preset="glow" highlightColor="#00FFCC" fontSize="42" />
+</svml>`
+  },
+  {
+    id: 'myth-buster',
+    title: 'Myth Buster / Contrarian',
+    description: 'Strong contrarian hook that challenges common beliefs to drive high watch time.',
+    svml: `<svml>
+  <Meta title="Contrarian Myth" aspectRatio="9:16" duration="20" />
+  <Script>
+    <Line id="1" character="Host" voice="rachel">Everything you were told about viral algorithms is completely wrong.</Line>
+    <Line id="2" character="Host" voice="rachel">It is not about hashtags or posting at 3 PM.</Line>
+    <Line id="3" character="Host" voice="rachel">It all comes down to average percentage viewed in the first 3 seconds.</Line>
+  </Script>
+  <MediaTrack>
+    <Media id="m1" type="motion_graphic" graphic="alert" anchor="completely wrong" />
+    <Media id="m2" type="b-roll" src="charts_analytics.mp4" anchor="first 3 seconds" />
+  </MediaTrack>
+  <CaptionTrack preset="kinetic_bold" highlightColor="#FF3366" fontSize="40" />
+</svml>`
+  }
+];
+
+export function parseSvmlClient(svmlString) {
+  try {
+    let clean = (svmlString || '').trim();
+    if (!clean.startsWith('<svml>')) {
+      clean = `<svml>${clean}</svml>`;
+    }
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(clean, 'text/xml');
+    
+    const parseError = doc.querySelector('parsererror');
+    if (parseError) {
+      throw new Error(parseError.textContent);
+    }
+
+    const metaEl = doc.querySelector('Meta');
+    const meta = {
+      title: metaEl ? (metaEl.getAttribute('title') || 'Viral Video Blueprint') : 'Viral Video Blueprint',
+      aspectRatio: metaEl ? (metaEl.getAttribute('aspectRatio') || '9:16') : '9:16',
+      duration: metaEl ? parseFloat(metaEl.getAttribute('duration') || '30') : 30
+    };
+
+    const script = [];
+    const lineEls = doc.querySelectorAll('Script > Line, Line');
+    lineEls.forEach((line, idx) => {
+      script.push({
+        id: line.getAttribute('id') || String(idx + 1),
+        character: line.getAttribute('character') || 'Host',
+        voice: line.getAttribute('voice') || 'default',
+        text: (line.textContent || '').trim()
+      });
+    });
+
+    const media = [];
+    const mediaEls = doc.querySelectorAll('MediaTrack > Media, Media');
+    mediaEls.forEach((m, idx) => {
+      media.push({
+        id: m.getAttribute('id') || `m${idx + 1}`,
+        type: m.getAttribute('type') || 'b-roll',
+        src: m.getAttribute('src') || '',
+        anchor: m.getAttribute('anchor') || ''
+      });
+    });
+
+    const captionEl = doc.querySelector('CaptionTrack');
+    const caption = {
+      preset: captionEl ? (captionEl.getAttribute('preset') || 'hormozi') : 'hormozi',
+      highlightColor: captionEl ? (captionEl.getAttribute('highlightColor') || '#FFE600') : '#FFE600',
+      fontSize: captionEl ? (captionEl.getAttribute('fontSize') || '38') : '38'
+    };
+
+    return { meta, script, media, caption };
+  } catch (err) {
+    // Regex fallback
+    const titleMatch = /<Meta[^>]*title=["']([^"']*)["']/.exec(svmlString);
+    const aspectMatch = /<Meta[^>]*aspectRatio=["']([^"']*)["']/.exec(svmlString);
+    const durMatch = /<Meta[^>]*duration=["']([^"']*)["']/.exec(svmlString);
+    
+    const lines = [];
+    const lineRegex = /<Line[^>]*id=["']?([^"'\s>]+)["']?[^>]*>(.*?)<\/Line>/g;
+    let match;
+    while ((match = lineRegex.exec(svmlString)) !== null) {
+      lines.push({ id: match[1], text: match[2].trim() });
+    }
+
+    return {
+      meta: {
+        title: titleMatch ? titleMatch[1] : 'Viral Video Blueprint',
+        aspectRatio: aspectMatch ? aspectMatch[1] : '9:16',
+        duration: durMatch ? parseFloat(durMatch[1]) : 30
+      },
+      script: lines,
+      media: [],
+      caption: { preset: 'hormozi', highlightColor: '#FFE600' }
+    };
+  }
+}
+
 export default function HypitCloneModal({ isOpen, onClose, onApplyToStudio }) {
-  const [templates, setTemplates] = useState([]);
-  const [selectedTemplateId, setSelectedTemplateId] = useState('viral-ranking');
+  const [templates, setTemplates] = useState(DEFAULT_TEMPLATES);
+  const [selectedTemplateId, setSelectedTemplateId] = useState(DEFAULT_TEMPLATES[0].id);
   const [prompt, setPrompt] = useState('');
-  const [svmlCode, setSvmlCode] = useState('');
-  const [parsedData, setParsedData] = useState(null);
+  const [svmlCode, setSvmlCode] = useState(DEFAULT_TEMPLATES[0].svml);
+  const [parsedData, setParsedData] = useState(() => parseSvmlClient(DEFAULT_TEMPLATES[0].svml));
   const [isLoading, setIsLoading] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [copied, setCopied] = useState(false);
   const [errorMsg, setErrorMsg] = useState(null);
 
-  // Fetch presets on open
+  // Sync / fetch presets on open
   useEffect(() => {
     if (!isOpen) return;
+
+    // Guarantee default data is present immediately
+    if (!svmlCode || templates.length === 0) {
+      setTemplates(DEFAULT_TEMPLATES);
+      setSelectedTemplateId(DEFAULT_TEMPLATES[0].id);
+      setSvmlCode(DEFAULT_TEMPLATES[0].svml);
+      setParsedData(parseSvmlClient(DEFAULT_TEMPLATES[0].svml));
+    }
 
     const fetchTemplates = async () => {
       setIsLoading(true);
@@ -44,23 +189,11 @@ export default function HypitCloneModal({ isOpen, onClose, onApplyToStudio }) {
             setSelectedTemplateId(first.id);
             setSvmlCode(first.svml);
             handleParse(first.svml);
+            return;
           }
         }
       } catch (err) {
-        console.error('Failed to load Hypit templates:', err);
-        // Fallback local template
-        const fallback = `<svml>
-  <Meta title="Viral Hook Video" aspectRatio="9:16" duration="25" />
-  <Script>
-    <Line id="1" character="Host" voice="adam">Stop scrolling! You need to know this.</Line>
-    <Line id="2" character="Host" voice="adam">Here is the exact framework to 10x your output.</Line>
-  </Script>
-  <MediaTrack>
-    <Media id="m1" type="face" src="camera.mp4" anchor="Stop scrolling" />
-  </MediaTrack>
-  <CaptionTrack preset="hormozi" highlightColor="#FFE600" fontSize="38" />
-</svml>`;
-        setSvmlCode(fallback);
+        console.warn('Backend Hypit API offline, using built-in viral templates.');
       } finally {
         setIsLoading(false);
       }
@@ -70,6 +203,13 @@ export default function HypitCloneModal({ isOpen, onClose, onApplyToStudio }) {
   }, [isOpen]);
 
   const handleParse = async (codeToParse) => {
+    // 1. Instantly parse locally for zero lag and full offline support
+    const localParsed = parseSvmlClient(codeToParse);
+    if (localParsed) {
+      setParsedData(localParsed);
+    }
+
+    // 2. Optionally enrich with backend parse endpoint if active
     try {
       const res = await fetch(getApiUrl('/api/hypit/parse'), {
         method: 'POST',
@@ -78,10 +218,12 @@ export default function HypitCloneModal({ isOpen, onClose, onApplyToStudio }) {
       });
       if (res.ok) {
         const data = await res.json();
-        setParsedData(data.data);
+        if (data.data) {
+          setParsedData(data.data);
+        }
       }
     } catch (e) {
-      console.warn('SVML live parse warning:', e);
+      // Quietly fall back to client parsed structure
     }
   };
 
@@ -101,12 +243,21 @@ export default function HypitCloneModal({ isOpen, onClose, onApplyToStudio }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: prompt.trim(), style: selectedTemplateId })
       });
-      if (!res.ok) throw new Error('Generation failed');
-      const data = await res.json();
-      setSvmlCode(data.svml);
-      setParsedData(data.parsed);
+      if (res.ok) {
+        const data = await res.json();
+        setSvmlCode(data.svml);
+        setParsedData(data.parsed || parseSvmlClient(data.svml));
+        return;
+      }
+      throw new Error('Server generation unavailable');
     } catch (err) {
-      setErrorMsg('Could not generate SVML from prompt. Using current markup.');
+      // Smart client-side adaptation if backend is unreachable
+      const cleanPrompt = prompt.trim();
+      const updatedCode = svmlCode
+        .replace(/title="[^"]*"/, `title="${cleanPrompt.slice(0, 30).replace(/"/g, '')}"`)
+        .replace(/(<Line id="1"[^>]*>)(.*?)(<\/Line>)/, `$1Stop scrolling! ${cleanPrompt}$3`);
+      setSvmlCode(updatedCode);
+      setParsedData(parseSvmlClient(updatedCode));
     } finally {
       setIsGenerating(false);
     }

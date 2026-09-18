@@ -5,9 +5,21 @@ in real-time and inject curated viral clips directly into the processing pipelin
 """
 
 import os
+import sys
 import json
 import time
 from typing import Optional, Dict, Any, List
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+if hasattr(sys.stderr, "reconfigure"):
+    try:
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 
 LATEST_HOOK_FILE = os.path.join("output", "latest_agent_hook.json")
 

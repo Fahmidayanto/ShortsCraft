@@ -1094,7 +1094,8 @@ def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=
                 font_name=style["font_name"], font_color=style["font_color"],
                 border_color=style["border_color"], border_width=style["border_width"],
                 highlight_color=style["highlight_color"], effect=style["effect"],
-                base_opacity=style["base_opacity"], uppercase=style["uppercase"]):
+                base_opacity=style["base_opacity"], uppercase=style["uppercase"],
+                video_path=clip_path):
             print("   ℹ️ No words in range — clip ships without captions.")
             return None
 
@@ -1691,6 +1692,31 @@ def get_viral_clips(transcript_result, video_duration, output_dir="."):
     word boundaries so clips don't start/end mid-word.
     """
     language = str(transcript_result.get('language') or 'unknown')
+
+    # 0. Agent Hook: Publish transcript ready for Agent/Watcher & check override
+    try:
+        import agent_hook
+        import watch_hook
+        video_title_src = os.environ.get("SOURCE_VIDEO_TITLE", "").strip() or "Source Video"
+        agent_hook.publish_transcript_hook(output_dir, transcript_result, video_duration, video_title_src)
+
+        wait_secs = int(os.environ.get("AGENT_WAIT_SECONDS", "20"))
+        override = agent_hook.check_agent_override(output_dir, wait_secs=wait_secs)
+
+        # If no agent injected an override within wait window, run auto-curator immediately
+        if not (override and "shorts" in override and len(override["shorts"]) > 0):
+            try:
+                watch_hook.auto_curate_hypit_clip(output_dir)
+                override = agent_hook.check_agent_override(output_dir, wait_secs=0)
+            except Exception as curate_err:
+                print(f"⚠️ [AGENT HOOK] Auto curator fallback error: {curate_err}")
+
+        if override and "shorts" in override and len(override["shorts"]) > 0:
+            print(f"🎯 [AGENT HOOK] Found active agent clip curation ({len(override['shorts'])} clips). Bypassing LLM call!")
+            return override
+    except Exception as hook_err:
+        print(f"⚠️ [AGENT HOOK] Error during hook initialization: {hook_err}")
+
     if llm_backend.active():
         # Self-hosted text model: no Google key needed for this stage.
         client = None
@@ -1731,6 +1757,20 @@ def get_viral_clips(transcript_result, video_duration, output_dir="."):
         video_title = os.environ.get("SOURCE_VIDEO_TITLE", "").strip()
         topic_focus = os.environ.get("TOPIC_FOCUS", "").strip()
         chapters = []
+
+        # Check if Hypit Blueprint is attached to ground viral clip selection
+        bp_path = os.environ.get("HYPIT_BLUEPRINT") or os.path.join(output_dir, "hypit_blueprint.json")
+        if os.path.exists(bp_path):
+            try:
+                with open(bp_path, "r", encoding="utf-8") as bpf:
+                    bp_obj = json.load(bpf)
+                print(f"✨ [HYPIT ACTIVE] Grounding viral moments on SVML Blueprint: '{bp_obj.get('meta', {}).get('title', 'Blueprint')}'", flush=True)
+                bp_lines = [l.get("text", "") for l in bp_obj.get("script", []) if l.get("text")]
+                if bp_lines:
+                    bp_desc = " ".join(bp_lines[:4])
+                    topic_focus = f"{topic_focus + ' ' if topic_focus else ''}[Hypit Blueprint Hook & Structure: {bp_desc}]"
+            except Exception as _bpe:
+                print(f"⚠️ [HYPIT] Blueprint read skipped: {_bpe}", flush=True)
 
         meta_file = os.path.join(output_dir, "source_metadata.json")
         if os.path.exists(meta_file):
@@ -1938,6 +1978,22 @@ def get_viral_clips(transcript_result, video_duration, output_dir="."):
     except Exception as e:
         vendor = get_ai_vendor_label(model_name, llm_backend.base_url() if llm_backend.active() else "")
         print(f"❌ [{vendor}] ({model_name}) Error: {e}")
+        # Fallback: check if agent override is available or trigger watch_hook auto-curation
+        try:
+            import agent_hook
+            override = agent_hook.check_agent_override(output_dir, wait_secs=1)
+            if override and "shorts" in override and len(override["shorts"]) > 0:
+                print(f"🛡️ [AGENT HOOK] Recovered via Agent override after LLM error!")
+                return override
+
+            import watch_hook
+            watch_hook.auto_curate_hypit_clip(output_dir)
+            override = agent_hook.check_agent_override(output_dir, wait_secs=1)
+            if override and "shorts" in override and len(override["shorts"]) > 0:
+                print(f"🛡️ [AGENT HOOK] LLM failed, successfully auto-curated via Blueprint fallback!")
+                return override
+        except Exception as fallback_err:
+            print(f"⚠️ [AGENT HOOK] Fallback curation failed: {fallback_err}")
         return None
 
 
@@ -2176,10 +2232,20 @@ if __name__ == '__main__':
             if transcript is not None:
                 print(f"♻️ Reusing the transcript from the interrupted run "
                       f"({len(transcript['segments'])} segments) — skipping transcription.")
+                try:
+                    import agent_hook
+                    agent_hook.publish_transcript_hook(output_dir, transcript, duration, video_title)
+                except Exception as _e:
+                    print(f"⚠️ [AGENT HOOK] Publish skipped: {_e}", flush=True)
         if transcript is None:
             try:
                 transcript = transcribe_video(input_video)
                 save_transcript_checkpoint(output_dir, transcript, input_video, duration)
+                try:
+                    import agent_hook
+                    agent_hook.publish_transcript_hook(output_dir, transcript, duration, video_title)
+                except Exception as _e:
+                    print(f"⚠️ [AGENT HOOK] Publish skipped: {_e}", flush=True)
             except NoAudioError as e:
                 print(f"🔇 {e} — switching to visual analysis.")
 
@@ -2197,7 +2263,19 @@ if __name__ == '__main__':
         else:
             clips_data = get_visual_clips(input_video, duration)
 
-        if not clips_data or 'shorts' not in clips_data:
+        if not clips_data or 'shorts' not in clips_data or len(clips_data.get('shorts', [])) == 0:
+            try:
+                import agent_hook
+                import watch_hook
+                watch_hook.auto_curate_hypit_clip(output_dir)
+                override = agent_hook.check_agent_override(output_dir, wait_secs=1)
+                if override and "shorts" in override and len(override["shorts"]) > 0:
+                    print(f"🛡️ [AGENT HOOK] Rescued empty clips via Agent Hook fallback!")
+                    clips_data = override
+            except Exception as res_err:
+                print(f"⚠️ [AGENT HOOK] Final rescue check warning: {res_err}")
+
+        if not clips_data or 'shorts' not in clips_data or len(clips_data.get('shorts', [])) == 0:
             # Deliberately fail instead of reframing the whole video: that path
             # wrote no metadata.json, so app.py marked the job failed anyway
             # (app.py:1087) after burning GPU on a render nobody could see.

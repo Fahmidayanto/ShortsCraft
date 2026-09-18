@@ -1019,13 +1019,15 @@ function App() {
       const curGeminiKey = (apiKey || localStorage.getItem('gemini_key') || '').trim();
 
       // BYOK sends Gemini or custom LLM headers; managed users rely on bearer token
+      const cleanHeader = (s) => (s ? String(s).replace(/[^\x00-\xFF]/g, '').trim() : '');
       const headers = {};
-      if (curGeminiKey) headers['X-Gemini-Key'] = curGeminiKey;
+      const safeGeminiKey = cleanHeader(curGeminiKey);
+      if (safeGeminiKey) headers['X-Gemini-Key'] = safeGeminiKey;
       if (curProvider && curProvider !== 'gemini') {
-        headers['X-LLM-Provider'] = curProvider;
-        if (curBaseUrl) headers['X-LLM-Base-Url'] = curBaseUrl;
-        if (curModel) headers['X-LLM-Model'] = curModel;
-        if (curApiKey) headers['X-LLM-Api-Key'] = curApiKey;
+        headers['X-LLM-Provider'] = cleanHeader(curProvider);
+        if (curBaseUrl) headers['X-LLM-Base-Url'] = cleanHeader(curBaseUrl);
+        if (curModel) headers['X-LLM-Model'] = cleanHeader(curModel);
+        if (curApiKey) headers['X-LLM-Api-Key'] = cleanHeader(curApiKey);
       }
 
       // Resolve clip count & duration targets from either direct props or Studio payload
@@ -1067,6 +1069,7 @@ function App() {
         })(),
         caption_preset: data.captionPreset || null,
         curation_focus: data.clipTone || null,
+        topic_focus: data.topicFocus || null,
         language: data.clipLang && data.clipLang !== 'bilingual' ? data.clipLang : null,
       };
 

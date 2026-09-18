@@ -14,10 +14,9 @@ It rides the TRACK path, widening the existing per-frame crop command from
 x-only to w/h/x/y, so it composes with the camera trajectory instead of fighting
 it. Off by default (``PUNCH_IN=1``).
 
-Beat times come from the audio envelope. The transcript would be a better
-source (punch on the hook word, not on the loudest syllable), and render() has
-no transcript today — ``emphasis_times`` is a plain list of seconds, so wiring
-main.py's word timings in later needs no change here.
+Beat times prefer transcript punchlines selected by the clip LLM, then snap to
+nearby audio peaks. Audio-only detection remains the fallback for older clip
+metadata and agent overrides without punchline timestamps.
 """
 import os
 
@@ -60,7 +59,14 @@ BEAT_WINDOW = 0.2
 # has the same median but can still reach 4.6 on a loud clip. No setting left a
 # clip with zero punches.
 MIN_GAP_SECONDS = 18.0
+# Side captions are a visible layout rhythm, not only a rare camera accent.
+# Seven seconds keeps them present throughout a short without constant lateral
+# motion. Ordinary punch-ins retain the conservative 18-second cadence above.
+SIDE_MIN_GAP_SECONDS = 7.0
 BEAT_PROMINENCE = 0.60
+SIDE_BEAT_PROMINENCE = 0.45
+SEMANTIC_SNAP_SECONDS = 0.8
+SEMANTIC_MIN_GAP_SECONDS = 5.0
 
 
 def _ease(t):
@@ -106,7 +112,7 @@ def zoom_curve(n_frames, fps, emphasis_times, max_zoom=None,
 
 
 def crop_boxes(xs, zooms, crop_w, crop_h, orig_w, orig_h, *,
-               subject_x=0.5, max_zoom=None):
+               subject_x=0.5, subject_xs=None, max_zoom=None):
     """Per-frame (w, h, x, y), zooming about the tracked crop's own centre.
 
     Keeping the centre fixed is what makes this a push rather than a pan: the
@@ -131,7 +137,10 @@ def crop_boxes(xs, zooms, crop_w, crop_h, orig_w, orig_h, *,
         # caption zone. The ordinary punch keeps subject_x=.5 and is unchanged.
         strength = (0.0 if max_zoom <= 1.0 else
                     min(1.0, max(0.0, (z - 1.0) / (max_zoom - 1.0))))
-        anchor_x = 0.5 + (subject_x - 0.5) * strength
+        target_x = (subject_xs[i] if subject_xs and i < len(subject_xs)
+                    else subject_x)
+        target_x = min(max(float(target_x), 0.15), 0.85)
+        anchor_x = 0.5 + (target_x - 0.5) * strength
         nx = int(round(cx - w * anchor_x))
         ny = int(round(cy - h / 2.0))
         nx = max(0, min(nx, orig_w - w))
@@ -154,6 +163,34 @@ def active_ranges(emphasis_times, duration, span=None):
         else:
             ranges.append((start, end))
     return ranges
+
+
+def alternating_active_ranges(emphasis_times, duration, span=None):
+    """Punch ranges paired with the open caption side, starting at right."""
+    span = span if span is not None else RISE_SECONDS + HOLD_SECONDS + FALL_SECONDS
+    ranges = []
+    for index, raw in enumerate(sorted(emphasis_times or [])):
+        start = max(0.0, float(raw))
+        end = min(float(duration), start + span)
+        if end > start:
+            ranges.append((start, end, "right" if index % 2 == 0 else "left"))
+    return ranges
+
+
+def alternating_subject_xs(n_frames, fps, emphasis_times, *, start_offset=0.0,
+                            left=SIDE_SUBJECT_X, right=None):
+    """Per-frame subject target opposite alternating caption zones."""
+    right = 1.0 - left if right is None else right
+    targets = [0.5] * max(0, n_frames)
+    span = RISE_SECONDS + HOLD_SECONDS + FALL_SECONDS
+    for index, raw in enumerate(sorted(emphasis_times or [])):
+        local = float(raw) - start_offset
+        target = left if index % 2 == 0 else right
+        start_f = max(0, int(local * fps))
+        end_f = min(n_frames, int((local + span) * fps) + 1)
+        for frame in range(start_f, end_f):
+            targets[frame] = target
+    return targets
 
 
 def sendcmd_lines(boxes, fps, target="crop@c"):
@@ -184,13 +221,18 @@ def sendcmd_lines(boxes, fps, target="crop@c"):
 
 
 def emphasis_times(video_path, duration, window=BEAT_WINDOW,
-                   min_gap=MIN_GAP_SECONDS, prominence=BEAT_PROMINENCE):
+                   min_gap=None, prominence=None):
     """Seconds where the audio leaps above its own baseline.
 
     A stand-in for the hook words until the transcript is wired through. Returns
     [] for silent or unreadable audio, which simply means no punches.
     """
     import active_speaker
+
+    if min_gap is None:
+        min_gap = SIDE_MIN_GAP_SECONDS if SIDE_ENABLED else MIN_GAP_SECONDS
+    if prominence is None:
+        prominence = SIDE_BEAT_PROMINENCE if SIDE_ENABLED else BEAT_PROMINENCE
 
     envelope = active_speaker.audio_envelope(video_path, 0.0, duration,
                                              window_s=window)
@@ -212,3 +254,39 @@ def emphasis_times(video_path, duration, window=BEAT_WINDOW,
             times.append(round(t, 3))
             last = t
     return times
+
+
+def resolve_emphasis_times(video_path, duration, semantic_times=None,
+                           window=BEAT_WINDOW):
+    """Prefer semantic timestamps, snapped to audio; fall back to audio beats."""
+    cleaned = []
+    for raw in semantic_times or []:
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            continue
+        if np.isfinite(value) and 0.0 <= value < duration:
+            cleaned.append(value)
+
+    if not cleaned:
+        return emphasis_times(video_path, duration, window=window), "audio"
+
+    import active_speaker
+    envelope = active_speaker.audio_envelope(
+        video_path, 0.0, duration, window_s=window)
+    if not envelope:
+        return sorted(set(round(value, 3) for value in cleaned)), "semantic"
+
+    values = np.asarray(envelope, dtype=float)
+    radius = max(1, int(round(SEMANTIC_SNAP_SECONDS / window)))
+    snapped = []
+    for value in sorted(set(cleaned)):
+        centre = int(round(value / window))
+        lo = max(0, centre - radius)
+        hi = min(len(values), centre + radius + 1)
+        if lo >= hi:
+            continue
+        result = round((lo + int(np.argmax(values[lo:hi]))) * window, 3)
+        if not snapped or result - snapped[-1] >= SEMANTIC_MIN_GAP_SECONDS:
+            snapped.append(result)
+    return snapped, "semantic"

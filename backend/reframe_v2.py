@@ -409,7 +409,8 @@ def _run(cmd):
 
 
 def render(input_video, final_output_video, aspect_ratio, content_ranges=None,
-           force_strategy=None, crop_overrides=None, telemetry_context=None):
+           force_strategy=None, crop_overrides=None, telemetry_context=None,
+           semantic_times=None):
     """Full v2 reframe of one clip. Raises on failure (caller falls back).
 
     ``content_ranges`` comes from screencast_layout.detect_content_ranges() on
@@ -561,10 +562,11 @@ def render(input_video, final_output_video, aspect_ratio, content_ranges=None,
     # Beats are found once per clip; each scene takes the ones inside it.
     beats = []
     if punch_in.ENABLED:
-        beats = punch_in.emphasis_times(input_video, len(xs) / fps)
+        beats, beat_source = punch_in.resolve_emphasis_times(
+            input_video, len(xs) / fps, semantic_times)
         if beats:
             mode = "side-caption punch-in" if punch_in.SIDE_ENABLED else "punch-in"
-            print(f"   🔍 {mode} on {len(beats)} beat(s)")
+            print(f"   🔍 {mode} on {len(beats)} {beat_source} beat(s)")
 
     zoom_peak = punch_in.SIDE_MAX_ZOOM if punch_in.SIDE_ENABLED else punch_in.MAX_ZOOM
 
@@ -625,10 +627,13 @@ def render(input_video, final_output_video, aspect_ratio, content_ranges=None,
                     zooms = punch_in.zoom_curve(len(seg_xs), fps, beats,
                                                 max_zoom=zoom_peak,
                                                 start_offset=ss)
+                    subject_xs = (punch_in.alternating_subject_xs(
+                        len(seg_xs), fps, beats, start_offset=ss)
+                        if punch_in.SIDE_ENABLED else None)
                     boxes = punch_in.crop_boxes(seg_xs, zooms, crop_w, crop_h,
                                                 orig_w, orig_h,
-                                                subject_x=(punch_in.SIDE_SUBJECT_X
-                                                           if punch_in.SIDE_ENABLED else .5),
+                                                subject_x=.5,
+                                                subject_xs=subject_xs,
                                                 max_zoom=zoom_peak)
                     lines = punch_in.sendcmd_lines(boxes, fps)
                     first = boxes[0]
@@ -685,14 +690,16 @@ def render(input_video, final_output_video, aspect_ratio, content_ranges=None,
     recorded_ranges = [(s / fps, e / fps, strategy) for s, e, strategy in ranges]
     if punch_in.SIDE_ENABLED and beats:
         static_layouts = {'INSET', 'SCREENCAST', 'WIDE', 'SPLIT', 'GENERAL'}
-        for punch_start, punch_end in punch_in.active_ranges(beats, len(xs) / fps):
+        for punch_start, punch_end, caption_side in punch_in.alternating_active_ranges(
+                beats, len(xs) / fps):
             for scene_start, scene_end, strategy in ranges:
                 if strategy in static_layouts:
                     continue
                 start = max(punch_start, scene_start / fps)
                 end = min(punch_end, scene_end / fps)
                 if end > start:
-                    recorded_ranges.append((start, end, 'side_punch'))
+                    recorded_ranges.append(
+                        (start, end, f'side_punch_{caption_side}'))
     layout_ranges.write(final_output_video, recorded_ranges)
     print(f"   ✅ Clip saved to {final_output_video}")
     return True

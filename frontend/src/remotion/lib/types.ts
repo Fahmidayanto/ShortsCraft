@@ -38,6 +38,12 @@ export interface DynamicCaptionWord {
   rotation: number;
   decoration: "none" | "badge" | "underline" | "scribble";
   emphasis: boolean;
+  borderColor?: string;
+  borderWidth?: number;
+  shadow?: number;
+  shadowColor?: string;
+  font?: string;
+  styleVariant?: string;
 }
 
 export interface DynamicCaptionPlan {
@@ -48,7 +54,8 @@ export interface DynamicCaptionPlan {
   borderWidth: number;
   background: string;
   backgroundOpacity: number;
-  phrases: { startMs: number; endMs: number; variant: string; words: DynamicCaptionWord[] }[];
+  styleMode?: string;
+  phrases: { startMs: number; endMs: number; variant: string; captionSide?: string | null; words: DynamicCaptionWord[] }[];
 }
 
 export interface SubtitleConfig {
@@ -134,10 +141,12 @@ export const dynamicCaptionPlanSchema = z.object({
   borderWidth: z.number().min(0),
   background: z.string(),
   backgroundOpacity: z.number().min(0).max(1),
+  styleMode: z.string().optional(),
   phrases: z.array(z.object({
     startMs: z.number().min(0),
     endMs: z.number().positive(),
     variant: z.string(),
+    captionSide: z.string().nullable().optional(),
     words: z.array(z.object({
       text: z.string(),
       startMs: z.number().min(0),
@@ -150,6 +159,12 @@ export const dynamicCaptionPlanSchema = z.object({
       rotation: z.number(),
       decoration: z.enum(["none", "badge", "underline", "scribble"]),
       emphasis: z.boolean(),
+      borderColor: z.string().optional(),
+      borderWidth: z.number().min(0).optional(),
+      shadow: z.number().min(0).optional(),
+      shadowColor: z.string().optional(),
+      font: z.string().optional(),
+      styleVariant: z.string().optional(),
     })),
   })),
 });

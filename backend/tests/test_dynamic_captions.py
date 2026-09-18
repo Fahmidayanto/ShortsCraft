@@ -88,9 +88,72 @@ class DynamicCaptionsTest(unittest.TestCase):
         for word in side["words"]:
             self.assertGreaterEqual(word["x"] - word["width"] / 2, 432 * .5)
             self.assertLessEqual(word["x"] + word["width"] / 2, 432 * .96)
-            self.assertGreaterEqual(word["y"], 848 * .27)
-            self.assertLessEqual(word["y"], 848 * .47)
+            self.assertGreaterEqual(word["y"], 848 * .45)
+            self.assertLessEqual(word["y"], 848 * .65)
         self.assertNotEqual(plan["phrases"][1]["variant"], "side")
+
+    def test_side_punch_places_captions_in_alternating_zones(self):
+        plan = build_dynamic_plan(
+            transcript(), 0, 10, width=432, height=848,
+            side_punch_ranges=[(0, 1.5, "right"), (1.8, 3.5, "left")])
+        right, left = plan["phrases"][:2]
+        self.assertEqual(right["captionSide"], "right")
+        self.assertEqual(left["captionSide"], "left")
+        for word in right["words"]:
+            self.assertGreaterEqual(word["x"] - word["width"] / 2, 432 * .5)
+        for word in left["words"]:
+            self.assertLessEqual(word["x"] + word["width"] / 2, 432 * .5)
+
+    def test_multi_style_uses_continuous_short_animated_phrases(self):
+        plan = build_dynamic_plan(
+            transcript(), 0, 10, width=1080, height=1920,
+            style_mode="multi_style",
+            side_punch_ranges=[(0, 1.5, "right"), (3.5, 5.5, "left")])
+        self.assertEqual(len(plan["phrases"]), 5)
+        self.assertEqual([p["variant"] for p in plan["phrases"]],
+                         ["beast", "extrude_3d", "comic", "wipe", "arc"])
+        self.assertEqual([p["captionSide"] for p in plan["phrases"]],
+                         ["right", "right", "left", "left", "left"])
+        self.assertTrue(all(1 <= len(p["words"]) <= 3 for p in plan["phrases"]))
+        self.assertTrue(all(w["layer"] == 2 for p in plan["phrases"] for w in p["words"]))
+
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "multi.ass"
+            self.assertTrue(write_dynamic_ass(plan, target))
+            output = target.read_text(encoding="utf-8-sig")
+            self.assertIn("Dialogue: 2", output)
+
+    def test_multi_style_without_side_ranges_centers_at_lower_third(self):
+        plan = build_dynamic_plan(
+            transcript(), 0, 10, width=1080, height=1920,
+            style_mode="multi_style",
+            side_punch_ranges=None)
+        self.assertTrue(all(p["captionSide"] is None for p in plan["phrases"]))
+        for phrase in plan["phrases"]:
+            for word in phrase["words"]:
+                # Centered horizontally around 540 (width=1080)
+                self.assertGreaterEqual(word["x"], 1080 * 0.15)
+                self.assertLessEqual(word["x"], 1080 * 0.85)
+                # Lower-third: clear of face and chest (y >= 1920 * 0.70)
+                self.assertGreaterEqual(word["y"], 1920 * 0.70)
+                self.assertLess(word["y"] + word["fontSize"], 1920 * 0.90)
+
+    @patch("dynamic_captions._evaluate_body_collision")
+    def test_dynamic_plan_avoids_body_collision(self, mock_collision):
+        mock_collision.return_value = (None, 540.0, 1580.0)
+        with tempfile.NamedTemporaryFile(suffix=".mp4") as tmp:
+            with patch("cv2.VideoCapture"):
+                plan = build_dynamic_plan(
+                    transcript(), 0, 10, width=1080, height=1920,
+                    side_punch_ranges=[[0, 5, "right"]],
+                    style_mode="multi_style",
+                    video_path=tmp.name)
+                phrase0 = plan["phrases"][0]
+                self.assertIsNone(phrase0["captionSide"])
+                for word in phrase0["words"]:
+                    self.assertAlmostEqual(word["y"], 1580.0, delta=120)
+                    self.assertGreaterEqual(word["x"], 1080 * 0.10)
+                    self.assertLessEqual(word["x"], 1080 * 0.90)
 
     def test_clipping_silence_and_override_escaping(self):
         data = {"segments": [{"words": [

@@ -37,11 +37,133 @@ import {
   Loader2,
   AlertCircle,
   RotateCcw,
-  MoveHorizontal,
-  Layers,
   Sparkles
 } from 'lucide-react';
 import CustomSelect from '../ui/CustomSelect';
+import HypitCloneModal from './HypitCloneModal';
+import {
+  captionToggleSettings,
+  layoutForCaptionPreset,
+} from '../../lib/clip-generator-settings';
+
+const OUTPUT_FORMAT_OPTIONS = [
+  {
+    value: '9:16',
+    label: '9:16 — Shorts · Reels · TikTok',
+    icon: (
+      <span className="inline-flex items-center justify-center w-5 h-5 shrink-0" aria-hidden="true">
+        <span
+          className="inline-block border-[1.5px] border-current rounded-[2px] bg-[#0284c7]/10"
+          style={{ width: '10px', height: '18px' }}
+        />
+      </span>
+    )
+  },
+  {
+    value: '1:1',
+    label: '1:1 — Feed posts',
+    icon: (
+      <span className="inline-flex items-center justify-center w-5 h-5 shrink-0" aria-hidden="true">
+        <span
+          className="inline-block border-[1.5px] border-current rounded-[2px] bg-[#0284c7]/10"
+          style={{ width: '14px', height: '14px' }}
+        />
+      </span>
+    )
+  },
+  {
+    value: '16:9',
+    label: '16:9 — Keep landscape · YouTube',
+    icon: (
+      <span className="inline-flex items-center justify-center w-5 h-5 shrink-0" aria-hidden="true">
+        <span
+          className="inline-block border-[1.5px] border-current rounded-[2px] bg-[#0284c7]/10"
+          style={{ width: '18px', height: '10px' }}
+        />
+      </span>
+    )
+  }
+];
+
+const AUTO_HOOK_OPTIONS = [
+  {
+    value: 'none',
+    label: 'Off — No Hook Headline',
+    icon: (
+      <span className="inline-flex items-center justify-center w-5 h-5 shrink-0 text-slate-400" aria-hidden="true">
+        <span className="w-4 h-4 rounded-[2px] bg-slate-100 border border-slate-300 text-slate-400 font-bold text-[9px] flex items-center justify-center">
+          ✕
+        </span>
+      </span>
+    )
+  },
+  {
+    value: 'classic',
+    label: 'Classic — Bold White',
+    icon: (
+      <span className="inline-flex items-center justify-center w-5 h-5 shrink-0" aria-hidden="true">
+        <span className="w-4 h-4 rounded-[2px] bg-slate-900 border border-slate-700 text-white font-black text-[9px] flex items-center justify-center shadow-xs">
+          H
+        </span>
+      </span>
+    )
+  },
+  {
+    value: 'dark',
+    label: 'Dark — Charcoal Tag',
+    icon: (
+      <span className="inline-flex items-center justify-center w-5 h-5 shrink-0" aria-hidden="true">
+        <span className="w-4 h-4 rounded-[2px] bg-black text-white font-black text-[9px] flex items-center justify-center">
+          H
+        </span>
+      </span>
+    )
+  },
+  {
+    value: 'yellow',
+    label: 'Yellow — Viral Highlight',
+    icon: (
+      <span className="inline-flex items-center justify-center w-5 h-5 shrink-0" aria-hidden="true">
+        <span className="w-4 h-4 rounded-[2px] bg-[#FACC15] text-black font-black text-[9px] flex items-center justify-center shadow-xs">
+          H
+        </span>
+      </span>
+    )
+  },
+  {
+    value: 'red',
+    label: 'Red — Alert Attention',
+    icon: (
+      <span className="inline-flex items-center justify-center w-5 h-5 shrink-0" aria-hidden="true">
+        <span className="w-4 h-4 rounded-[2px] bg-[#EF4444] text-white font-black text-[9px] flex items-center justify-center shadow-xs">
+          H
+        </span>
+      </span>
+    )
+  },
+  {
+    value: 'outline',
+    label: 'Outline — Minimal Stroke',
+    icon: (
+      <span className="inline-flex items-center justify-center w-5 h-5 shrink-0" aria-hidden="true">
+        <span className="w-4 h-4 rounded-[2px] border-[1.5px] border-slate-800 text-slate-800 font-black text-[9px] flex items-center justify-center">
+          H
+        </span>
+      </span>
+    )
+  },
+  {
+    value: 'outline_yellow',
+    label: 'Outline+ — Accent Stroke',
+    icon: (
+      <span className="inline-flex items-center justify-center w-5 h-5 shrink-0" aria-hidden="true">
+        <span className="w-4 h-4 rounded-[2px] bg-slate-950 border-[1.5px] border-[#FACC15] text-[#FACC15] font-black text-[9px] flex items-center justify-center">
+          H
+        </span>
+      </span>
+    )
+  }
+];
 
 export default function ClipGeneratorStudio({
   onProcess,
@@ -66,9 +188,12 @@ export default function ClipGeneratorStudio({
   const [url, setUrl] = useState(() => savedDraft?.url || '');
   const [file, setFile] = useState(null);
   const [outputFormat, setOutputFormat] = useState(() => savedDraft?.outputFormat || '9:16');
-  const [layout, setLayout] = useState(() => savedDraft?.layout || 'speaker');
-  const [captionPreset, setCaptionPreset] = useState(() => savedDraft?.captionPreset || 'kinetic');
-  const [autoHook, setAutoHook] = useState(() => savedDraft?.autoHook ?? true);
+  const initialCaptionPreset = savedDraft?.captionPreset || 'multi_style';
+  const [layout, setLayout] = useState(() => layoutForCaptionPreset(
+    savedDraft?.layout || 'speaker', initialCaptionPreset
+  ));
+  const [captionPreset, setCaptionPreset] = useState(initialCaptionPreset);
+  const [autoHook, setAutoHook] = useState(() => savedDraft?.autoHook ?? false);
   const [autoHookStyle, setAutoHookStyle] = useState(() => savedDraft?.autoHookStyle || 'classic');
   const [clipCount, setClipCount] = useState(() => savedDraft?.clipCount || 'auto');
   const [customClipCount, setCustomClipCount] = useState(() => savedDraft?.customClipCount || 4);
@@ -83,6 +208,9 @@ export default function ClipGeneratorStudio({
   const [fileThumbnail, setFileThumbnail] = useState(null);
   const [fileDuration, setFileDuration] = useState(null);
   const [thumbnailLoading, setThumbnailLoading] = useState(false);
+  const [isHypitOpen, setIsHypitOpen] = useState(false);
+  const [activeHypitBlueprint, setActiveHypitBlueprint] = useState(() => savedDraft?.activeHypitBlueprint || null);
+  const isKineticOn = captionPreset === 'kinetic' || captionPreset === 'multi_style';
 
   // Live karaoke preview ticker for subtitle presets (synchronized with dynamic caption rhythm)
   const [previewTick, setPreviewTick] = useState(0);
@@ -115,6 +243,7 @@ export default function ClipGeneratorStudio({
         clipLength,
         clipTone,
         topicFocus,
+        activeHypitBlueprint,
         updatedAt: Date.now()
       };
       localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(draft));
@@ -133,17 +262,19 @@ export default function ClipGeneratorStudio({
     clipLang,
     clipLength,
     clipTone,
-    topicFocus
+    topicFocus,
+    activeHypitBlueprint
   ]);
 
   const handleResetDraft = () => {
     setUrl('');
     setFile(null);
+    setActiveHypitBlueprint(null);
     setSourceTab('url');
     setOutputFormat('9:16');
-    setLayout('speaker');
-    setCaptionPreset('kinetic');
-    setAutoHook(true);
+    setLayout('side_punch');
+    setCaptionPreset('multi_style');
+    setAutoHook(false);
     setAutoHookStyle('classic');
     setClipCount('auto');
     setCustomClipCount(4);
@@ -155,6 +286,11 @@ export default function ClipGeneratorStudio({
       localStorage.removeItem(AUTOSAVE_KEY);
     } catch (_) { /* localStorage may be unavailable */ }
     showToast('Pengaturan dan URL di-reset ke default.');
+  };
+
+  const handleCaptionPresetChange = (preset) => {
+    setCaptionPreset(preset);
+    setLayout((currentLayout) => layoutForCaptionPreset(currentLayout, preset));
   };
 
   useEffect(() => {
@@ -335,7 +471,7 @@ export default function ClipGeneratorStudio({
       payload: sourceTab === 'url' ? url : file,
       thumbnail: sourceTab === 'url' ? (videoMeta?.thumbnail || null) : (fileThumbnail || null),
       outputFormat,
-      layout,
+      layout: layoutForCaptionPreset(layout, captionPreset),
       captionPreset,
       autoHook,
       autoHookStyle,
@@ -348,10 +484,11 @@ export default function ClipGeneratorStudio({
       clipLength,
       clipTone,
       topicFocus: topicFocus.trim() || null,
+      hypitBlueprint: activeHypitBlueprint || null,
       acknowledged: true
     };
 
-    showToast('Mengirim video. Kebutuhan kuota diperiksa oleh server.');
+    showToast('Submitting video for processing...');
     if (onProcess) {
       onProcess(payloadData);
     }
@@ -372,20 +509,28 @@ export default function ClipGeneratorStudio({
             </button>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold bg-[#0284c7]/10 text-[#0284c7] border border-[#0284c7]/25">
               <span className="w-1.5 h-1.5 rounded-full bg-[#0284c7] animate-pulse" />
-              {isProcessing ? 'Ekstraksi sedang berjalan' : 'Konfigurasi ekstraksi klip'}
+              {isProcessing ? 'Extraction in progress' : 'Clip Extraction Studio'}
             </span>
           </div>
           <h1 className="text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#020617] m-0">
             Clip Generator (9:16)
           </h1>
           <p className="text-xs sm:text-sm text-[#64748b] mt-1 m-0">
-            Konfigurasi video sumber, pilih layout dan caption, lalu klik Start Automatic Clip Extraction untuk masuk ke Studio Clip.
+            Configure source media, choose reframing layouts, or clone viral structures using Hypit SVML.
           </p>
         </div>
-        <div>
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => showToast('Guide: Pilih video sumber, layout reframing, dan caption sebelum ekstrak klip.')}
+            onClick={() => setIsHypitOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 text-white rounded-lg transition-all shadow-sm shadow-sky-600/25"
+          >
+            <Sparkles size={14} />
+            <span>AI Clone (Hypit)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => showToast('Guide: Choose source video, reframing layout, and caption style before extraction.')}
             className="px-3.5 py-2 text-xs font-semibold bg-white border border-[#0f172a]/[0.08] hover:border-[#0284c7]/40 rounded-lg text-[#0f172a] transition-colors"
           >
             Generator Guide ↗
@@ -407,6 +552,40 @@ export default function ClipGeneratorStudio({
               </span>
               <span>Long-Form Video Source &amp; Output Format</span>
             </div>
+
+            {/* Active Hypit SVML Blueprint Banner */}
+            {activeHypitBlueprint && (
+              <div className="flex items-center justify-between p-3.5 mb-5 bg-gradient-to-r from-sky-500/10 via-indigo-500/10 to-purple-500/10 border border-sky-500/30 rounded-xl animate-fade">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-sm shadow-sky-500/20 shrink-0">
+                    <Sparkles size={16} />
+                  </span>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-bold text-[#020617]">
+                        Blueprint: {activeHypitBlueprint.meta?.title || 'Viral Video Blueprint'}
+                      </span>
+                      <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 border border-sky-200">
+                        HYPIT ACTIVE
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#64748b] m-0">
+                      Guided by SVML: {activeHypitBlueprint.script?.length || 0} dialogue lines, {activeHypitBlueprint.media?.length || 0} anchored media, {activeHypitBlueprint.caption?.preset || 'dynamic'} captions
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveHypitBlueprint(null);
+                    showToast('Hypit blueprint cleared.');
+                  }}
+                  className="px-2.5 py-1 text-xs text-slate-500 hover:text-slate-800 hover:bg-white rounded-md border border-transparent hover:border-slate-200 transition-colors shrink-0"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
 
             {/* Tabs: video url / upload file */}
             <div className="flex items-center gap-7 border-b border-[#0f172a]/[0.08] mb-5 px-1">
@@ -596,21 +775,184 @@ export default function ClipGeneratorStudio({
               </div>
             )}
 
-            {/* Output Format Selector */}
-            <div className="mt-5">
-              <div className="text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] mb-2">
-                OUTPUT FORMAT
+            {/* Output Format, Auto Hook Headline & Kinetic Captions Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-5 items-start">
+              {/* Output Format */}
+              <div>
+                <div className="text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] mb-2">
+                  OUTPUT FORMAT
+                </div>
+                <CustomSelect
+                  value={outputFormat}
+                  onChange={(e) => setOutputFormat(e.target.value)}
+                  options={OUTPUT_FORMAT_OPTIONS}
+                  fullWidth
+                  aria-label="Output Format"
+                />
               </div>
-              <CustomSelect
-                value={outputFormat}
-                onChange={(e) => setOutputFormat(e.target.value)}
-                fullWidth
-                aria-label="Output Format"
-              >
-                <option value="9:16">9:16 — Shorts · Reels · TikTok</option>
-                <option value="1:1">1:1 — Feed posts</option>
-                <option value="16:9">16:9 — Keep landscape · YouTube</option>
-              </CustomSelect>
+
+              {/* Auto Hook Headline */}
+              <div>
+                <div className="text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] mb-2">
+                  AUTO HOOK HEADLINE
+                </div>
+                <CustomSelect
+                  value={autoHook ? autoHookStyle : 'none'}
+                  onChange={(e) => {
+                    if (e.target.value === 'none') {
+                      setAutoHook(false);
+                    } else {
+                      setAutoHook(true);
+                      setAutoHookStyle(e.target.value);
+                    }
+                  }}
+                  options={AUTO_HOOK_OPTIONS}
+                  fullWidth
+                  aria-label="Auto Hook Headline Style"
+                />
+              </div>
+
+              {/* Kinetic Captions Slide Toggle */}
+              <div>
+                <div className="text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] mb-2 flex items-center justify-between">
+                  <span>KINETIC CAPTIONS</span>
+                  <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${isKineticOn ? 'bg-[#0284c7]/10 text-[#0284c7] border border-[#0284c7]/20' : 'bg-slate-100 text-slate-500'}`}>
+                    {isKineticOn ? 'ON' : 'OFF'}
+                  </span>
+                </div>
+                <div className="h-[42px] px-3.5 bg-white border border-[#0f172a]/[0.08] hover:border-[#0284c7]/40 rounded-xl flex items-center justify-between transition-colors shadow-sm">
+                  <span className="text-xs font-semibold text-[#0f172a] truncate mr-2">
+                    {captionPreset === 'multi_style' ? 'Multi-Style Dynamic' : isKineticOn ? 'Dynamic Animated' : 'Standard Clean'}
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isKineticOn}
+                    onClick={() => {
+                      const next = captionToggleSettings(!isKineticOn);
+                      setCaptionPreset(next.captionPreset);
+                      setLayout(next.layout);
+                    }}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                      isKineticOn ? 'bg-[#0284c7]' : 'bg-slate-300'
+                    }`}
+                    aria-label="Toggle Kinetic Captions"
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                        isKineticOn ? 'translate-x-4' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Target Clip Count & Audio / Caption Language Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4 items-start">
+              <div>
+                <label className="block text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] mb-2">
+                  TARGET CLIP COUNT
+                </label>
+                <div className="flex gap-2">
+                  <CustomSelect
+                    value={clipCount}
+                    onChange={(e) => setClipCount(e.target.value)}
+                    fullWidth
+                    aria-label="Target Clip Count"
+                  >
+                    <option value="auto">Automatic (3 – 5 Viral Clips)</option>
+                    <option value="single">Single Best Highlight (1 Clip)</option>
+                    <option value="all">Maximum Batch (6 – 10 Clips)</option>
+                    <option value="custom">Custom Count (Manual Input)</option>
+                  </CustomSelect>
+                  {clipCount === 'custom' && (
+                    <input
+                      type="number"
+                      min="1"
+                      max="15"
+                      value={customClipCount}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10);
+                        if (!isNaN(val)) setCustomClipCount(Math.min(15, Math.max(1, val)));
+                        else setCustomClipCount('');
+                      }}
+                      placeholder="1-15"
+                      title="Set target clip count (1 - 15)"
+                      className="w-20 shrink-0 bg-white border border-[#0284c7] focus:ring-1 focus:ring-[#0284c7] rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-center text-[#0f172a] outline-none shadow-sm"
+                    />
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] mb-2">
+                  AUDIO / CAPTION LANGUAGE
+                </label>
+                <CustomSelect
+                  value={clipLang}
+                  onChange={(e) => setClipLang(e.target.value)}
+                  fullWidth
+                  aria-label="Audio / Caption Language"
+                >
+                  <option value="en">English (US/UK)</option>
+                  <option value="id">Indonesian</option>
+                  <option value="bilingual">Bilingual (EN + ID Subtitles)</option>
+                </CustomSelect>
+              </div>
+            </div>
+
+            {/* Clip Duration Target & AI Curation Focus Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4 items-start">
+              <div>
+                <label className="block text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] mb-2">
+                  CLIP DURATION TARGET
+                </label>
+                <CustomSelect
+                  value={clipLength}
+                  onChange={(e) => setClipLength(e.target.value)}
+                  fullWidth
+                  aria-label="Clip Duration Target"
+                >
+                  <option value="30-60">30 – 60 Seconds (Recommended Reels/Shorts)</option>
+                  <option value="15-30">15 – 30 Seconds (Fast &amp; Punchy)</option>
+                  <option value="60-90">60 – 90 Seconds (Deep Context)</option>
+                </CustomSelect>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] mb-2">
+                  AI CURATION FOCUS
+                </label>
+                <CustomSelect
+                  value={clipTone}
+                  onChange={(e) => setClipTone(e.target.value)}
+                  fullWidth
+                  aria-label="AI Curation Focus"
+                >
+                  <option value="hook">Strong Hooks &amp; Emotional Peaks</option>
+                  <option value="story">Complete Narrative Arc (Storytelling)</option>
+                  <option value="humor">Spontaneous Reactions &amp; Humor</option>
+                </CustomSelect>
+              </div>
+            </div>
+
+            {/* Topic Focus / Keyword Input (Optional) */}
+            <div className="mt-4">
+              <label className="block text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] mb-2 flex items-center justify-between">
+                <span>TOPIC FOCUS / KEYWORD (OPTIONAL)</span>
+                <span className="text-[10px] text-[#0284c7] font-sans font-medium lowercase">ai context guide</span>
+              </label>
+              <input
+                type="text"
+                value={topicFocus}
+                onChange={(e) => setTopicFocus(e.target.value)}
+                placeholder="e.g. Doctor discussion about MSG risks, sodium myths, health facts"
+                className="w-full bg-white border border-[#0f172a]/[0.12] focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7] rounded-lg px-3 py-2 text-xs text-[#0f172a] placeholder-[#94a3b8] outline-none shadow-sm transition-all"
+              />
+              <p className="text-[10px] text-[#64748b] mt-1.5 mb-0">
+                Helps Whisper and LLM focus on key discussions and filter opening small talk.
+              </p>
             </div>
           </div>
 
@@ -647,7 +989,7 @@ export default function ClipGeneratorStudio({
                   id: 'side_punch',
                   Icon: Zap,
                   title: 'Side Caption Punch-in',
-                  desc: 'Punches the speaker left and places dynamic captions in the open right side.'
+                  desc: 'Alternates the speaker and captions across opposite sides.'
                 }
               ].map((opt) => {
                 const isSelected = layout === opt.id;
@@ -658,6 +1000,7 @@ export default function ClipGeneratorStudio({
                     onClick={() => {
                       setLayout(opt.id);
                       if (opt.id === 'side_punch') setCaptionPreset('kinetic');
+                      else if (isKineticOn) setCaptionPreset('minimalist');
                     }}
                     className={`p-4 rounded-xl border text-left transition-all ${
                       isSelected
@@ -698,36 +1041,35 @@ export default function ClipGeneratorStudio({
             <label className="block text-[11px] font-mono font-bold uppercase text-[#64748b] mb-2.5">
               Caption Animation Presets
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 mb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
               {[
+                {
+                  id: 'multi_style',
+                  Icon: Sparkles,
+                  title: 'Multi-Style Dynamic',
+                  desc: 'Auto-cycles Beast, 3D, Comic & Glitch'
+                },
                 {
                   id: 'kinetic',
                   Icon: Flame,
-                  title: 'Dynamic Captions'
+                  title: 'Dynamic Captions',
+                  desc: 'Side-positioned scribble, badge & highlights'
                 },
                 {
                   id: 'minimalist',
                   Icon: Type,
-                  title: 'Nordic Minimalist'
+                  title: 'Nordic Minimalist',
+                  desc: 'Clean subtle baseline indicator'
                 },
                 {
                   id: 'impact',
                   Icon: Waves,
-                  title: 'Glow Cyan Wave'
-                },
-                {
-                  id: 'spatial',
-                  Icon: MoveHorizontal,
-                  title: 'Spatial Multi-Zone'
-                },
-                {
-                  id: 'behind_subject',
-                  Icon: Layers,
-                  title: 'Behind Subject (3D)'
+                  title: 'Glow Cyan Wave',
+                  desc: 'Bold impact font with cyan glow'
                 }
               ].map((opt) => {
                 const isSelected = captionPreset === opt.id;
-                const sidePunchLocked = layout === 'side_punch' && opt.id !== 'kinetic';
+                const sidePunchLocked = layout === 'side_punch' && opt.id !== 'kinetic' && opt.id !== 'multi_style';
                 const curWordIdx = previewTick % 5;
                 const phraseIdx = Math.floor(previewTick / 5) % 3;
                 const dynamicPalette = ['#F8FF62', '#FF89E5', '#7DE8FF'];
@@ -740,7 +1082,7 @@ export default function ClipGeneratorStudio({
                     type="button"
                     disabled={sidePunchLocked}
                     title={sidePunchLocked ? 'Side Caption Punch-in requires Dynamic Captions.' : undefined}
-                    onClick={() => setCaptionPreset(opt.id)}
+                    onClick={() => handleCaptionPresetChange(opt.id)}
                     className={`p-3 rounded-xl border text-left transition-all flex flex-col ${
                       sidePunchLocked
                         ? 'border-[#0f172a]/[0.06] bg-white opacity-45 cursor-not-allowed'
@@ -760,9 +1102,16 @@ export default function ClipGeneratorStudio({
                         >
                           <opt.Icon size={15} />
                         </div>
-                        <b className="block text-xs font-semibold text-[#020617] leading-tight">
-                          {opt.title}
-                        </b>
+                        <div>
+                          <b className="block text-xs font-semibold text-[#020617] leading-tight">
+                            {opt.title}
+                          </b>
+                          {opt.desc && (
+                            <span className="block text-[9px] text-[#64748b] leading-tight mt-0.5">
+                              {opt.desc}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       {isSelected && (
                         <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#0284c7]/15 text-[#0284c7] border border-[#0284c7]/30">
@@ -776,96 +1125,143 @@ export default function ClipGeneratorStudio({
                       <div className="absolute inset-0 bg-gradient-to-b from-slate-900/50 via-transparent to-slate-950/90" />
 
                       <div className="relative z-10 text-center px-1 flex flex-wrap items-center justify-center gap-1.5 w-full h-full">
-                        {opt.id === 'kinetic' && (
-                          phraseIdx === 0 ? (
-                            // Phase 1: Giant 3D text behind subject
-                            <div className="w-full h-full relative flex items-center justify-center overflow-hidden">
-                              <div className="absolute inset-0 flex items-center justify-center z-0">
-                                <span className="font-impact text-xl sm:text-2xl tracking-widest text-[#F8FF62] opacity-90 drop-shadow-[0_4px_10px_rgba(0,0,0,0.8)] scale-105">
-                                  BEHIND 3D
-                                </span>
-                              </div>
-                              <div className="absolute -bottom-1 z-10 flex flex-col items-center pointer-events-none">
-                                <div className="w-6 h-6 rounded-full bg-gradient-to-b from-slate-600 to-slate-700 border border-slate-500/60 shadow-md -mb-1" />
-                                <div className="w-12 h-8 rounded-t-2xl bg-gradient-to-b from-slate-700 to-slate-800 border-t border-slate-500/60 shadow-lg" />
-                              </div>
-                            </div>
-                          ) : phraseIdx === 1 ? (
-                            // Phase 2: Spatial side placement
-                            <div className="w-full h-full relative flex flex-col justify-center px-1">
-                              <div className="absolute bottom-0 right-2 w-7 h-9 rounded-t-full bg-slate-800/80 border-t border-slate-700/60" />
-                              <div className="relative z-10 flex flex-col items-start pl-1 text-left">
-                                <span className="text-[7.5px] font-mono uppercase tracking-widest text-[#38BDF8] opacity-80 mb-0.5">
-                                  • Spatial Side
-                                </span>
-                                <div className="flex flex-wrap gap-1 max-w-[85px]">
-                                  {['Focus', 'Your', 'Energy'].map((w, idx) => (
-                                    <span
-                                      key={idx}
-                                      className={`ass-stroke-black-2 font-arial-bold text-xs leading-tight ${
-                                        idx === (curWordIdx % 3) ? 'text-[#F8FF62] scale-105' : 'text-white'
-                                      }`}
-                                    >
-                                      {w}
-                                    </span>
-                                  ))}
-                                </div>
-                              </div>
-                            </div>
-                          ) : (
-                            // Phase 3: Bottom dynamic scribble/badge
-                            ['Start', 'With', '20', 'Minutes', 'Daily'].map((w, idx) => {
+                        {opt.id === 'multi_style' && (() => {
+                          const cycle = Math.floor(previewTick / 4) % 4;
+                          if (cycle === 0) {
+                            return ['TURN', 'ON', 'THE', 'SOUND', 'PLEASE'].map((w, idx) => {
                               const isActive = idx === curWordIdx;
-                              if (isActive) {
-                                if (dynamicVariant === 'scribble') {
-                                  return (
-                                    <span key={idx} className="relative inline-block px-1">
-                                      <span
-                                        className="ass-stroke-black-2 font-arial-bold text-xs sm:text-[13px] tracking-tight inline-block transform scale-110"
-                                        style={{ color: activeColor }}
-                                      >
-                                        {w}
-                                      </span>
-                                      <span
-                                        className="scribble-oval scribble-wobble"
-                                        style={{ borderColor: activeColor }}
-                                      />
-                                    </span>
-                                  );
-                                }
-                                if (dynamicVariant === 'badge') {
-                                  return (
-                                    <span
-                                      key={idx}
-                                      className="ass-stroke-black-2 font-arial-bold text-xs sm:text-[13px] text-black px-1.5 py-0.5 rounded shadow-sm transform scale-105 inline-block font-black"
-                                      style={{ backgroundColor: activeColor }}
-                                    >
-                                      {w}
-                                    </span>
-                                  );
-                                }
-                                return (
-                                  <span key={idx} className="inline-block relative">
-                                    <span className="ass-stroke-black-2 font-arial-bold text-xs sm:text-[13px] text-white tracking-tight inline-block transform scale-105">
-                                      {w}
-                                    </span>
-                                    <span
-                                      className="absolute -bottom-0.5 left-0 right-0 h-0.5 rounded-full"
-                                      style={{ backgroundColor: activeColor }}
-                                    />
-                                  </span>
-                                );
-                              }
-                              return (
+                              return isActive ? (
                                 <span
                                   key={idx}
-                                  className="ass-stroke-black-2 font-arial-bold text-xs sm:text-[13px] text-white tracking-tight"
+                                  className="ass-stroke-beast font-poppins font-black text-xs sm:text-[13px] text-[#82FF00] tracking-tight scale-110 inline-block"
+                                >
+                                  {w}
+                                </span>
+                              ) : (
+                                <span
+                                  key={idx}
+                                  className="ass-stroke-beast font-poppins font-extrabold text-xs sm:text-[13px] text-white tracking-tight inline-block"
                                 >
                                   {w}
                                 </span>
                               );
-                            })
-                          )
+                            });
+                          }
+                          if (cycle === 1) {
+                            return ['THAT', 'CREATE', 'THESE', 'SUBTITLES', 'NOW'].map((w, idx) => {
+                              const isActive = idx === curWordIdx;
+                              return isActive ? (
+                                <span
+                                  key={idx}
+                                  className="ass-stroke-extrude-3d font-poppins font-black text-xs sm:text-[13px] text-[#00E5FF] tracking-wider scale-110 inline-block relative"
+                                >
+                                  {w}
+                                  <span className="absolute -top-2.5 -right-2 text-[10px] text-cyan-300 animate-pulse select-none">
+                                    ✦
+                                  </span>
+                                </span>
+                              ) : (
+                                <span
+                                  key={idx}
+                                  className="ass-stroke-extrude-3d font-poppins font-extrabold text-xs sm:text-[13px] text-white tracking-wider inline-block"
+                                >
+                                  {w}
+                                </span>
+                              );
+                            });
+                          }
+                          if (cycle === 2) {
+                            return ['So', 'you', 'can', 'hear', 'me'].map((w, idx) => {
+                              const isActive = idx === curWordIdx;
+                              return isActive ? (
+                                <span
+                                  key={idx}
+                                  className="ass-stroke-bubble font-cherry text-xs sm:text-[14px] text-[#FF2A85] tracking-normal scale-110 inline-block rotate-[-2deg]"
+                                >
+                                  {w}
+                                </span>
+                              ) : (
+                                <span
+                                  key={idx}
+                                  className="ass-stroke-bubble font-cherry text-xs sm:text-[14px] text-white tracking-normal inline-block"
+                                >
+                                  {w}
+                                </span>
+                              );
+                            });
+                          }
+                          return ['CYBER', 'GLITCH', 'PUNCH', 'TECH', 'STYLE'].map((w, idx) => {
+                            const isActive = idx === curWordIdx;
+                            return isActive ? (
+                              <span
+                                key={idx}
+                                className="ass-stroke-cyber-glitch font-impact text-xs sm:text-[13px] text-[#00FFFF] tracking-wider scale-110 inline-block"
+                              >
+                                {w}
+                              </span>
+                            ) : (
+                              <span
+                                key={idx}
+                                className="ass-stroke-black-2 font-impact text-xs sm:text-[13px] text-white/75 tracking-wider inline-block"
+                              >
+                                {w}
+                              </span>
+                            );
+                          });
+                        })()}
+
+                        {opt.id === 'kinetic' && (
+                          ['Start', 'With', '20', 'Minutes', 'Daily'].map((w, idx) => {
+                            const isActive = idx === curWordIdx;
+                            if (isActive) {
+                              if (dynamicVariant === 'scribble') {
+                                return (
+                                  <span key={idx} className="relative inline-block px-1">
+                                    <span
+                                      className="ass-stroke-black-2 font-arial-bold text-xs sm:text-[13px] tracking-tight inline-block transform scale-110"
+                                      style={{ color: activeColor }}
+                                    >
+                                      {w}
+                                    </span>
+                                    <span
+                                      className="scribble-oval scribble-wobble"
+                                      style={{ borderColor: activeColor }}
+                                    />
+                                  </span>
+                                );
+                              }
+                              if (dynamicVariant === 'badge') {
+                                return (
+                                  <span
+                                    key={idx}
+                                    className="ass-stroke-black-2 font-arial-bold text-xs sm:text-[13px] text-black px-1.5 py-0.5 rounded shadow-sm transform scale-105 inline-block font-black"
+                                    style={{ backgroundColor: activeColor }}
+                                  >
+                                    {w}
+                                  </span>
+                                );
+                              }
+                              return (
+                                <span key={idx} className="inline-block relative">
+                                  <span className="ass-stroke-black-2 font-arial-bold text-xs sm:text-[13px] text-white tracking-tight inline-block transform scale-105">
+                                    {w}
+                                  </span>
+                                  <span
+                                    className="absolute -bottom-0.5 left-0 right-0 h-0.5 rounded-full"
+                                    style={{ backgroundColor: activeColor }}
+                                  />
+                                </span>
+                              );
+                            }
+                            return (
+                              <span
+                                key={idx}
+                                className="ass-stroke-black-2 font-arial-bold text-xs sm:text-[13px] text-white tracking-tight"
+                              >
+                                {w}
+                              </span>
+                            );
+                          })
                         )}
 
                         {opt.id === 'minimalist' && (
@@ -916,58 +1312,6 @@ export default function ClipGeneratorStudio({
                           })
                         )}
 
-                        {opt.id === 'spatial' && (
-                          <div className="w-full h-full relative flex flex-col justify-center px-1">
-                            {/* Speaker silhouette shifted dynamically */}
-                            <div
-                              className={`absolute bottom-0 w-8 h-10 rounded-t-full bg-slate-800/80 border-t border-slate-700/60 transition-all duration-500 ease-out ${
-                                phraseIdx % 2 === 0 ? 'right-2' : 'left-2'
-                              }`}
-                            />
-                            {/* Adaptive Multi-Zone text */}
-                            <div
-                              className={`relative z-10 flex flex-col transition-all duration-300 ${
-                                phraseIdx % 2 === 0 ? 'items-start pl-1 text-left' : 'items-end pr-1 text-right'
-                              }`}
-                            >
-                              <span className="text-[7.5px] font-mono uppercase tracking-widest text-[#38BDF8] opacity-80 mb-0.5">
-                                {phraseIdx % 2 === 0 ? '• Left Zone' : '• Right Zone'}
-                              </span>
-                              <div className="flex flex-wrap gap-1 max-w-[85px]">
-                                {['Focus', 'Your', 'Energy'].map((w, idx) => {
-                                  const isActive = idx === (curWordIdx % 3);
-                                  return (
-                                    <span
-                                      key={idx}
-                                      className={`ass-stroke-black-2 font-arial-bold text-xs leading-tight transition-transform duration-150 ${
-                                        isActive ? 'text-[#F8FF62] scale-110' : 'text-white'
-                                      }`}
-                                    >
-                                      {w}
-                                    </span>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                        {opt.id === 'behind_subject' && (
-                          <div className="w-full h-full relative flex items-center justify-center overflow-hidden">
-                            {/* Giant 3D Depth Typography Layer (Behind the Speaker) */}
-                            <div className="absolute inset-0 flex items-center justify-center z-0">
-                              <span className="font-impact text-2xl tracking-widest text-[#F8FF62] opacity-90 drop-shadow-[0_4px_10px_rgba(0,0,0,0.8)] scale-105 transition-all">
-                                {['CREATE', 'VIRAL', 'SHORTS'][phraseIdx % 3]}
-                              </span>
-                            </div>
-
-                            {/* Foreground Speaker Silhouette (In Front of Giant Text) */}
-                            <div className="absolute -bottom-1 z-10 flex flex-col items-center pointer-events-none">
-                              <div className="w-7 h-7 rounded-full bg-gradient-to-b from-slate-600 to-slate-700 border border-slate-500/60 shadow-md -mb-1" />
-                              <div className="w-14 h-9 rounded-t-2xl bg-gradient-to-b from-slate-700 to-slate-800 border-t border-slate-500/60 shadow-lg" />
-                            </div>
-                          </div>
-                        )}
                       </div>
                     </div>
                   </button>
@@ -975,149 +1319,6 @@ export default function ClipGeneratorStudio({
               })}
             </div>
 
-            <div className="mb-4 rounded-xl border border-[#0f172a]/[0.08] bg-[#f8fafc] p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <label className="flex cursor-pointer select-none items-center gap-2.5">
-                  <input
-                    type="checkbox"
-                    checked={autoHook}
-                    onChange={(event) => setAutoHook(event.target.checked)}
-                    className="h-4 w-4 cursor-pointer rounded border-[#0f172a]/[0.15] accent-[#0284c7]"
-                  />
-                  <span>
-                    <span className="block text-xs font-semibold text-[#0f172a]">Auto Hook Headline</span>
-                    <span className="block text-[10px] leading-relaxed text-[#64748b]">
-                      AI writes a clip-specific headline shown for the first 5 seconds.
-                    </span>
-                  </span>
-                </label>
-                {autoHook && (
-                  <CustomSelect
-                    value={autoHookStyle}
-                    onChange={(event) => setAutoHookStyle(event.target.value)}
-                    size="sm"
-                    aria-label="Auto Hook Headline Style"
-                  >
-                    <option value="classic">Classic</option>
-                    <option value="dark">Dark</option>
-                    <option value="yellow">Yellow</option>
-                    <option value="red">Red</option>
-                    <option value="outline">Outline</option>
-                    <option value="outline_yellow">Outline+</option>
-                  </CustomSelect>
-                )}
-              </div>
-            </div>
-
-            {/* Dropdown Matrix Form */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-3.5">
-              <div>
-                <label className="block text-[11px] font-mono font-semibold uppercase text-[#64748b] mb-1.5">
-                  Target Clip Count
-                </label>
-                <div className="flex gap-2">
-                  <CustomSelect
-                    value={clipCount}
-                    onChange={(e) => setClipCount(e.target.value)}
-                    fullWidth
-                    triggerClassName="py-2 text-xs"
-                    aria-label="Target Clip Count"
-                  >
-                    <option value="auto">Automatic (3 – 5 Viral Clips)</option>
-                    <option value="single">Single Best Highlight (1 Clip)</option>
-                    <option value="all">Maximum Batch (6 – 10 Clips)</option>
-                    <option value="custom">Custom Count (Manual Input)</option>
-                  </CustomSelect>
-                  {clipCount === 'custom' && (
-                    <input
-                      type="number"
-                      min="1"
-                      max="15"
-                      value={customClipCount}
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value, 10);
-                        if (!isNaN(val)) setCustomClipCount(Math.min(15, Math.max(1, val)));
-                        else setCustomClipCount('');
-                      }}
-                      placeholder="1-15"
-                      title="Set target clip count (1 - 15)"
-                      className="w-20 shrink-0 bg-white border border-[#0284c7] focus:ring-1 focus:ring-[#0284c7] rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-center text-[#0f172a] outline-none shadow-sm"
-                    />
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-mono font-semibold uppercase text-[#64748b] mb-1.5">
-                  Audio / Caption Language
-                </label>
-                <CustomSelect
-                  value={clipLang}
-                  onChange={(e) => setClipLang(e.target.value)}
-                  fullWidth
-                  triggerClassName="py-2 text-xs"
-                  aria-label="Audio / Caption Language"
-                >
-                  <option value="en">English (US/UK)</option>
-                  <option value="id">Indonesian</option>
-                  <option value="bilingual">Bilingual (EN + ID Subtitles)</option>
-                </CustomSelect>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-5">
-              <div>
-                <label className="block text-[11px] font-mono font-semibold uppercase text-[#64748b] mb-1.5">
-                  Clip Duration Target
-                </label>
-                <CustomSelect
-                  value={clipLength}
-                  onChange={(e) => setClipLength(e.target.value)}
-                  fullWidth
-                  triggerClassName="py-2 text-xs"
-                  aria-label="Clip Duration Target"
-                >
-                  <option value="30-60">30 – 60 Seconds (Recommended Reels/Shorts)</option>
-                  <option value="15-30">15 – 30 Seconds (Fast &amp; Punchy)</option>
-                  <option value="60-90">60 – 90 Seconds (Deep Context)</option>
-                </CustomSelect>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-mono font-semibold uppercase text-[#64748b] mb-1.5">
-                  AI Curation Focus
-                </label>
-                <CustomSelect
-                  value={clipTone}
-                  onChange={(e) => setClipTone(e.target.value)}
-                  fullWidth
-                  triggerClassName="py-2 text-xs"
-                  aria-label="AI Curation Focus"
-                >
-                  <option value="hook">Strong Hooks &amp; Emotional Peaks</option>
-                  <option value="story">Complete Narrative Arc (Storytelling)</option>
-                  <option value="humor">Spontaneous Reactions &amp; Humor</option>
-                </CustomSelect>
-              </div>
-            </div>
-
-            {/* Topic Focus / Keyword Input (Optional) */}
-            <div className="mb-4">
-              <label className="block text-[11px] font-mono font-semibold uppercase text-[#64748b] mb-1.5 flex items-center justify-between">
-                <span>Topic Focus / Keyword (Optional)</span>
-                <span className="text-[10px] text-[#0284c7] font-sans font-medium lowercase">ai context guide</span>
-              </label>
-              <input
-                type="text"
-                value={topicFocus}
-                onChange={(e) => setTopicFocus(e.target.value)}
-                placeholder="Contoh: Halda nanya dokter soal micin, bahaya MSG, mitos micin"
-                className="w-full bg-white border border-[#0f172a]/[0.08] focus:border-[#0284c7] focus:ring-1 focus:ring-[#0284c7] rounded-lg px-3 py-2 text-xs text-[#0f172a] placeholder-[#94a3b8] outline-none shadow-sm transition-all"
-              />
-              <p className="text-[10px] text-[#64748b] mt-1">
-                Membantu Whisper dan LLM fokus pada inti bahasan &amp; menyaring obrolan pembuka (basa-basi).
-              </p>
-            </div>
 
             {/* Terms Confirmation Checkbox */}
             <div className="bg-[#0f172a]/[0.02] border border-[#0f172a]/[0.08] rounded-xl p-3.5 mb-4">
@@ -1226,7 +1427,7 @@ export default function ClipGeneratorStudio({
                   onClick={() => {
                     const next = !autoSaveEnabled;
                     setAutoSaveEnabled(next);
-                    showToast(next ? 'Auto-save aktif: URL & preferensi tersimpan.' : 'Auto-save dinonaktifkan.');
+                    showToast(next ? 'Auto-save enabled: URL & preferences saved.' : 'Auto-save disabled.');
                   }}
                   className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                     autoSaveEnabled ? 'bg-[#0284c7]' : 'bg-slate-300'
@@ -1240,10 +1441,10 @@ export default function ClipGeneratorStudio({
                 </button>
                 <div className="min-w-0">
                   <span className="block text-xs font-semibold text-[#0f172a] leading-tight">
-                    Ingat Pengaturan
+                    Remember Preferences
                   </span>
                   <span className="block text-[10px] text-[#64748b] leading-tight">
-                    {autoSaveEnabled ? 'Auto-save draft aktif' : 'Draft tidak disimpan'}
+                    {autoSaveEnabled ? 'Auto-save draft active' : 'Draft not saved'}
                   </span>
                 </div>
               </div>
@@ -1297,18 +1498,19 @@ export default function ClipGeneratorStudio({
                     clipLength,
                     clipTone,
                     topicFocus,
+                    activeHypitBlueprint,
                     updatedAt: Date.now()
                   };
                   localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(draft));
-                  showToast('Draft pengaturan berhasil disimpan!');
+                  showToast('Draft settings saved successfully!');
                 } catch (_) {
-                  showToast('Gagal menyimpan draft.');
+                  showToast('Failed to save draft.');
                 }
                 setTimeout(() => onBack && onBack(), 700);
               }}
               className="w-full py-2.5 px-4 bg-white border border-[#0f172a]/[0.08] hover:border-[#0284c7]/40 text-[#64748b] hover:text-[#0f172a] font-semibold text-xs rounded-xl transition-colors cursor-pointer"
             >
-              Simpan Sebagai Draft
+              Save as Draft
             </button>
           </div>
         </div>
@@ -1320,6 +1522,48 @@ export default function ClipGeneratorStudio({
           {toast}
         </div>
       )}
+
+      {/* Hypit SVML AI Video Clone Modal */}
+      <HypitCloneModal
+        isOpen={isHypitOpen}
+        onClose={() => setIsHypitOpen(false)}
+        onApplyToStudio={(data) => {
+          setActiveHypitBlueprint(data.parsed);
+          const bpTitle = data.parsed?.meta?.title || 'SVML Blueprint';
+          if (bpTitle) {
+            setTopicFocus(bpTitle);
+          }
+          // 1. Synchronize Caption Preset from Blueprint
+          const capPreset = (data.parsed?.caption?.preset || '').toLowerCase();
+          if (capPreset.includes('glow') || capPreset.includes('impact') || capPreset.includes('cyan')) {
+            handleCaptionPresetChange('impact');
+          } else if (capPreset.includes('minimalist') || capPreset.includes('clean') || capPreset.includes('nordic')) {
+            handleCaptionPresetChange('minimalist');
+          } else {
+            handleCaptionPresetChange('kinetic');
+          }
+          // 2. Synchronize Target Duration
+          const dur = Number(data.parsed?.meta?.duration) || 30;
+          if (dur <= 30) {
+            setClipLength('15-30');
+          } else if (dur <= 60) {
+            setClipLength('30-60');
+          } else {
+            setClipLength('60-90');
+          }
+          // 3. Set Curation Focus to Hook & ensure Auto Hook headline
+          setClipTone('hook');
+          setAutoHook(true);
+          if (bpTitle.toLowerCase().includes('rank') || bpTitle.toLowerCase().includes('top')) {
+            setAutoHookStyle('yellow');
+          } else if (bpTitle.toLowerCase().includes('problem') || bpTitle.toLowerCase().includes('solution')) {
+            setAutoHookStyle('classic');
+          } else {
+            setAutoHookStyle('outline_yellow');
+          }
+          showToast(`Hypit blueprint '${bpTitle}' applied! Captions & duration synchronized.`);
+        }}
+      />
     </div>
   );
 }

@@ -4428,7 +4428,9 @@ async def preview_dynamic_subtitles(req: SubtitleRequest, request: Request):
         border_width=req.border_width, uppercase=req.uppercase,
         bg_color=req.bg_color, bg_opacity=req.bg_opacity,
         split_ranges=layout_ranges.split_ranges(recorded_layouts),
-        side_punch_ranges=layout_ranges.side_punch_ranges(recorded_layouts))
+        side_punch_ranges=layout_ranges.side_punch_ranges(recorded_layouts),
+        style_mode=("multi_style" if getattr(req, "effect", "dynamic") == "multi_style" else "dynamic"),
+        video_path=path)
 
 
 @app.get("/api/clip/{job_id}/{clip_index}/transcript")
@@ -5464,7 +5466,7 @@ async def add_subtitles(req: SubtitleRequest, request: Request):
             loop = asyncio.get_event_loop()
             success = await loop.run_in_executor(None, run_transcribe_srt)
         elif is_karaoke:
-            success = generate_ass(sub_transcript, sub_start, sub_end, srt_path, **karaoke_opts)
+            success = generate_ass(sub_transcript, sub_start, sub_end, srt_path, video_path=input_path, **karaoke_opts)
         else:
             success = generate_srt(sub_transcript, sub_start, sub_end, srt_path)
 

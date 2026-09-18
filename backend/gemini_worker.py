@@ -7,7 +7,7 @@ from typing import List, Optional
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types as genai_types
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from clip_selection import (clip_count_targets, clip_duration_bounds,
                             lookup_model_prices)
@@ -44,6 +44,7 @@ class DetailClipModel(BaseModel):
     video_description_for_instagram: str
     video_title_for_youtube_short: str
     viral_hook_text: str
+    punchlines: List[float] = Field(default_factory=list)
 
 
 class DetailResponse(BaseModel):
@@ -403,6 +404,10 @@ BOUNDARY EVIDENCE (CRITICAL):
   before the clip ends.
 - `complete_thought`: true only when hook, required context, and payoff are all
   inside the proposed boundaries. Return only clips where this is true.
+- `punchlines`: 4-10 timestamps in absolute source seconds for the strongest
+  spoken hooks, punchlines, numbers, reveals, conclusions, or topic turns.
+  Place each timestamp on the first word of that moment, keep them at least
+  5 seconds apart, and keep every timestamp inside this clip's start/end.
 
 TRANSCRIPT_LANGUAGE: {language}
 VIDEO_DURATION_SECONDS: {video_duration}
@@ -425,7 +430,8 @@ Return only:
       "video_description_for_tiktok": "<description + hashtags>",
       "video_description_for_instagram": "<description + hashtags>",
       "video_title_for_youtube_short": "<title max 100 chars>",
-      "viral_hook_text": "<short overlay; 5-8 words; max 10 words/60 chars; exactly 1 emoji>"
+      "viral_hook_text": "<short overlay; 5-8 words; max 10 words/60 chars; exactly 1 emoji>",
+      "punchlines": [<absolute source seconds>, ...]
     }}
   ]
 }}

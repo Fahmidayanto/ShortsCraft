@@ -26,6 +26,8 @@ export const SUBTITLE_FONTS: Record<string, string> = {
   Helvetica: "Helvetica, Arial, sans-serif",
   Georgia: "Georgia, 'Times New Roman', serif",
   "Courier New": "'Courier New', Courier, monospace",
+  Poppins: "'Poppins', 'Arial Black', sans-serif",
+  "Cherry Bomb One": "'Cherry Bomb One', 'Comic Sans MS', cursive",
 };
 
 export function getFontStack(fontFamily: string): string {

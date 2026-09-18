@@ -483,8 +483,8 @@ def add_hook_to_video(video_path, text, output_path, position="top", font_scale=
              # Bottom 20% mark (approx)
              overlay_y = int(video_height * 0.70)
         else:
-             # Top 20% mark
-             overlay_y = int(video_height * 0.20)
+             # Top safe zone (above speaker head in 9:16 vertical video)
+             overlay_y = int(video_height * 0.07)
         
         # 4. FFmpeg Command
         print(f"🎬 Overlaying hook: '{text}' at {overlay_x},{overlay_y}")

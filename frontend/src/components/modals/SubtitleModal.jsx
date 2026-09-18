@@ -49,6 +49,7 @@ const POSITION_OPTIONS = [
 // Ready-made caption looks burned server-side as karaoke ASS (word highlight):
 // dimmed base text + strong active word, optional glow/pop/box effect.
 const CAPTION_PRESETS = [
+    { id: 'multi_style', label: 'Multi-Style', style: 'karaoke', effect: 'multi_style', highlightColor: '#82FF00', baseOpacity: 1.0, uppercase: true, fontName: 'Poppins', borderWidth: 4, fontSize: 46 },
     { id: 'dynamic', label: 'Dynamic', style: 'karaoke', effect: 'dynamic', highlightColor: '#F8FF62', baseOpacity: 1, uppercase: false, fontName: 'Arial', borderWidth: 2, fontSize: 44 },
     { id: 'tiktok',  label: 'TikTok',     style: 'karaoke', effect: 'none', highlightColor: '#FE2C55', baseOpacity: 0.75, uppercase: false, fontName: 'Verdana', borderWidth: 2, fontSize: 44 },
     { id: 'reels',   label: 'Reels',      style: 'karaoke', effect: 'none', highlightColor: '#E1306C', baseOpacity: 0.7,  uppercase: false, fontName: 'Verdana', borderWidth: 2, fontSize: 40 },
@@ -59,7 +60,6 @@ const CAPTION_PRESETS = [
     { id: 'karaoke', label: 'Karaoke',    style: 'karaoke', effect: 'none', highlightColor: '#FF6B6B', baseOpacity: 0.6,  uppercase: false, fontName: 'Verdana', borderWidth: 2, fontSize: 42 },
     { id: 'minimal', label: 'Minimal',    style: 'karaoke', effect: 'none', highlightColor: '#FFFFFF', baseOpacity: 0.65, uppercase: false, fontName: 'Arial',   borderWidth: 1, fontSize: 32 },
     { id: 'beast',   label: 'Beast',      style: 'karaoke', effect: 'pop',  highlightColor: '#FFD700', baseOpacity: 1.0,  uppercase: true,  fontName: 'Impact',  borderWidth: 3, fontSize: 48 },
-    { id: 'boxed',   label: 'Boxed',      style: 'karaoke', effect: 'box',  highlightColor: '#7C3AED', baseOpacity: 0.85, uppercase: false, fontName: 'Verdana', borderWidth: 2, fontSize: 42 },
     { id: 'classic', label: 'Classic',    style: 'classic', effect: 'none', highlightColor: '#FFD700', baseOpacity: 1.0,  uppercase: false, fontName: 'Verdana', borderWidth: 2, fontSize: 40 },
 ];
 
@@ -88,6 +88,7 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
     const [uppercase, setUppercase] = useState(false);
     const [activePreset, setActivePreset] = useState('dynamic');
     const [dynamicPreview, setDynamicPreview] = useState(null);
+    const dynamicEffect = effect === 'dynamic' || effect === 'multi_style';
 
     const applyPreset = (p) => {
         setActivePreset(p.id);
@@ -141,11 +142,11 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
         return () => controller.abort();
     }, [isOpen, jobId, clipIndex]);
 
-    const dynamicRequest = effect === 'dynamic' && captions.length ? JSON.stringify({
+    const dynamicRequest = dynamicEffect && captions.length ? JSON.stringify({
         job_id: jobId, clip_index: clipIndex, input_filename: inputFilename,
         words: captions, position, font_size: fontSize, font_name: fontName,
         font_color: fontColor, highlight_color: highlightColor, border_color: borderColor,
-        border_width: borderWidth, uppercase, bg_color: bgColor, bg_opacity: bgOpacity,
+        border_width: borderWidth, uppercase, bg_color: bgColor, bg_opacity: bgOpacity, effect,
     }) : null;
     useEffect(() => {
         if (!isOpen || !dynamicRequest) return;
@@ -156,7 +157,7 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: dynamicRequest, signal: controller.signal,
                 });
-                if (!response.ok) throw new Error('Preview subtitle belum tersedia. Buka ulang editor untuk mencoba lagi.');
+                if (!response.ok) throw new Error('Subtitle preview not available. Reopen the editor to try again.');
                 const plan = await response.json();
                 if (!controller.signal.aborted) setDynamicPreview({ key: dynamicRequest, plan });
             } catch (error) {
@@ -167,7 +168,7 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
     }, [isOpen, dynamicRequest]);
     const dynamicPlan = dynamicPreview?.key === dynamicRequest ? dynamicPreview.plan : null;
     const dynamicError = dynamicPreview?.key === dynamicRequest ? dynamicPreview.error : null;
-    const dynamicPending = effect === 'dynamic' && !dynamicPlan;
+    const dynamicPending = dynamicEffect && !dynamicPlan;
 
     // When user edits text, redistribute words across original timestamps
     const handleTextEdit = (newText) => {
@@ -195,7 +196,7 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
 
     // Build subtitle config for Remotion
     const subtitleConfig = {
-        ...(effect === 'dynamic' && dynamicPlan ? { dynamicPlan } : {}),
+        ...(dynamicEffect && dynamicPlan ? { dynamicPlan } : {}),
         captions,
         position,
         style: {
@@ -257,7 +258,7 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
                         <RemotionPreview
                             videoUrl={videoUrl}
                             durationInSeconds={durationSec}
-                            subtitles={effect === 'dynamic' && !dynamicPlan ? null : subtitleConfig}
+                            subtitles={dynamicEffect && !dynamicPlan ? null : subtitleConfig}
                             width={dynamicPlan?.width || 1080}
                             height={dynamicPlan?.height || 1920}
                             hook={existingHook || null}
@@ -301,14 +302,19 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
                                     </button>
                                 ))}
                             </div>
-                            {effect === 'dynamic' && (
+                            {dynamicEffect && (
                                 <p className="text-xs text-muted mt-2" role="status">
                                     {dynamicError || (!captionsLoading && !captions.length
-                                        ? 'Transkrip belum tersedia. Subtitle Dynamic membutuhkan kata dan waktu ucapan.'
-                                        : dynamicPending ? 'Menyiapkan variasi subtitle…' : 'Gaya berganti per frasa: susunan bertingkat, kata besar, garis bawah, dan badge angka.')}
+                                        ? 'Transcript not yet available. Dynamic subtitles require words and speech timing.'
+                                        : dynamicPending ? 'Preparing subtitle variations…' : 'Styles rotate per phrase: stacked layout, punchy words, underlines, and number badges.')}
                                 </p>
                             )}
-                            {style === 'karaoke' && effect !== 'dynamic' && (
+                            {effect === 'multi_style' && (
+                                <p className="text-xs text-muted mt-2" role="status">
+                                    Auto-rotates through Beast Neon, Extrude 3D, Comic Bubble, and Cyber Glitch across phrases.
+                                </p>
+                            )}
+                            {style === 'karaoke' && !dynamicEffect && (
                                 <div className="mt-3 space-y-3 animate-fade">
                                     <div className="flex items-center justify-between">
                                         <span className="readout">UPPERCASE</span>
@@ -347,7 +353,7 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
                         </div>
 
                         {/* Animation Style (new) */}
-                        {effect !== 'dynamic' && <div>
+                        {!dynamicEffect && <div>
                             <p className="eyebrow mb-2">Animation</p>
                             <SegmentedControl
                                 options={ANIMATION_OPTIONS}
@@ -528,7 +534,7 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
                                 style, effect, baseOpacity, uppercase, highlightColor,
                                 // Remotion data
                                 remotion: useRemotionPreview ? subtitleConfig : null,
-                                captions: textEdited || effect === 'dynamic' ? captions : null,
+                                captions: textEdited || dynamicEffect ? captions : null,
                             };
                             const bulkRunning = bulkProgress?.running;
                             return (

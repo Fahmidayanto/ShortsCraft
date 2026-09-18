@@ -18,10 +18,38 @@ export class QuotaError extends Error {
   }
 }
 
+// Sanitize header string to ensure strict ByteString / ISO-8859-1 compliance (0x00 - 0xFF)
+export function sanitizeHeaderString(val) {
+  if (val == null) return '';
+  return String(val).replace(/[^\x00-\xFF]/g, '').trim();
+}
+
+export function buildSafeHeaders(rawHeaders = {}) {
+  const safe = new Headers();
+  if (!rawHeaders) return safe;
+
+  const entries = rawHeaders instanceof Headers
+    ? Array.from(rawHeaders.entries())
+    : Array.isArray(rawHeaders)
+      ? rawHeaders
+      : Object.entries(rawHeaders);
+
+  for (const [key, val] of entries) {
+    if (key && val != null) {
+      const cleanKey = String(key).replace(/[^\x21-\x7E]/g, '');
+      const cleanVal = sanitizeHeaderString(val);
+      if (cleanKey && cleanVal) {
+        safe.set(cleanKey, cleanVal);
+      }
+    }
+  }
+  return safe;
+}
+
 // Drop-in fetch wrapper. Always attaches the bearer token when present.
 export async function apiFetch(path, options = {}) {
-  const headers = new Headers(options.headers || {});
-  const token = getToken();
+  const headers = buildSafeHeaders(options.headers || {});
+  const token = sanitizeHeaderString(getToken());
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
   const res = await fetch(getApiUrl(path), { credentials: 'include', ...options, headers });

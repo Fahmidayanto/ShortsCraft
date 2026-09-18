@@ -87,10 +87,12 @@ class DetailClipContractTest(unittest.TestCase):
             video_description_for_instagram="Description",
             video_title_for_youtube_short="Title",
             viral_hook_text="Lu belum ketinggalan",
+            punchlines=[12.5, 24.0],
         )
 
         self.assertTrue(clip.complete_thought)
         self.assertEqual(clip.closing_quote, "Lu masih belum ketinggalan.")
+        self.assertEqual(clip.punchlines, [12.5, 24.0])
 
     def test_detail_prompt_prioritizes_complete_thought_over_clip_count(self):
         prompt = gemini_worker.DETAIL_PROMPT_TEMPLATE
@@ -102,6 +104,9 @@ class DetailClipContractTest(unittest.TestCase):
         self.assertIn("quality and completeness", prompt.lower())
         self.assertIn("skip", prompt.lower())
         self.assertIn("exactly 1 relevant emoji", normalized_prompt)
+        self.assertIn("punchlines", prompt)
+        self.assertIn("absolute source seconds", normalized_prompt)
+        self.assertIn("5 seconds apart", normalized_prompt)
 
 
 if __name__ == "__main__":

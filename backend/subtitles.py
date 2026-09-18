@@ -3,6 +3,17 @@ import re
 import subprocess
 import sys
 
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+if hasattr(sys.stderr, "reconfigure"):
+    try:
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 from ffmpeg_utils import (video_encode_args, escape_filter_value, QUALITY,
                           METADATA_SCRUB)
 
@@ -144,7 +155,7 @@ def generate_srt_from_video(video_path, output_path, max_chars=20, max_duration=
     cap.release()
 
     if style == "karaoke":
-        return generate_ass(transcript, 0, duration, output_path, max_chars, max_duration, **style_opts)
+        return generate_ass(transcript, 0, duration, output_path, max_chars, max_duration, video_path=video_path, **style_opts)
     return generate_srt(transcript, 0, duration, output_path, max_chars, max_duration)
 
 
@@ -247,9 +258,27 @@ AUTO_CAPTION_STYLE = {
     "max_duration": 1.4,
 }
 
+MULTI_STYLE_CAPTION_STYLE = {
+    "style": "karaoke",
+    "alignment": "bottom",
+    "font_name": "Poppins",
+    "font_size": 46,
+    "font_color": "#FFFFFF",
+    "highlight_color": "#82FF00",
+    "border_color": "#000000",
+    "border_width": 4,
+    "effect": "multi_style",
+    "base_opacity": 1.0,
+    "uppercase": True,
+    "max_chars": 16,
+    "max_duration": 1.4,
+}
+
 CAPTION_PRESETS = {
     "kinetic": AUTO_CAPTION_STYLE,
     "dynamic": AUTO_CAPTION_STYLE,
+    "multi_style": MULTI_STYLE_CAPTION_STYLE,
+    "multi-style": MULTI_STYLE_CAPTION_STYLE,
     "minimalist": {
         "style": "karaoke",
         "alignment": "bottom",
@@ -343,7 +372,7 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
                  highlight_color="#FFD700", bg_color="#000000", bg_opacity=0.0,
                  effect="none", base_opacity=1.0, uppercase=False,
                  margin_v=SAFE_MARGIN_V, split_ranges=None, side_punch_ranges=None,
-                 canvas_width=1080, canvas_height=1920):
+                 canvas_width=1080, canvas_height=1920, video_path=None):
     """
     Generates a karaoke-style ASS file: each block is shown like the SRT path,
     but the currently spoken word is rendered in highlight_color (modern
@@ -355,7 +384,7 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
     base_opacity: opacity of the non-active words — dimmed base text is the
     modern captioneer look (e.g. 0.4).
     """
-    if effect == "dynamic":
+    if effect in ("dynamic", "multi_style"):
         from dynamic_captions import build_dynamic_plan, write_dynamic_ass
         plan = build_dynamic_plan(
             transcript, clip_start, clip_end, width=canvas_width, height=canvas_height,
@@ -363,7 +392,8 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
             font_color=font_color, highlight_color=highlight_color,
             border_color=border_color, border_width=border_width, uppercase=uppercase,
             bg_color=bg_color, bg_opacity=bg_opacity, split_ranges=split_ranges,
-            side_punch_ranges=side_punch_ranges)
+            side_punch_ranges=side_punch_ranges, style_mode=effect,
+            video_path=video_path)
         return write_dynamic_ass(plan, output_path)
     blocks = _collect_word_blocks(transcript, clip_start, clip_end, max_chars, max_duration)
     if not blocks:
@@ -619,7 +649,7 @@ def burn_subtitles(video_path, srt_path, output_path, alignment=2, fontsize=16,
         output_path
     ]
 
-    _log(f"🎬 Burning subtitles: {' '.join(cmd)}")
+    _log("🎬 Burning subtitles...")
     result = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
     if result.returncode != 0:
