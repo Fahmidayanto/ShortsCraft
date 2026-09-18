@@ -147,3 +147,4 @@ Add to your `mcp_config.json`:
 ## 📄 License
 
 Distributed under the MIT License. See `LICENSE` for more information.
+
