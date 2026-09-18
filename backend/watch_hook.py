@@ -35,12 +35,22 @@ def auto_curate_hypit_clip(output_dir: str):
     if os.path.exists(ov_path) or not os.path.exists(tr_path):
         return
     
-    # 1. Read studio parameters from environment
-    target_clips = int(os.environ.get("CLIP_TARGET_MIN") or os.environ.get("CLIP_TARGET_MAX") or "1")
-    min_secs = float(os.environ.get("CLIP_MIN_SECONDS") or "60.0")
-    max_secs = float(os.environ.get("CLIP_MAX_SECONDS") or "90.0")
-    topic_focus = os.environ.get("TOPIC_FOCUS", "").strip()
-    curation_focus = os.environ.get("CURATION_FOCUS", "").strip()
+    try:
+        with open(tr_path, "r", encoding="utf-8") as trf:
+            tr_data = json.load(trf)
+    except Exception:
+        return
+    segments = tr_data.get("segments", [])
+    if not segments:
+        return
+
+    # 1. Read studio parameters prioritizing tr_data
+    target_clips = int(tr_data.get("target_clips") or os.environ.get("CLIP_TARGET_MIN") or os.environ.get("CLIP_TARGET_MAX") or 3)
+    min_secs = float(tr_data.get("min_seconds") or os.environ.get("CLIP_MIN_SECONDS") or 60.0)
+    max_secs = float(tr_data.get("max_seconds") or os.environ.get("CLIP_MAX_SECONDS") or 90.0)
+    topic_focus = tr_data.get("topic_focus") if tr_data.get("topic_focus") is not None else os.environ.get("TOPIC_FOCUS", "").strip()
+    curation_focus = tr_data.get("curation_focus") if tr_data.get("curation_focus") is not None else os.environ.get("CURATION_FOCUS", "").strip()
+    lang = tr_data.get("language") or "id"
 
     blueprint_title = ""
     bp_data = {}
@@ -80,16 +90,11 @@ def auto_curate_hypit_clip(output_dir: str):
     is_problem_solution = any(k in bp_text_check for k in ["problem", "solution", "solusi", "masalah"])
 
     # Target duration adjustment:
-    # Jika blueprint meta duration <= 35, gunakan target durasi kompak (25-35 detik), jangan dipaksa 60-90 detik.
-    if (bp_duration is not None and bp_duration <= 35) or (is_problem_solution and bp_duration is None):
+    # Durasi yang dipilih user di Studio (min_secs & max_secs) selalu dipatuhi.
+    # Hanya jika bp_duration <= 35 dan user tidak menentukan min_seconds eksplisit, gunakan target durasi kompak (25-35 detik).
+    if bp_duration is not None and bp_duration <= 35 and not tr_data.get("min_seconds"):
         min_secs = 25.0
         max_secs = 35.0
-
-    with open(tr_path, "r", encoding="utf-8") as trf:
-        tr_data = json.load(trf)
-    segments = tr_data.get("segments", [])
-    if not segments:
-        return
 
     # Helper to find a continuous segment window that fulfills [min_secs, max_secs]
     def extract_window(start_idx, title_label, default_hook_emoji="🔥"):
@@ -140,7 +145,7 @@ def auto_curate_hypit_clip(output_dir: str):
         window_transcript_text = " ".join(window_segs)
 
         captions = marketing_campaign.generate_platform_captions_llm(
-            clean_title, hook_text, transcript_text=window_transcript_text, blueprint_desc=topic_focus or blueprint_title, language="id"
+            clean_title, hook_text, transcript_text=window_transcript_text, blueprint_desc=topic_focus or blueprint_title, language=lang
         )
 
         yt_title = captions.get("video_title_for_youtube_short")
@@ -264,51 +269,86 @@ def auto_curate_hypit_clip(output_dir: str):
 
     scored_starts.sort(key=lambda x: x[0], reverse=True)
 
+    def is_overlapping(start: float, end: float, ranges: list) -> bool:
+        for r_start, r_end in ranges:
+            if max(start, r_start) < min(end, r_end):
+                return True
+            if abs(start - r_start) < min_secs:
+                return True
+        return False
+
+    base_title = blueprint_title or ("Solusi & Kunci Utama" if is_problem_solution else "Viral Hook Highlight")
     clips_to_submit = []
     used_ranges = []
 
+    # 1. Primary extraction from scored starts
     for score, s_idx in scored_starts:
         if len(clips_to_submit) >= target_clips:
             break
-        # Avoid overlapping with already selected windows
         s_time = round(segments[s_idx].get("start", 0.0), 2)
-        if any(abs(s_time - ur[0]) < min_secs for ur in used_ranges):
+        if is_overlapping(s_time, s_time + min_secs, used_ranges):
             continue
 
-        title_label = blueprint_title or ("Solusi & Kunci Utama" if is_problem_solution else "Viral Hook Highlight")
+        title_label = f"{base_title} - Part {len(clips_to_submit) + 1}" if target_clips > 1 else base_title
         clip = extract_window(s_idx, title_label, "💡" if is_problem_solution else "🔥")
         if clip:
-            clips_to_submit.append(clip)
-            used_ranges.append((clip["start"], clip["end"]))
+            if not is_overlapping(clip["start"], clip["end"], used_ranges):
+                clips_to_submit.append(clip)
+                used_ranges.append((clip["start"], clip["end"]))
 
-    # Dynamic fallback: avoid unconditionally defaulting to second 0
+    # 2. If len(clips_to_submit) < target_clips, search subsequent non-overlapping segments throughout the video
+    if len(clips_to_submit) < target_clips:
+        for idx, seg in enumerate(segments):
+            if len(clips_to_submit) >= target_clips:
+                break
+            s_time = round(seg.get("start", 0.0), 2)
+            if video_end_time - s_time < min_secs * 0.5:
+                continue
+            if is_overlapping(s_time, s_time + min_secs, used_ranges):
+                continue
+
+            seg_text = (seg.get("text") or "").strip()
+            if len(seg_text.split()) < 4 and idx + 1 < len(segments):
+                continue
+
+            title_label = f"{base_title} - Part {len(clips_to_submit) + 1}" if target_clips > 1 else base_title
+            clip = extract_window(idx, title_label, "💡" if is_problem_solution else "🔥")
+            if clip:
+                if not is_overlapping(clip["start"], clip["end"], used_ranges):
+                    clips_to_submit.append(clip)
+                    used_ranges.append((clip["start"], clip["end"]))
+
+    # 3. Final relaxation if still under target_clips
+    if len(clips_to_submit) < target_clips:
+        for idx, seg in enumerate(segments):
+            if len(clips_to_submit) >= target_clips:
+                break
+            s_time = round(seg.get("start", 0.0), 2)
+            if is_overlapping(s_time, s_time + min_secs, used_ranges):
+                continue
+
+            title_label = f"{base_title} - Part {len(clips_to_submit) + 1}" if target_clips > 1 else base_title
+            clip = extract_window(idx, title_label, "💡" if is_problem_solution else "🔥")
+            if clip:
+                if not is_overlapping(clip["start"], clip["end"], used_ranges):
+                    clips_to_submit.append(clip)
+                    used_ranges.append((clip["start"], clip["end"]))
+
+    # 4. Ultimate fallback if no clip was found at all
     if not clips_to_submit:
-        chosen_fallback_idx = None
-        if is_problem_solution:
-            # Search for any segment with actionable/directive words, preferably after intro (>30s)
-            for f_idx, f_seg in enumerate(segments):
-                f_time = f_seg.get("start", 0.0)
-                f_txt = (f_seg.get("text") or "").lower()
-                if f_time >= 30.0 and any(w in f_txt for w in ["cara", "solusi", "tips", "harus", "bisa", "lakukan", "coba", "mulai"]):
-                    chosen_fallback_idx = f_idx
-                    break
-        
-        if chosen_fallback_idx is None:
-            for f_idx, f_seg in enumerate(segments):
-                if len((f_seg.get("text") or "").split()) >= 6:
-                    chosen_fallback_idx = f_idx
-                    break
-
-        if chosen_fallback_idx is None:
-            chosen_fallback_idx = 0
-
-        title_label = blueprint_title or ("Solusi & Kunci Utama" if is_problem_solution else "Viral Hook Highlight")
-        clip_fallback = extract_window(chosen_fallback_idx, title_label, "💡" if is_problem_solution else "🔥")
+        title_label = f"{base_title} - Part 1" if target_clips > 1 else base_title
+        clip_fallback = extract_window(0, title_label, "💡" if is_problem_solution else "🔥")
         if clip_fallback:
             clips_to_submit.append(clip_fallback)
 
     # Strictly enforce user target_clips count
     clips_to_submit = clips_to_submit[:target_clips]
+
+    # Ensure dynamic numbering if target_clips > 1
+    if target_clips > 1:
+        for i, c in enumerate(clips_to_submit):
+            if " - Part " not in c.get("title", ""):
+                c["title"] = f"{c.get('title', base_title)} - Part {i + 1}"
 
     try:
         import agent_hook

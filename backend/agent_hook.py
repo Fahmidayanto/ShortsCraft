@@ -24,13 +24,54 @@ if hasattr(sys.stderr, "reconfigure"):
 LATEST_HOOK_FILE = os.path.join("output", "latest_agent_hook.json")
 
 
-def publish_transcript_hook(output_dir: str, transcript: Dict[str, Any], duration: float, video_title: str = "") -> str:
+def publish_transcript_hook(
+    output_dir: str,
+    transcript: Dict[str, Any],
+    duration: float,
+    video_title: str = "",
+    target_clips: Optional[int] = None,
+    min_seconds: Optional[float] = None,
+    max_seconds: Optional[float] = None,
+    topic_focus: Optional[str] = None,
+    curation_focus: Optional[str] = None,
+    language: Optional[str] = None,
+) -> str:
     """Save transcript metadata for local AI agent inspection."""
     os.makedirs(output_dir, exist_ok=True)
     os.makedirs("output", exist_ok=True)
 
     job_id = os.path.basename(output_dir)
     target_path = os.path.join(output_dir, "agent_transcript_ready.json")
+
+    if target_clips is None:
+        target_clips = int(os.environ.get("CLIP_TARGET_MIN") or os.environ.get("CLIP_TARGET_MAX") or 3)
+    else:
+        target_clips = int(target_clips)
+
+    if min_seconds is None:
+        min_seconds = float(os.environ.get("CLIP_MIN_SECONDS") or 60.0)
+    else:
+        min_seconds = float(min_seconds)
+
+    if max_seconds is None:
+        max_seconds = float(os.environ.get("CLIP_MAX_SECONDS") or 90.0)
+    else:
+        max_seconds = float(max_seconds)
+
+    if topic_focus is None:
+        topic_focus = os.environ.get("TOPIC_FOCUS", "").strip()
+    else:
+        topic_focus = str(topic_focus).strip()
+
+    if curation_focus is None:
+        curation_focus = os.environ.get("CURATION_FOCUS", "").strip()
+    else:
+        curation_focus = str(curation_focus).strip()
+
+    if language is None:
+        language = os.environ.get("WHISPER_LANGUAGE", "id").strip()
+    else:
+        language = str(language).strip()
 
     summary_segments = []
     for seg in transcript.get("segments", []):
@@ -45,6 +86,12 @@ def publish_transcript_hook(output_dir: str, transcript: Dict[str, Any], duratio
         "video_title": video_title or "Source Video",
         "duration": duration,
         "segment_count": len(summary_segments),
+        "target_clips": target_clips,
+        "min_seconds": min_seconds,
+        "max_seconds": max_seconds,
+        "topic_focus": topic_focus,
+        "curation_focus": curation_focus,
+        "language": language,
         "timestamp": time.time(),
         "transcript_file": target_path,
         "output_dir": os.path.abspath(output_dir),
@@ -62,6 +109,12 @@ def publish_transcript_hook(output_dir: str, transcript: Dict[str, Any], duratio
             json.dump({
                 "job_id": job_id,
                 "video_title": video_title,
+                "target_clips": target_clips,
+                "min_seconds": min_seconds,
+                "max_seconds": max_seconds,
+                "topic_focus": topic_focus,
+                "curation_focus": curation_focus,
+                "language": language,
                 "output_dir": os.path.abspath(output_dir),
                 "transcript_file": os.path.abspath(target_path),
                 "override_file": os.path.abspath(os.path.join(output_dir, "agent_clips_override.json")),

@@ -676,38 +676,27 @@ export default function StudioClip({
         <div className="studio-heading"><Scissors size={22} /><div><h1>Studio Clip<span>.</span></h1><p>{workspaceName}</p></div></div>
 
         <div className="studio-actions">
-
-          {busy ? (
-            <button className="studio-button" onClick={cancel} disabled={!jobId || cancelling}>
-              <Square size={14} />{cancelling ? 'Menghentikan…' : 'Hentikan'}
+          {status === 'error' && onRetry && (
+            <button
+              type="button"
+              className="studio-button !bg-[#0284c7] hover:!bg-[#0369a1] text-white font-bold"
+              onClick={onRetry}
+            >
+              <RefreshCw size={14} />
+              <span>Retry</span>
             </button>
-          ) : (
-            <>
-              {status === 'error' && onRetry && (
-                <button
-                  type="button"
-                  className="studio-button !bg-[#0284c7] hover:!bg-[#0369a1] text-white font-bold"
-                  onClick={onRetry}
-                >
-                  <RefreshCw size={14} />
-                  <span>Retry</span>
-                </button>
-              )}
-              <button className="studio-button" onClick={onReset}>
-                <RefreshCw size={14} />
-                <span>{status === 'error' ? 'Change settings' : 'New video'}</span>
-              </button>
-            </>
           )}
-
-          {rankedClips.length > 1 && !busy && <button className="studio-button" onClick={onSchedule}><Calendar size={14} />Schedule</button>}
-
-          <button className="studio-button studio-primary" onClick={onDownloadAll} disabled={!jobId || !rankedClips.length || busy || downloadingAll}>
-
-            {downloadingAll ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}{downloadingAll ? 'Downloading…' : 'Export all'}
-
-          </button>
-
+          {!busy && (
+            <button className="studio-button" onClick={onReset}>
+              <RefreshCw size={14} />
+              <span>{status === 'error' ? 'Change settings' : 'New video'}</span>
+            </button>
+          )}
+          {rankedClips.length > 1 && !busy && (
+            <button className="studio-button" onClick={onSchedule}>
+              <Calendar size={14} />Schedule
+            </button>
+          )}
         </div>
 
       </header>
@@ -912,16 +901,26 @@ export default function StudioClip({
 
           {actionError && <p className="studio-error" role="alert">{actionError}</p>}
 
-          <div className="studio-tabs" aria-label="Preview view">
+          <div className="flex items-center justify-between gap-3 mb-3.5 flex-wrap">
+            <div className="studio-tabs !mb-0" aria-label="Preview view">
+              <button aria-pressed={view === 'source'} onClick={() => switchView('source')}>
+                {noSource && !sourceUrl ? 'Source (Archived)' : 'Source'}
+              </button>
+              <button aria-pressed={view === 'clip'} onClick={() => switchView('clip')} disabled={!selected}>
+                Preview clip{selected ? ` ${selected.index + 1}` : ''}
+              </button>
+            </div>
 
-            <button aria-pressed={view === 'source'} onClick={() => switchView('source')}>
-              {noSource && !sourceUrl ? 'Source (Archived)' : 'Source'}
-            </button>
-
-            <button aria-pressed={view === 'clip'} onClick={() => switchView('clip')} disabled={!selected}>
-              Preview clip{selected ? ` ${selected.index + 1}` : ''}
-            </button>
-
+            <div className="flex items-center gap-2 shrink-0 ml-auto">
+              {busy && (
+                <button className="studio-button" onClick={cancel} disabled={!jobId || cancelling}>
+                  <Square size={14} />{cancelling ? 'Menghentikan…' : 'Hentikan'}
+                </button>
+              )}
+              <button className="studio-button studio-primary" onClick={onDownloadAll} disabled={!jobId || !rankedClips.length || busy || downloadingAll}>
+                {downloadingAll ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}{downloadingAll ? 'Downloading…' : 'Export all'}
+              </button>
+            </div>
           </div>
 
           <div hidden={view !== 'source'}>

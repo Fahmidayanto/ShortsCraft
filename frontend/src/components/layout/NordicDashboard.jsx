@@ -454,7 +454,7 @@ export default function NordicDashboard({
           >
             <div className="h-[120px] w-full bg-gradient-to-br from-[#0284c7]/15 to-[#e0f2fe] relative overflow-hidden">
               <video
-                src="/jadikan_video_yang_awalnya_ada.mp4"
+                src="/jadikan_video_yang_awalnya_ada_gwr_video_mvp.mp4"
                 autoPlay
                 muted
                 loop

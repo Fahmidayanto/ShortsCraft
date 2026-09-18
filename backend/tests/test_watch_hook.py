@@ -29,6 +29,7 @@ def test_problem_solution_selects_solution_in_mid_video():
         # Create transcript with intro problem at 0s-30s, and true solution at 120s-150s (minute 2)
         transcript = {
             "video_title": "Rahasia Produktivitas",
+            "target_clips": 1,
             "segments": [
                 {"start": 0.0, "end": 5.0, "text": "Kalo lu pernah bingung kenapa masalah hidup lu numpuk,"},
                 {"start": 5.0, "end": 12.0, "text": "banyak orang ngerasa frustrasi dan stuck tiap hari."},
@@ -104,5 +105,88 @@ def test_blueprint_duration_compact_enforcement():
         clip = override["shorts"][0]
         dur = clip["end"] - clip["start"]
         assert 25.0 <= dur <= 35.0
+    finally:
+        shutil.rmtree(test_dir, ignore_errors=True)
+
+
+def test_studio_custom_duration_respected_for_problem_solution():
+    test_dir = tempfile.mkdtemp(prefix="test_watch_hook_custom_dur_")
+    try:
+        blueprint = {
+            "id": "problem-solution",
+            "meta": {
+                "title": "Problem & Solution UGC",
+                "aspectRatio": "9:16",
+                "duration": 25.0
+            }
+        }
+        with open(os.path.join(test_dir, "hypit_blueprint.json"), "w", encoding="utf-8") as f:
+            json.dump(blueprint, f)
+
+        # Studio specifies 60s - 90s in transcript metadata
+        transcript = {
+            "video_title": "Solusi Produktivitas Panjang",
+            "target_clips": 1,
+            "min_seconds": 60.0,
+            "max_seconds": 90.0,
+            "segments": [
+                {"start": 0.0, "end": 15.0, "text": "Masalah fokus sering dihadapi para pekerja kreatif di kantor."},
+                {"start": 15.0, "end": 35.0, "text": "Banyak yang merasa kewalahan dengan beban kerja harian."},
+                {"start": 35.0, "end": 65.0, "text": "Solusinya adalah merancang sistem kerja yang jelas dan bertahap."},
+                {"start": 65.0, "end": 95.0, "text": "Caranya fokus pada satu hal selama enam puluh menit penuh."}
+            ]
+        }
+        with open(os.path.join(test_dir, "agent_transcript_ready.json"), "w", encoding="utf-8") as f:
+            json.dump(transcript, f)
+
+        watch_hook.auto_curate_hypit_clip(test_dir)
+
+        override = agent_hook.check_agent_override(test_dir, wait_secs=0)
+        assert override is not None
+        clip = override["shorts"][0]
+        dur = clip["end"] - clip["start"]
+        # Must respect Studio custom duration (>= 60s), NOT overwritten to 25-35s!
+        assert dur >= 60.0, f"Expected dur >= 60.0s, got {dur}s"
+    finally:
+        shutil.rmtree(test_dir, ignore_errors=True)
+
+
+def test_auto_curate_target_clips_multiple_dynamic_parts():
+    test_dir = tempfile.mkdtemp(prefix="test_watch_hook_multi_")
+    try:
+        transcript = {
+            "video_title": "Tips Karir",
+            "target_clips": 3,
+            "min_seconds": 25.0,
+            "max_seconds": 35.0,
+            "segments": [
+                {"start": 0.0, "end": 10.0, "text": "Tips pertama dalam karir adalah bangun komunikasi yang baik."},
+                {"start": 10.0, "end": 30.0, "text": "Komunikasi yang jelas membuat rekan kerja mengerti tujuan kamu."},
+                {"start": 40.0, "end": 50.0, "text": "Tips kedua adalah terus belajar skill baru setiap harinya."},
+                {"start": 50.0, "end": 70.0, "text": "Skill baru akan membuka peluang karir yang lebih luas."},
+                {"start": 80.0, "end": 90.0, "text": "Tips ketiga jangan takut mencoba tantangan baru di tempat kerja."},
+                {"start": 90.0, "end": 110.0, "text": "Tantangan baru akan membuat mental dan kemampuan kita berkembang pesat."}
+            ]
+        }
+        with open(os.path.join(test_dir, "agent_transcript_ready.json"), "w", encoding="utf-8") as f:
+            json.dump(transcript, f)
+
+        watch_hook.auto_curate_hypit_clip(test_dir)
+
+        override = agent_hook.check_agent_override(test_dir, wait_secs=0)
+        assert override is not None
+        shorts = override.get("shorts", [])
+        assert len(shorts) == 3, f"Expected 3 clips, got {len(shorts)}"
+
+        # Check non-overlapping
+        for i in range(len(shorts)):
+            for j in range(i + 1, len(shorts)):
+                s_i, e_i = shorts[i]["start"], shorts[i]["end"]
+                s_j, e_j = shorts[j]["start"], shorts[j]["end"]
+                assert max(s_i, s_j) >= min(e_i, e_j), f"Clip {i} [{s_i}, {e_i}] overlaps with Clip {j} [{s_j}, {e_j}]"
+
+        # Check dynamic numbering in title
+        for idx, clip in enumerate(shorts):
+            assert f"Part {idx + 1}" in clip["title"], f"Expected 'Part {idx + 1}' in '{clip['title']}'"
     finally:
         shutil.rmtree(test_dir, ignore_errors=True)

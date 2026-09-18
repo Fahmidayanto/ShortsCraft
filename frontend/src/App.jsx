@@ -1307,9 +1307,11 @@ function App() {
       {/* Brand Header */}
       <div className={`pt-5 pb-3 flex items-center ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-5'}`}>
         <a href="#landing" className="flex items-center gap-2.5 overflow-hidden" title="shortscraft">
-          <div className="w-8 h-8 rounded-xl bg-[#0284c7] text-white flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(2,132,199,0.25)]">
-            <Zap size={16} className="fill-white text-white" />
-          </div>
+          <img
+            src="/apple-touch-icon.png"
+            alt="ShortsCraft Logo"
+            className="w-8 h-8 rounded-xl object-contain shrink-0 shadow-[0_2px_8px_rgba(2,132,199,0.25)]"
+          />
           {!sidebarCollapsed && (
             <span className="font-bold text-[22px] text-[#020617] tracking-tight flex items-center whitespace-nowrap">
               shortscraft<span className="text-[#0284c7] ml-0.5">.</span>
@@ -1443,9 +1445,11 @@ function App() {
       <div className="relative w-[17rem] max-w-[82vw] h-full bg-paper2 border-r border-rule flex flex-col animate-slide-in-left">
         <div className="flex items-center justify-between px-5 h-14 border-b border-rule shrink-0">
           <a href="#landing" className="flex items-center gap-2.5" onClick={() => setNavOpen(false)}>
-            <div className="w-8 h-8 rounded-xl bg-[#0284c7] text-white flex items-center justify-center shrink-0">
-              <Zap size={16} className="fill-white text-white" />
-            </div>
+            <img
+              src="/apple-touch-icon.png"
+              alt="ShortsCraft Logo"
+              className="w-8 h-8 rounded-xl object-contain shrink-0"
+            />
             <span className="font-bold text-lg text-ink tracking-tight">shortscraft<span className="text-[#0284c7]">.</span></span>
           </a>
           <button
