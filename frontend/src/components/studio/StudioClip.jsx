@@ -292,19 +292,19 @@ export default function StudioClip({
   const stageData = useMemo(() => {
     const stageDefs = [
 
-      { id: 'setup', label: 'Menyiapkan', idle: '0%' },
-      { id: 'transcribe', label: 'Transkripsi', idle: '0%' },
-      { id: 'analyze', label: 'Mencari momen', idle: '0%' },
-      { id: 'render', label: 'Membuat klip', idle: '0%' },
-      { id: 'done', label: 'Selesai', idle: '0%' },
+      { id: 'setup', label: 'Preparing', idle: '0%' },
+      { id: 'transcribe', label: 'Transcribing', idle: '0%' },
+      { id: 'analyze', label: 'Finding highlights', idle: '0%' },
+      { id: 'render', label: 'Generating clips', idle: '0%' },
+      { id: 'done', label: 'Completed', idle: '0%' },
     ];
 
     if (status === 'complete') {
       return {
         stageIndex: 4,
         progress: 1.0,
-        title: 'Proses selesai',
-        message: `${rankedClips.length} klip siap ditinjau dan diedit`,
+        title: 'Process completed',
+        message: `${rankedClips.length} clip(s) ready to review and export`,
         stages: stageDefs.map((s) => ({
           ...s,
           state: 'done',
@@ -337,9 +337,9 @@ export default function StudioClip({
 
     let progress = 0.12;
 
-    let title = 'Menyiapkan video';
+    let title = 'Preparing video';
 
-    let activeMeta = 'Antrean aktif';
+    let activeMeta = 'Queued';
 
     if (readyCount > 0 || /processing clip|creating clip|render_clip|membuat klip|cutting/.test(allLogs)) {
 
@@ -347,9 +347,9 @@ export default function StudioClip({
 
       progress = Math.min(0.96, 0.78 + (readyCount * 0.05));
 
-      title = 'Membuat klip';
+      title = 'Generating clips';
 
-      activeMeta = readyCount > 0 ? `${readyCount} siap` : 'Render aktif';
+      activeMeta = readyCount > 0 ? `${readyCount} ready` : 'Rendering';
 
     } else if (transcriptionPercent >= 100 || ((allLogs.includes('found') && allLogs.includes('clips')) || allLogs.includes('gemini') || allLogs.includes('mencari momen') || allLogs.includes('shortlisted') || allLogs.includes('pass 2') || allLogs.includes('vision'))) {
 
@@ -357,9 +357,9 @@ export default function StudioClip({
 
       progress = 0.65;
 
-      title = 'Mencari momen terbaik';
+      title = 'Finding best highlights';
 
-      activeMeta = 'Analisis aktif';
+      activeMeta = 'Analyzing';
 
     } else if (allLogs.includes('transcrib') || allLogs.includes('whisper') || allLogs.includes('audio') || allLogs.includes('speech')) {
 
@@ -367,9 +367,9 @@ export default function StudioClip({
 
       progress = transcriptionPercent > 0 ? 0.25 + (transcriptionPercent / 100 * 0.25) : 0.3;
 
-      title = 'Transkripsi audio';
+      title = 'Transcribing audio';
 
-      activeMeta = transcriptionPercent > 0 ? `${transcriptionPercent}%` : 'Transkripsi';
+      activeMeta = transcriptionPercent > 0 ? `${transcriptionPercent}%` : 'Transcribing';
 
     }
 
@@ -392,7 +392,7 @@ export default function StudioClip({
 
         state = status === 'error' ? 'error' : 'current';
 
-        stageMeta = status === 'error' ? 'Terhenti' : activeMeta;
+        stageMeta = status === 'error' ? 'Stopped' : activeMeta;
 
       }
 
@@ -406,7 +406,7 @@ export default function StudioClip({
 
       progress,
 
-      title: status === 'error' ? 'Proses terhenti' : title,
+      title: status === 'error' ? 'Process stopped' : title,
 
       message,
       stages,
@@ -513,11 +513,11 @@ export default function StudioClip({
 
     apiJson(`/api/source-url/${encodeURIComponent(jobId)}`, { signal: controller.signal })
       .then(data => {
-        if (!data.url) throw new Error('Video sumber belum tersedia.');
+        if (!data.url) throw new Error('Source video is not yet available.');
         if (!controller.signal.aborted) setSourceUrl(getApiUrl(data.url));
       })
       .catch(error => {
-        if (!controller.signal.aborted) setSourceError(error.message || 'Video sumber tidak dapat dimuat.');
+        if (!controller.signal.aborted) setSourceError(error.message || 'Source video could not be loaded.');
       });
 
     return () => controller.abort();
@@ -661,7 +661,7 @@ export default function StudioClip({
 
     try { await onCancel(); }
 
-    catch (error) { setActionError(error.message || 'Pembatalan gagal. Coba lagi.'); }
+    catch (error) { setActionError(error.message || 'Cancellation failed. Please try again.'); }
 
     finally { setCancelling(false); }
 
@@ -670,36 +670,6 @@ export default function StudioClip({
   return (
 
     <section className="studio-pro" ref={rootRef} aria-label="Studio Clip Pro">
-
-      <header className="studio-header">
-
-        <div className="studio-heading"><Scissors size={22} /><div><h1>Studio Clip<span>.</span></h1><p>{workspaceName}</p></div></div>
-
-        <div className="studio-actions">
-          {status === 'error' && onRetry && (
-            <button
-              type="button"
-              className="studio-button !bg-[#0284c7] hover:!bg-[#0369a1] text-white font-bold"
-              onClick={onRetry}
-            >
-              <RefreshCw size={14} />
-              <span>Retry</span>
-            </button>
-          )}
-          {!busy && (
-            <button className="studio-button" onClick={onReset}>
-              <RefreshCw size={14} />
-              <span>{status === 'error' ? 'Change settings' : 'New video'}</span>
-            </button>
-          )}
-          {rankedClips.length > 1 && !busy && (
-            <button className="studio-button" onClick={onSchedule}>
-              <Calendar size={14} />Schedule
-            </button>
-          )}
-        </div>
-
-      </header>
 
       <div className={`studio-layout ${resultsCollapsed ? 'has-collapsed-results' : ''}`}>
 
@@ -911,10 +881,31 @@ export default function StudioClip({
               </button>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0 ml-auto">
+            <div className="flex items-center gap-2 shrink-0 ml-auto flex-wrap">
+              {status === 'error' && onRetry && (
+                <button
+                  type="button"
+                  className="studio-button !bg-[#0284c7] hover:!bg-[#0369a1] text-white font-bold"
+                  onClick={onRetry}
+                >
+                  <RefreshCw size={14} />
+                  <span>Retry</span>
+                </button>
+              )}
+              {!busy && (
+                <button className="studio-button" onClick={onReset}>
+                  <RefreshCw size={14} />
+                  <span>{status === 'error' ? 'Change settings' : 'New video'}</span>
+                </button>
+              )}
+              {rankedClips.length > 1 && !busy && (
+                <button className="studio-button" onClick={onSchedule}>
+                  <Calendar size={14} />Schedule
+                </button>
+              )}
               {busy && (
                 <button className="studio-button" onClick={cancel} disabled={!jobId || cancelling}>
-                  <Square size={14} />{cancelling ? 'Menghentikan…' : 'Hentikan'}
+                  <Square size={14} />{cancelling ? 'Stopping…' : 'Stop'}
                 </button>
               )}
               <button className="studio-button studio-primary" onClick={onDownloadAll} disabled={!jobId || !rankedClips.length || busy || downloadingAll}>
