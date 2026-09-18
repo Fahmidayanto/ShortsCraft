@@ -30,6 +30,7 @@ import CalendarView from './components/CalendarView';
 import SocialAccountsView from './components/SocialAccountsView';
 import AnalyticsView from './components/AnalyticsView';
 import ProfileMenu from './components/ProfileMenu';
+import NotificationMenu from './components/NotificationMenu';
 import Modal from './components/ui/Modal';
 import CustomSelect from './components/ui/CustomSelect';
 import PageTransition from './components/ui/PageTransition';
@@ -1687,15 +1688,8 @@ function App() {
                 </CustomSelect>
               </div>
             )}
-            {/* Notification button with amber dot */}
-            <button
-              type="button"
-              className="w-8 h-8 rounded-lg bg-white border border-[#0f172a]/[0.08] hover:border-[#0284c7]/40 flex items-center justify-center text-[#0f172a] relative transition-colors"
-              aria-label="Notifications"
-            >
-              <Bell size={15} />
-              <span className="w-1.5 h-1.5 rounded-full bg-[#d97706] absolute top-1.5 right-1.5" />
-            </button>
+            {/* Notification Menu Popover */}
+            <NotificationMenu onNavigateTab={(tab) => setActiveTab(tab)} />
 
             {/* Profile badge */}
             {isSignedIn ? (
