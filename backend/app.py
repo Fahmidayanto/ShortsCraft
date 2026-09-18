@@ -1741,12 +1741,28 @@ app.include_router(_mcp_server.router)
 import hypit_router
 app.include_router(hypit_router.router)
 
-# Enable CORS for frontend. Cloud mode locks this down to the configured origins;
-# self-host keeps the permissive wildcard it has always used.
+# Enable CORS for frontend. Both cloud and self-host modes now restrict
+# origins to the configured allowlist plus localhost. The wildcard "*" was
+# removed because it allows any website on the internet to call our API when
+# the service is exposed publicly (e.g. via Cloudflare Tunnel).
+_default_origins = [
+    "http://localhost:5173",
+    "http://localhost:5175",
+    "http://localhost:8001",
+    "http://127.0.0.1:5173",
+    "http://127.0.0.1:5175",
+    "http://127.0.0.1:8001",
+]
+_self_host_origins = os.environ.get("ALLOWED_ORIGINS", "").strip()
+if _self_host_origins:
+    _self_host_origins = [o.strip() for o in _self_host_origins.split(",") if o.strip()]
+else:
+    _self_host_origins = _default_origins
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=cloud.settings.allowed_origins if AUTH_ENABLED else ["*"],
-    allow_origin_regex=r"https://.*\.workers\.dev|https://.*\.trycloudflare\.com|https://.*shortscraft\.app|http://localhost:\d+",
+    allow_origins=cloud.settings.allowed_origins if AUTH_ENABLED else _self_host_origins,
+    allow_origin_regex=r"https://.*\.workers\.dev|https://.*\.trycloudflare\.com|https://.*shortscraft\.app|http://localhost:\d+|http://127\.0\.0\.1:\d+",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

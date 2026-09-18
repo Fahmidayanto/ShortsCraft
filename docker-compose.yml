@@ -7,8 +7,8 @@ services:
       - "9002:9000"
       - "9003:9001"
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-shortscraft}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-shortscraft123}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER must be set in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD must be set in .env}
     volumes:
       - miniodata:/data
     command: server /data --console-address ":9001"
