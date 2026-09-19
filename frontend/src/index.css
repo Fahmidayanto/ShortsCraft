@@ -346,3 +346,8 @@
 .scribble-wobble {
   animation: scribbleWobble 1.4s ease-in-out infinite;
 }
+
+@keyframes cinematicSquiggle {
+  from { transform: scaleX(0); transform-origin: left; opacity: 0; }
+  to   { transform: scaleX(1); transform-origin: left; opacity: 1; }
+}

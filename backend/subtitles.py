@@ -274,11 +274,29 @@ MULTI_STYLE_CAPTION_STYLE = {
     "max_duration": 1.4,
 }
 
+CINEMATIC_SPLIT_CAPTION_STYLE = {
+    "style": "karaoke",
+    "alignment": "bottom",
+    "font_name": "Impact",
+    "font_size": 52,
+    "font_color": "#FFE600",
+    "highlight_color": "#FFFFFF",
+    "border_color": "#000000",
+    "border_width": 6,
+    "effect": "glow",
+    "base_opacity": 1.0,
+    "uppercase": True,
+    "max_chars": 14,
+    "max_duration": 1.2,
+}
+
 CAPTION_PRESETS = {
     "kinetic": AUTO_CAPTION_STYLE,
     "dynamic": AUTO_CAPTION_STYLE,
     "multi_style": MULTI_STYLE_CAPTION_STYLE,
     "multi-style": MULTI_STYLE_CAPTION_STYLE,
+    "cinematic_split": CINEMATIC_SPLIT_CAPTION_STYLE,
+    "cinematic-split": CINEMATIC_SPLIT_CAPTION_STYLE,
     "minimalist": {
         "style": "karaoke",
         "alignment": "bottom",

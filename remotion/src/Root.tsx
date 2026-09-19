@@ -73,7 +73,8 @@ const DEFAULT_PROPS: ShortVideoProps = {
 };
 
 import { DynamicSubtitles } from "./compositions/DynamicSubtitles";
-import type { DynamicCaptionPlan } from "./lib/types";
+import { CinematicSubtitles } from "./compositions/CinematicSubtitles";
+import type { DynamicCaptionPlan, CinematicCaptionPlan } from "./lib/types";
 
 const DEMO_DYNAMIC_PLAN: DynamicCaptionPlan = {
   width: 1080,
@@ -116,6 +117,59 @@ const DEMO_DYNAMIC_PLAN: DynamicCaptionPlan = {
   ],
 };
 
+const DEMO_CINEMATIC_PLAN: DynamicCaptionPlan = {
+  width: 1920,
+  height: 1080,
+  fontFamily: 'Inter, Arial, sans-serif',
+  borderColor: '#000000',
+  borderWidth: 2,
+  background: '#000000',
+  backgroundOpacity: 0,
+  styleMode: 'cinematic_split',
+  phrases: [
+    {
+      startMs: 0,
+      endMs: 2500,
+      variant: 'cinematic_split',
+      words: [
+        { text: 'God', startMs: 0, endMs: 600, x: 680, y: 480, width: 160, fontSize: 82, color: '#E8FF00', rotation: 0, decoration: 'scribble', emphasis: true, font: 'script', styleVariant: 'script', borderColor: '#000' },
+        { text: 'definitely', startMs: 600, endMs: 1600, x: 960, y: 480, width: 300, fontSize: 82, color: '#FF8C00', rotation: 0, decoration: 'scribble', emphasis: true, font: 'script', styleVariant: 'script', borderColor: '#000' },
+        { text: 'has', startMs: 1600, endMs: 2500, x: 1200, y: 480, width: 140, fontSize: 82, color: '#FFFFFF', rotation: 0, decoration: 'none', emphasis: false, font: 'regular', styleVariant: 'regular', borderColor: '#000' },
+      ],
+    },
+    {
+      startMs: 2600,
+      endMs: 5000,
+      variant: 'cinematic_split',
+      words: [
+        { text: 'the', startMs: 2600, endMs: 3000, x: 720, y: 480, width: 110, fontSize: 82, color: '#FFFFFF', rotation: 0, decoration: 'none', emphasis: false, font: 'regular', styleVariant: 'regular', borderColor: '#000' },
+        { text: 'disciples', startMs: 3000, endMs: 4200, x: 1000, y: 480, width: 290, fontSize: 82, color: '#E8FF00', rotation: 0, decoration: 'scribble', emphasis: true, font: 'script', styleVariant: 'script', borderColor: '#000' },
+        { text: 'were people too', startMs: 4200, endMs: 5000, x: 1300, y: 480, width: 420, fontSize: 82, color: '#FFFFFF', rotation: 0, decoration: 'none', emphasis: false, font: 'regular', styleVariant: 'regular', borderColor: '#000' },
+      ],
+    },
+    {
+      startMs: 5100,
+      endMs: 7500,
+      variant: 'letter_space',
+      words: [
+        { text: 'Il y a', startMs: 5100, endMs: 5900, x: 800, y: 480, width: 200, fontSize: 82, color: '#E8D5FF', rotation: 0, decoration: 'none', emphasis: false, font: 'regular', styleVariant: 'regular', borderColor: '#000' },
+        { text: '30', startMs: 5900, endMs: 6400, x: 1040, y: 480, width: 120, fontSize: 90, color: '#E8D5FF', rotation: 0, decoration: 'none', emphasis: true, font: 'regular', styleVariant: 'regular', borderColor: '#000' },
+        { text: 'albums', startMs: 6400, endMs: 7500, x: 1320, y: 480, width: 350, fontSize: 82, color: '#E8D5FF', rotation: 0, decoration: 'none', emphasis: false, font: 'spaced', styleVariant: 'spaced', borderColor: '#000' },
+      ],
+    },
+    {
+      startMs: 7600,
+      endMs: 10000,
+      variant: 'cinematic_split',
+      words: [
+        { text: 'and they had', startMs: 7600, endMs: 8600, x: 900, y: 440, width: 480, fontSize: 82, color: '#FFFFFF', rotation: 0, decoration: 'none', emphasis: false, font: 'regular', styleVariant: 'regular', borderColor: '#000' },
+        { text: 'their', startMs: 8600, endMs: 9000, x: 800, y: 540, width: 190, fontSize: 82, color: '#FFFFFF', rotation: 0, decoration: 'none', emphasis: false, font: 'regular', styleVariant: 'regular', borderColor: '#000' },
+        { text: 'inside jokes', startMs: 9000, endMs: 10000, x: 1100, y: 540, width: 380, fontSize: 82, color: '#FF8C00', rotation: 0, decoration: 'scribble', emphasis: true, font: 'script', styleVariant: 'script', borderColor: '#000' },
+      ],
+    },
+  ],
+};
+
 export const RemotionRoot: React.FC = () => {
   return (
     <>
@@ -142,6 +196,14 @@ export const RemotionRoot: React.FC = () => {
         fps={30}
         width={1080}
         height={1920}
+      />
+      <Composition
+        id="CinematicSubtitlesPreview"
+        component={() => <CinematicSubtitles plan={DEMO_CINEMATIC_PLAN as any} />}
+        durationInFrames={300}
+        fps={30}
+        width={1920}
+        height={1080}
       />
     </>
   );

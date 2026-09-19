@@ -1041,7 +1041,7 @@ export default function ClipGeneratorStudio({
             <label className="block text-[11px] font-mono font-bold uppercase text-[#64748b] mb-2.5">
               Caption Animation Presets
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
               {[
                 {
                   id: 'multi_style',
@@ -1058,6 +1058,10 @@ export default function ClipGeneratorStudio({
                 {
                   id: 'impact',
                   title: 'Glow Cyan Wave'
+                },
+                {
+                  id: 'cinematic_split',
+                  title: 'Cinematic Split'
                 }
               ].map((opt) => {
                 const isSelected = captionPreset === opt.id;
@@ -1280,6 +1284,85 @@ export default function ClipGeneratorStudio({
                             );
                           })
                         )}
+
+                        {opt.id === 'cinematic_split' && (() => {
+                          const cinematicCycle = Math.floor(previewTick / 5) % 3;
+                          const cinematicPhrases = [
+                            [
+                              { text: 'God',        script: true,  color: '#E8FF00' },
+                              { text: 'definitely', script: true,  color: '#FF8C00' },
+                              { text: 'has',        script: false, color: '#FFFFFF' },
+                            ],
+                            [
+                              { text: 'the',         script: false, color: '#FFFFFF' },
+                              { text: 'disciples',   script: true,  color: '#E8FF00' },
+                              { text: 'were',        script: false, color: '#FFFFFF' },
+                            ],
+                            [
+                              { text: 'inside',      script: true,  color: '#FF8C00' },
+                              { text: 'jokes',       script: true,  color: '#FF8C00' },
+                              { text: 'lol',         script: false, color: '#FFFFFF' },
+                            ],
+                          ];
+                          const words = cinematicPhrases[cinematicCycle];
+                          return (
+                            <div className="flex flex-wrap items-baseline justify-center gap-x-1.5 gap-y-0.5 w-full">
+                              {words.map((w, idx) => {
+                                const isActive = idx === (curWordIdx % words.length);
+                                if (w.script) {
+                                  return (
+                                    <span
+                                      key={idx}
+                                      className="relative inline-block"
+                                      style={{
+                                        fontFamily: "'Dancing Script', cursive",
+                                        fontStyle: 'italic',
+                                        fontWeight: 700,
+                                        fontSize: isActive ? 15 : 13,
+                                        color: w.color,
+                                        filter: isActive
+                                          ? `drop-shadow(0 0 6px ${w.color}) drop-shadow(0 0 14px ${w.color}80)`
+                                          : `drop-shadow(0 0 3px ${w.color}80)`,
+                                        transition: 'all 0.2s',
+                                        textShadow: `1px 1px 3px #000`,
+                                      }}
+                                    >
+                                      {w.text}
+                                      {isActive && (
+                                        <span
+                                          className="absolute left-0 right-0"
+                                          style={{
+                                            bottom: -3,
+                                            height: 2,
+                                            borderRadius: 2,
+                                            background: w.color,
+                                            boxShadow: `0 0 6px ${w.color}`,
+                                            animation: 'cinematicSquiggle 0.5s ease forwards',
+                                          }}
+                                        />
+                                      )}
+                                    </span>
+                                  );
+                                }
+                                return (
+                                  <span
+                                    key={idx}
+                                    style={{
+                                      fontFamily: 'Inter, Arial, sans-serif',
+                                      fontWeight: 900,
+                                      fontSize: isActive ? 14 : 12,
+                                      color: '#FFFFFF',
+                                      textShadow: '1px 1px 3px #000',
+                                      transition: 'all 0.2s',
+                                    }}
+                                  >
+                                    {w.text}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          );
+                        })()}
 
                       </div>
                     </div>

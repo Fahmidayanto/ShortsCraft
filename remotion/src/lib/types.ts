@@ -207,3 +207,33 @@ export const shortVideoPropsSchema = z.object({
   hook: hookConfigSchema.nullable(),
   effects: effectsConfigSchema.nullable(),
 });
+
+export const cinematicWordStyleSchema = z.enum(['regular', 'script', 'spaced']);
+export const squiggleTypeSchema = z.enum(['dashed', 'solid', 'zigzag']);
+
+// Cinematic split layout word style
+export type CinematicWordStyle = 'regular' | 'script' | 'spaced';
+
+export type SquiggleType = 'dashed' | 'solid' | 'zigzag';
+
+// Extended word with cinematic fields — compatible with DynamicCaptionWord
+export interface CinematicWord extends DynamicCaptionWord {
+  scriptStyle?: CinematicWordStyle;
+  squiggleColor?: string;
+  squiggleType?: SquiggleType;
+  floatingEmoji?: string;
+}
+
+// Cinematic phrase
+export interface CinematicPhrase {
+  startMs: number;
+  endMs: number;
+  variant: 'cinematic_split' | 'letter_space' | 'neon_script' | string;
+  words: CinematicWord[];
+  captionSide?: string | null;
+}
+
+// Plan specifically for cinematic style
+export interface CinematicCaptionPlan extends Omit<DynamicCaptionPlan, 'phrases'> {
+  phrases: CinematicPhrase[];
+}
