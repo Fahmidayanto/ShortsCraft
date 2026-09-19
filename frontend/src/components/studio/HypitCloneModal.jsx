@@ -459,13 +459,13 @@ export default function HypitCloneModal({ isOpen, onClose, onApplyToStudio }) {
                       </div>
                     </div>
 
-                    {/* Caption Preset */}
+                    {/* Caption Preset Info */}
                     <div className="flex items-center gap-2 pt-1">
                       <span className="text-[10px] font-mono font-bold text-slate-400 uppercase">
                         SUBTITLES:
                       </span>
-                      <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded">
-                        Style: {parsedData.caption?.preset} ({parsedData.caption?.highlightColor})
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 italic">
+                        Configured in Studio Caption Presets
                       </span>
                     </div>
                   </>

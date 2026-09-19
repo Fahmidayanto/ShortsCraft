@@ -576,7 +576,7 @@ export default function ClipGeneratorStudio({
                       </span>
                     </div>
                     <p className="text-[11px] text-[#64748b] m-0">
-                      Guided by SVML: {activeHypitBlueprint.script?.length || 0} dialogue lines, {activeHypitBlueprint.media?.length || 0} anchored media, {activeHypitBlueprint.caption?.preset || 'dynamic'} captions
+                      Guided by SVML: {activeHypitBlueprint.script?.length || 0} dialogue lines, {activeHypitBlueprint.media?.length || 0} anchored media
                     </p>
                   </div>
                 </div>
@@ -1041,27 +1041,42 @@ export default function ClipGeneratorStudio({
             <label className="block text-[11px] font-mono font-bold uppercase text-[#64748b] mb-2.5">
               Caption Animation Presets
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5 mb-4">
               {[
                 {
                   id: 'multi_style',
-                  title: 'Multi-Style Dynamic'
+                  title: 'Multi-Style Dynamic',
+                  category: 'High Energy'
                 },
                 {
                   id: 'kinetic',
-                  title: 'Dynamic Captions'
+                  title: 'Dynamic Captions',
+                  category: 'Creator Classic'
                 },
                 {
                   id: 'minimalist',
-                  title: 'Nordic Minimalist'
+                  title: 'Nordic Minimalist',
+                  category: 'Clean & Modern'
                 },
                 {
                   id: 'impact',
-                  title: 'Glow Cyan Wave'
+                  title: 'Glow Cyan Wave',
+                  category: 'Futuristic'
                 },
                 {
                   id: 'cinematic_split',
-                  title: 'Cinematic Split'
+                  title: 'Cinematic Split',
+                  category: 'Editorial Luxury'
+                },
+                {
+                  id: 'beveled_cutout',
+                  title: '3D Beveled Cutout',
+                  category: '3D Extruded'
+                },
+                {
+                  id: 'slime_drip',
+                  title: 'Slime Drip',
+                  category: 'Graffiti Comic'
                 }
               ].map((opt) => {
                 const isSelected = captionPreset === opt.id;
@@ -1364,7 +1379,140 @@ export default function ClipGeneratorStudio({
                           );
                         })()}
 
+                        {opt.id === 'beveled_cutout' && (() => {
+                          const words = [
+                            { text: 'like', rot: -2, col: '#ff9d00' },
+                            { text: 'you can', rot: -5, col: '#ff9d00' },
+                            { text: 'see', rot: 4, col: '#ffc400' },
+                            { text: 'here', rot: 2, col: '#ffc400' },
+                          ];
+                          const activeWordIdx = curWordIdx % words.length;
+                          return (
+                            <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
+                              <div className="relative w-full max-w-[145px] h-[86px]">
+                                {words.map((w, idx) => {
+                                  const isActive = idx === activeWordIdx;
+                                  const positions = [
+                                    { top: '2%', left: '16%' },
+                                    { top: '28%', left: '2%' },
+                                    { top: '34%', right: '8%' },
+                                    { bottom: '2%', right: '14%' },
+                                  ];
+                                  const pos = positions[idx];
+                                  return (
+                                    <span
+                                      key={idx}
+                                      className="absolute whitespace-nowrap transition-all duration-200 select-none"
+                                      style={{
+                                        ...pos,
+                                        fontFamily: "'Jolly Lodger', cursive",
+                                        fontSize: isActive ? '20px' : '17px',
+                                        color: w.col,
+                                        transform: `rotate(${w.rot}deg) ${isActive ? 'scale(1.15)' : 'scale(1)'}`,
+                                        textShadow: `
+                                          -1.5px -1.5px 0 #1A0500,
+                                          1.5px -1.5px 0 #1A0500,
+                                          -1.5px 1.5px 0 #1A0500,
+                                          1.5px 1.5px 0 #1A0500,
+                                          0 3px 0 #3a0000,
+                                          0 5px 2px rgba(0,0,0,0.85)
+                                          ${isActive ? `, 0 0 10px ${w.col}99` : ''}
+                                        `,
+                                        filter: isActive ? 'brightness(1.2)' : 'brightness(1)',
+                                        letterSpacing: '0.04em',
+                                        lineHeight: 1,
+                                        zIndex: isActive ? 10 : 2,
+                                      }}
+                                    >
+                                      {w.text}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        {opt.id === 'slime_drip' && (() => {
+                          const allOuter = "M 74,40 C 72.0,37.2 65.7,38.2 64,40 C 62.3,41.8 63.3,48.0 64,51 C 64.7,54.0 68.0,55.8 68,58 C 68.0,60.2 65.7,63.7 64,64 C 62.3,64.3 59.0,63.7 58,60 C 57.0,56.3 58.7,45.2 58,42 C 57.3,38.8 56.0,40.3 54,41 C 52.0,41.7 47.2,42.7 46,46 C 44.8,49.3 46.0,57.3 47,61 C 48.0,64.7 51.2,65.5 52,68 C 52.8,70.5 51.3,73.2 52,76 C 52.7,78.8 55.5,82.5 56,85 C 56.5,87.5 54.0,89.2 55,91 C 56.0,92.8 60.5,96.0 62,96 C 63.5,96.0 64.0,94.3 64,91 C 64.0,87.7 61.8,79.0 62,76 C 62.2,73.0 63.7,73.2 65,73 C 66.3,72.8 69.0,73.2 70,75 C 71.0,76.8 69.7,81.0 71,84 C 72.3,87.0 76.5,92.3 78,93 C 79.5,93.7 80.0,89.7 80,88 C 80.0,86.3 78.0,86.8 78,83 C 78.0,79.2 80.3,69.3 80,65 C 79.7,60.7 77.0,61.2 76,57 C 75.0,52.8 76.0,42.8 74,40 Z M 89,37 C 84.8,38.0 82.8,41.3 82,43 C 81.2,44.7 84.0,44.2 84,47 C 84.0,49.8 81.7,57.2 82,60 C 82.3,62.8 85.0,60.2 86,64 C 87.0,67.8 87.0,78.8 88,83 C 89.0,87.2 89.3,87.5 92,89 C 94.7,90.5 101.5,92.2 104,92 C 106.5,91.8 105.8,88.7 107,88 C 108.2,87.3 110.2,89.5 111,88 C 111.8,86.5 112.5,80.7 112,79 C 111.5,77.3 110.0,77.3 108,78 C 106.0,78.7 102.2,82.8 100,83 C 97.8,83.2 95.0,80.8 95,79 C 95.0,77.2 98.5,73.2 100,72 C 101.5,70.8 103.0,72.5 104,72 C 105.0,71.5 106.2,70.7 106,69 C 105.8,67.3 104.3,62.7 103,62 C 101.7,61.3 99.5,64.8 98,65 C 96.5,65.2 95.0,64.8 94,63 C 93.0,61.2 91.7,56.0 92,54 C 92.3,52.0 93.0,50.7 96,51 C 99.0,51.3 108.3,56.5 110,56 C 111.7,55.5 106.5,51.2 106,48 C 105.5,44.8 109.8,38.8 107,37 C 104.2,35.2 93.2,36.0 89,37 Z M 128,34 C 125.2,34.0 117.0,36.2 115,37 C 113.0,37.8 116.5,38.3 116,39 C 115.5,39.7 112.2,39.3 112,41 C 111.8,42.7 114.7,45.2 115,49 C 115.3,52.8 113.7,61.0 114,64 C 114.3,67.0 116.8,65.3 117,67 C 117.2,68.7 114.2,71.5 115,74 C 115.8,76.5 120.5,79.2 122,82 C 123.5,84.8 123.3,89.3 124,91 C 124.7,92.7 125.2,92.2 126,92 C 126.8,91.8 128.8,91.3 129,90 C 129.2,88.7 126.8,85.2 127,84 C 127.2,82.8 129.7,84.2 130,83 C 130.3,81.8 128.7,78.5 129,77 C 129.3,75.5 131.0,74.5 132,74 C 133.0,73.5 133.8,72.8 135,74 C 136.2,75.2 137.5,79.2 139,81 C 140.5,82.8 142.8,85.3 144,85 C 145.2,84.7 146.2,81.3 146,79 C 145.8,76.7 143.5,73.5 143,71 C 142.5,68.5 144.3,67.5 143,64 C 141.7,60.5 136.8,54.5 135,50 C 133.2,45.5 133.2,39.7 132,37 C 130.8,34.3 130.8,34.0 128,34 Z M 125,50 C 125.7,50.0 126.7,51.5 127,52 C 127.3,52.5 126.8,52.7 127,53 C 127.2,53.3 127.8,53.7 128,54 C 128.2,54.3 127.7,54.3 128,55 C 128.3,55.7 129.7,57.2 130,58 C 130.3,58.8 129.7,59.3 130,60 C 130.3,60.7 131.7,61.0 132,62 C 132.3,63.0 132.5,64.8 132,66 C 131.5,67.2 129.8,68.8 129,69 C 128.2,69.2 127.5,67.3 127,67 C 126.5,66.7 126.7,67.5 126,67 C 125.3,66.5 123.5,64.7 123,64 C 122.5,63.3 122.7,63.7 123,63 C 123.3,62.3 124.7,60.8 125,60 C 125.3,59.2 125.3,58.8 125,58 C 124.7,57.2 123.3,56.0 123,55 C 122.7,54.0 122.7,52.8 123,52 C 123.3,51.2 124.3,50.0 125,50 Z M 147,32 C 143.3,33.3 143.2,37.2 143,40 C 142.8,42.8 145.7,46.2 146,49 C 146.3,51.8 144.5,55.0 145,57 C 145.5,59.0 148.2,59.2 149,61 C 149.8,62.8 149.2,66.0 150,68 C 150.8,70.0 153.5,71.7 154,73 C 154.5,74.3 152.7,74.7 153,76 C 153.3,77.3 155.5,79.3 156,81 C 156.5,82.7 155.3,85.2 156,86 C 156.7,86.8 159.5,87.0 160,86 C 160.5,85.0 158.5,82.3 159,80 C 159.5,77.7 161.7,72.8 163,72 C 164.3,71.2 166.2,73.8 167,75 C 167.8,76.2 167.3,78.3 168,79 C 168.7,79.7 170.0,78.5 171,79 C 172.0,79.5 172.8,81.7 174,82 C 175.2,82.3 177.3,81.7 178,81 C 178.7,80.3 178.8,79.0 178,78 C 177.2,77.0 174.5,77.2 173,75 C 171.5,72.8 168.8,67.5 169,65 C 169.2,62.5 173.3,61.5 174,60 C 174.7,58.5 172.8,57.0 173,56 C 173.2,55.0 175.0,55.5 175,54 C 175.0,52.5 173.2,48.8 173,47 C 172.8,45.2 174.5,44.5 174,43 C 173.5,41.5 170.7,39.3 170,38 C 169.3,36.7 170.8,36.0 170,35 C 169.2,34.0 168.8,32.5 165,32 C 161.2,31.5 150.7,30.7 147,32 Z M 161,44 C 161.7,44.3 163.5,46.0 164,47 C 164.5,48.0 163.8,49.3 164,50 C 164.2,50.7 164.8,50.3 165,51 C 165.2,51.7 165.5,53.0 165,54 C 164.5,55.0 162.5,56.3 162,57 C 161.5,57.7 161.8,57.7 162,58 C 162.2,58.3 162.8,58.2 163,59 C 163.2,59.8 163.3,62.0 163,63 C 162.7,64.0 161.7,65.0 161,65 C 160.3,65.0 159.3,64.2 159,63 C 158.7,61.8 159.2,59.0 159,58 C 158.8,57.0 158.2,57.3 158,57 C 157.8,56.7 158.3,56.5 158,56 C 157.7,55.5 156.3,54.7 156,54 C 155.7,53.3 156.2,52.5 156,52 C 155.8,51.5 155.2,51.7 155,51 C 154.8,50.3 154.5,49.0 155,48 C 155.5,47.0 157.2,45.5 158,45 C 158.8,44.5 159.5,45.2 160,45 C 160.5,44.8 160.3,43.7 161,44 Z M 151,93 C 146.7,90.5 133.0,93.7 129,97 C 125.0,100.3 128.3,113.0 127,113 C 125.7,113.0 124.3,98.8 121,97 C 117.7,95.2 109.8,99.0 107,102 C 104.2,105.0 105.8,115.5 104,115 C 102.2,114.5 99.8,100.8 96,99 C 92.2,97.2 81.8,94.7 81,104 C 80.2,113.3 88.5,152.3 91,155 C 93.5,157.7 93.5,121.8 96,120 C 98.5,118.2 104.0,143.0 106,144 C 108.0,145.0 106.7,129.7 108,126 C 109.3,122.3 112.3,117.8 114,122 C 115.7,126.2 116.3,146.2 118,151 C 119.7,155.8 122.3,157.3 124,151 C 125.7,144.7 126.2,114.5 128,113 C 129.8,111.5 130.8,136.3 135,142 C 139.2,147.7 149.0,148.2 153,147 C 157.0,145.8 160.2,136.3 159,135 C 157.8,133.7 148.8,139.7 146,139 C 143.2,138.3 141.0,132.7 142,131 C 143.0,129.3 150.3,130.5 152,129 C 153.7,127.5 154.2,124.0 152,122 C 149.8,120.0 140.5,119.2 139,117 C 137.5,114.8 140.3,109.8 143,109 C 145.7,108.2 153.7,114.7 155,112 C 156.3,109.3 155.3,95.5 151,93 Z";
+                          const allCore = "M 72,43 C 71.0,40.5 67.2,40.0 67,43 C 66.8,46.0 71.5,57.0 71,61 C 70.5,65.0 66.7,67.0 64,67 C 61.3,67.0 56.3,64.7 55,61 C 53.7,57.3 57.0,47.3 56,45 C 55.0,42.7 50.0,44.5 49,47 C 48.0,49.5 49.0,56.7 50,60 C 51.0,63.3 53.3,61.7 55,67 C 56.7,72.3 59.3,90.7 60,92 C 60.7,93.3 58.2,78.7 59,75 C 59.8,71.3 62.7,70.2 65,70 C 67.3,69.8 71.7,72.3 73,74 C 74.3,75.7 72.3,77.8 73,80 C 73.7,82.2 76.7,86.3 77,87 C 77.3,87.7 75.0,87.5 75,84 C 75.0,80.5 77.3,70.3 77,66 C 76.7,61.7 73.8,61.8 73,58 C 72.2,54.2 73.0,45.5 72,43 Z M 89,40 C 86.7,40.5 85.3,43.0 85,44 C 84.7,45.0 86.8,43.3 87,46 C 87.2,48.7 85.5,56.5 86,60 C 86.5,63.5 89.2,63.3 90,67 C 90.8,70.7 90.3,78.8 91,82 C 91.7,85.2 92.2,84.8 94,86 C 95.8,87.2 99.7,89.2 102,89 C 104.3,88.8 106.8,86.3 108,85 C 109.2,83.7 110.5,80.8 109,81 C 107.5,81.2 101.8,86.2 99,86 C 96.2,85.8 93.2,81.7 92,80 C 90.8,78.3 91.0,77.7 92,76 C 93.0,74.3 96.3,71.2 98,70 C 99.7,68.8 101.3,69.7 102,69 C 102.7,68.3 102.7,66.2 102,66 C 101.3,65.8 99.3,67.8 98,68 C 96.7,68.2 95.2,67.7 94,67 C 92.8,66.3 91.8,66.3 91,64 C 90.2,61.7 88.3,55.7 89,53 C 89.7,50.3 92.5,48.5 95,48 C 97.5,47.5 102.5,51.5 104,50 C 105.5,48.5 104.8,40.5 104,39 C 103.2,37.5 101.5,40.8 99,41 C 96.5,41.2 91.3,39.5 89,40 Z M 119,40 C 117.2,41.0 116.5,42.0 116,43 C 115.5,44.0 115.7,45.2 116,46 C 116.3,46.8 117.8,45.2 118,48 C 118.2,50.8 116.7,60.0 117,63 C 117.3,66.0 119.7,64.7 120,66 C 120.3,67.3 119.0,69.3 119,71 C 119.0,72.7 119.0,74.2 120,76 C 121.0,77.8 123.8,81.3 125,82 C 126.2,82.7 126.8,81.0 127,80 C 127.2,79.0 125.5,77.3 126,76 C 126.5,74.7 128.5,72.8 130,72 C 131.5,71.2 133.2,70.3 135,71 C 136.8,71.7 139.8,74.5 141,76 C 142.2,77.5 141.7,79.7 142,80 C 142.3,80.3 143.3,79.3 143,78 C 142.7,76.7 140.7,74.5 140,72 C 139.3,69.5 140.3,66.5 139,63 C 137.7,59.5 133.7,55.2 132,51 C 130.3,46.8 129.8,40.3 129,38 C 128.2,35.7 128.7,36.7 127,37 C 125.3,37.3 120.8,39.0 119,40 Z M 125,47 C 126.7,47.0 128.7,49.3 130,51 C 131.3,52.7 132.5,55.7 133,57 C 133.5,58.3 132.7,58.3 133,59 C 133.3,59.7 134.7,59.7 135,61 C 135.3,62.3 135.7,65.3 135,67 C 134.3,68.7 132.0,70.2 131,71 C 130.0,71.8 130.0,72.3 129,72 C 128.0,71.7 125.8,69.5 125,69 C 124.2,68.5 124.8,69.7 124,69 C 123.2,68.3 120.7,66.2 120,65 C 119.3,63.8 119.7,63.0 120,62 C 120.3,61.0 122.0,60.0 122,59 C 122.0,58.0 120.3,57.3 120,56 C 119.7,54.7 119.2,52.5 120,51 C 120.8,49.5 123.3,47.0 125,47 Z M 150,34 C 148.7,34.2 147.7,35.8 147,37 C 146.3,38.2 145.7,39.2 146,41 C 146.3,42.8 148.7,45.5 149,48 C 149.3,50.5 147.5,54.0 148,56 C 148.5,58.0 151.2,58.2 152,60 C 152.8,61.8 152.2,65.0 153,67 C 153.8,69.0 156.3,70.2 157,72 C 157.7,73.8 156.8,77.8 157,78 C 157.2,78.2 157.0,74.5 158,73 C 159.0,71.5 161.2,69.0 163,69 C 164.8,69.0 168.5,74.0 169,73 C 169.5,72.0 165.7,65.3 166,63 C 166.3,60.7 170.3,59.8 171,59 C 171.7,58.2 170.0,58.8 170,58 C 170.0,57.2 171.0,56.7 171,54 C 171.0,51.3 170.7,44.5 170,42 C 169.3,39.5 167.5,40.0 167,39 C 166.5,38.0 167.3,36.7 167,36 C 166.7,35.3 167.0,35.0 165,35 C 163.0,35.0 157.5,36.2 155,36 C 152.5,35.8 151.3,33.8 150,34 Z M 161,41 C 161.5,41.0 162.0,41.2 163,42 C 164.0,42.8 166.3,44.8 167,46 C 167.7,47.2 166.8,48.3 167,49 C 167.2,49.7 167.8,49.0 168,50 C 168.2,51.0 168.3,53.8 168,55 C 167.7,56.2 166.3,55.5 166,57 C 165.7,58.5 166.8,62.2 166,64 C 165.2,65.8 162.7,68.0 161,68 C 159.3,68.0 156.8,65.5 156,64 C 155.2,62.5 156.5,60.5 156,59 C 155.5,57.5 153.5,56.0 153,55 C 152.5,54.0 153.2,53.5 153,53 C 152.8,52.5 152.2,53.0 152,52 C 151.8,51.0 151.3,48.5 152,47 C 152.7,45.5 154.7,43.8 156,43 C 157.3,42.2 159.2,42.3 160,42 C 160.8,41.7 160.5,41.0 161,41 Z M 139,142 C 139.0,142.3 139.3,142.8 140,143 C 140.7,143.2 142.3,142.8 143,143 C 143.7,143.2 143.5,143.8 144,144 C 144.5,144.2 145.5,143.8 146,144 C 146.5,144.2 146.3,144.8 147,145 C 147.7,145.2 148.7,145.8 150,145 C 151.3,144.2 154.2,141.0 155,140 C 155.8,139.0 155.3,138.8 155,139 C 154.7,139.2 153.5,140.7 153,141 C 152.5,141.3 152.7,140.7 152,141 C 151.3,141.3 149.7,142.8 149,143 C 148.3,143.2 148.5,142.2 148,142 C 147.5,141.8 146.5,142.2 146,142 C 145.5,141.8 145.3,141.2 145,141 C 144.7,140.8 144.8,141.7 144,141 C 143.2,140.3 140.7,137.8 140,137 C 139.3,136.2 140.0,135.3 140,136 C 140.0,136.7 140.2,140.0 140,141 C 139.8,142.0 139.0,141.7 139,142 Z M 121,101 C 119.0,98.5 112.7,100.2 111,102 C 109.3,103.8 112.2,109.3 111,112 C 109.8,114.7 106.8,118.7 104,118 C 101.2,117.3 95.7,110.7 94,108 C 92.3,105.3 95.7,102.5 94,102 C 92.3,101.5 85.2,102.5 84,105 C 82.8,107.5 86.8,113.5 87,117 C 87.2,120.5 84.2,121.7 85,126 C 85.8,130.3 91.0,143.8 92,143 C 93.0,142.2 90.0,125.2 91,121 C 92.0,116.8 96.0,117.7 98,118 C 100.0,118.3 101.7,120.3 103,123 C 104.3,125.7 105.7,133.7 106,134 C 106.3,134.3 104.0,127.8 105,125 C 106.0,122.2 109.7,117.0 112,117 C 114.3,117.0 118.2,122.3 119,125 C 119.8,127.7 116.7,129.0 117,133 C 117.3,137.0 120.5,150.7 121,149 C 121.5,147.3 119.7,128.3 120,123 C 120.3,117.7 122.8,120.7 123,117 C 123.2,113.3 123.0,103.5 121,101 Z M 149,95 C 147.7,94.3 145.0,97.3 142,98 C 139.0,98.7 132.3,97.7 131,99 C 129.7,100.3 133.5,104.2 134,106 C 134.5,107.8 134.3,108.8 134,110 C 133.7,111.2 131.7,111.3 132,113 C 132.3,114.7 135.3,118.2 136,120 C 136.7,121.8 135.7,123.0 136,124 C 136.3,125.0 137.5,124.5 138,126 C 138.5,127.5 138.8,132.3 139,133 C 139.2,133.7 138.0,131.3 139,130 C 140.0,128.7 143.3,125.7 145,125 C 146.7,124.3 148.3,126.3 149,126 C 149.7,125.7 150.0,123.2 149,123 C 148.0,122.8 144.3,124.8 143,125 C 141.7,125.2 142.2,125.2 141,124 C 139.8,122.8 136.8,120.0 136,118 C 135.2,116.0 135.2,113.8 136,112 C 136.8,110.2 138.8,108.2 141,107 C 143.2,105.8 147.5,105.8 149,105 C 150.5,104.2 150.0,103.7 150,102 C 150.0,100.3 150.3,95.7 149,95 Z";
+                          const pulseScale = (previewTick % 2 === 0) ? 1.04 : 1.0;
+                          return (
+                            <div className="relative w-full h-full flex items-center justify-center overflow-visible">
+                              <svg
+                                viewBox="40 0 185 165"
+                                className="w-full h-full max-w-[145px] max-h-[92px] overflow-visible transition-transform duration-300 select-none pointer-events-none"
+                                style={{ transform: `scale(${pulseScale})` }}
+                              >
+                                <defs>
+                                  <filter id="slime-thumb-glow" x="-20%" y="-20%" width="140%" height="140%">
+                                    <feGaussianBlur in="SourceGraphic" stdDeviation="0.8" result="blur" />
+                                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                                  </filter>
+                                </defs>
+                                {/* 1. 3D Hard Slate Shadow */}
+                                <path
+                                  d={allOuter}
+                                  fillRule="evenodd"
+                                  transform="translate(3.2, 4.4)"
+                                  fill="#413C56"
+                                  stroke="#413C56"
+                                  strokeWidth="5.2"
+                                  strokeLinejoin="round"
+                                  strokeLinecap="round"
+                                />
+                                {/* 2. Crisp Black Outline */}
+                                <path
+                                  d={allOuter}
+                                  fillRule="evenodd"
+                                  fill="#000000"
+                                  stroke="#000000"
+                                  strokeWidth="4.0"
+                                  strokeLinejoin="round"
+                                  strokeLinecap="round"
+                                />
+                                {/* 3. Vibrant Orange Rim Body */}
+                                <path
+                                  d={allOuter}
+                                  fillRule="evenodd"
+                                  fill="#FB740C"
+                                  stroke="#FB740C"
+                                  strokeWidth="0.8"
+                                  strokeLinejoin="round"
+                                />
+                                {/* 4. Electric Glowing Yellow Core */}
+                                <path
+                                  d={allCore}
+                                  fillRule="evenodd"
+                                  fill="#FFD304"
+                                  stroke="#FFD304"
+                                  strokeWidth="1.0"
+                                  strokeLinejoin="round"
+                                  filter="url(#slime-thumb-glow)"
+                                />
+                              </svg>
+                            </div>
+                          );
+                        })()}
+
                       </div>
+                    </div>
+
+                    {/* Preset Title & Category Label */}
+                    <div className="mt-2.5 px-1 flex items-center justify-between w-full">
+                      <div className="truncate">
+                        <span className={`text-xs font-bold block truncate transition-colors ${
+                          isSelected ? 'text-[#0284c7]' : 'text-slate-800 dark:text-slate-200'
+                        }`}>
+                          {opt.title}
+                        </span>
+                        <span className="text-[10px] text-[#64748b] block truncate font-medium">
+                          {opt.category}
+                        </span>
+                      </div>
+                      {isSelected && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#0284c7] flex-shrink-0 animate-pulse" />
+                      )}
                     </div>
                   </button>
                 );
@@ -1436,7 +1584,7 @@ export default function ClipGeneratorStudio({
                     <tr className="border-b border-[#0f172a]/[0.08]">
                       <td className="py-2.5 text-[#64748b]">Current Balance</td>
                       <td className="py-2.5 text-right font-mono font-semibold text-[#0f172a]">
-                        {me.minutes?.remaining != null ? `${me.minutes.remaining} Mins` : 'Belum tersedia'}
+                        {me.minutes?.remaining != null ? `${me.minutes.remaining} Mins` : 'Not available'}
                       </td>
                     </tr>
                     <tr>
@@ -1448,7 +1596,7 @@ export default function ClipGeneratorStudio({
                   <>
                     <tr className="border-b border-[#0f172a]/[0.08]">
                       <td className="py-2.5 text-[#64748b]">Quota Limit</td>
-                      <td className="py-2.5 text-right font-mono font-bold text-emerald-600">{billingEnabled ? 'Masuk untuk melihat kuota' : 'Sesuai konfigurasi server'}</td>
+                      <td className="py-2.5 text-right font-mono font-bold text-emerald-600">{billingEnabled ? 'Sign in to view quota' : 'Server configuration'}</td>
                     </tr>
                     <tr>
                       <td className="pt-3 font-bold text-[#020617]">Execution Host</td>
@@ -1463,12 +1611,12 @@ export default function ClipGeneratorStudio({
             <div className="bg-[#0284c7]/[0.06] border border-[#0284c7]/20 rounded-xl p-3.5 mb-5 text-[11px] text-[#0369a1] leading-relaxed">
               <div className="flex items-center gap-1.5 font-bold mb-1">
                 <Check size={14} className="text-[#0284c7]" />
-                <span>{billingEnabled ? (isManaged ? 'Akses paket aktif' : 'Akses akun diperiksa saat mulai') : 'Menggunakan konfigurasi server'}</span>
+                <span>{billingEnabled ? (isManaged ? 'Active plan access' : 'Account access checked on start') : 'Using server configuration'}</span>
               </div>
               <p className="m-0 text-[#0369a1]/85">
                 {billingEnabled && me
-                  ? 'Kebutuhan menit dihitung dari video sumber dan diverifikasi saat ekstraksi dimulai.'
-                  : 'Ketersediaan model dan renderer diperiksa saat ekstraksi dimulai.'}
+                  ? 'Required minutes are calculated from source video and verified at extraction start.'
+                  : 'Model and renderer availability are verified at extraction start.'}
               </p>
             </div>
 
@@ -1584,21 +1732,13 @@ export default function ClipGeneratorStudio({
         isOpen={isHypitOpen}
         onClose={() => setIsHypitOpen(false)}
         onApplyToStudio={(data) => {
-          setActiveHypitBlueprint(data.parsed);
+          const parsedWithoutCaption = data.parsed ? { ...data.parsed, caption: undefined } : null;
+          setActiveHypitBlueprint(parsedWithoutCaption);
           const bpTitle = data.parsed?.meta?.title || 'SVML Blueprint';
           if (bpTitle) {
             setTopicFocus(bpTitle);
           }
-          // 1. Synchronize Caption Preset from Blueprint
-          const capPreset = (data.parsed?.caption?.preset || '').toLowerCase();
-          if (capPreset.includes('glow') || capPreset.includes('impact') || capPreset.includes('cyan')) {
-            handleCaptionPresetChange('impact');
-          } else if (capPreset.includes('minimalist') || capPreset.includes('clean') || capPreset.includes('nordic')) {
-            handleCaptionPresetChange('minimalist');
-          } else {
-            handleCaptionPresetChange('kinetic');
-          }
-          // 2. Synchronize Target Duration
+          // 1. Synchronize Target Duration
           const dur = Number(data.parsed?.meta?.duration) || 30;
           if (dur <= 30) {
             setClipLength('15-30');
@@ -1607,7 +1747,7 @@ export default function ClipGeneratorStudio({
           } else {
             setClipLength('60-90');
           }
-          // 3. Set Curation Focus to Hook & ensure Auto Hook headline
+          // 2. Set Curation Focus to Hook & ensure Auto Hook headline
           setClipTone('hook');
           setAutoHook(true);
           if (bpTitle.toLowerCase().includes('rank') || bpTitle.toLowerCase().includes('top')) {
@@ -1617,7 +1757,7 @@ export default function ClipGeneratorStudio({
           } else {
             setAutoHookStyle('outline_yellow');
           }
-          showToast(`Hypit blueprint '${bpTitle}' applied! Captions & duration synchronized.`);
+          showToast(`Hypit blueprint '${bpTitle}' applied! Structure & duration synchronized.`);
         }}
       />
     </div>

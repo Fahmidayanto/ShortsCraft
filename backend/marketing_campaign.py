@@ -65,7 +65,16 @@ def get_marketing_campaign_prompt_guidelines() -> str:
         "     * Captivating opening hook that sparks curiosity.\n"
         "     * 2-3 structured key takeaway bullets (using clean dashes or bullet points).\n"
         "     * Thought-provoking question sparking meaningful discussion in the comments.\n"
-        "     * Exactly 5-6 relevant, niche-specific hashtags."
+        "     * Exactly 5-6 relevant, niche-specific hashtags.\n"
+        "4. VIRAL TEXT OVERLAY HOOK SPECIFICATION (viral_hook_text):\n"
+        "   - Target length: 5-8 words (hard limit: 10 words, 60 characters).\n"
+        "   - Exactly 1 relevant emoji (required at end).\n"
+        "   - Must follow one of these viral hook playbooks:\n"
+        "     * PAIN POINT / CHALLENGE: 'Gak Bisa [Goal]? Coba Trik Ini [Emoji]'\n"
+        "     * ACTIONABLE BENEFIT: 'Trik [Hasil Spesifik] Cuma Pakai [Metode] [Emoji]'\n"
+        "     * CURIOSITY GAP: 'Rahasia [Topik] yang Jarang Dibahas [Emoji]'\n"
+        "     * POV HOOK: 'POV: Cara [Topik/Hasil Relatable] [Emoji]'\n"
+        "   - NEVER copy-paste the raw spoken transcript words. Craft a compelling marketing headline!\n"
     )
 
 
@@ -80,6 +89,7 @@ def generate_platform_captions(
     Returns a dict containing:
       - video_description_for_tiktok
       - video_description_for_instagram
+      - viral_hook_text
     """
     clean_title = sanitize_banned_copy(title or "")
     clean_hook = sanitize_banned_copy(hook or "")
@@ -160,10 +170,19 @@ def generate_platform_captions(
             f"{ig_tags}"
         )
 
-    return {
+    fallback = {
         "video_description_for_tiktok": tiktok_desc.strip(),
         "video_description_for_instagram": instagram_desc.strip(),
     }
+    if is_en:
+        fallback["viral_hook_text"] = f"Key Insight on {clean_title[:30]} 💡" if clean_title else "Crucial Tip You Need to Know 💡"
+    else:
+        if clean_title:
+            fallback["viral_hook_text"] = f"Trik Penting Seputar {clean_title[:30]} 💡"
+        else:
+            fallback["viral_hook_text"] = "Trik Penting yang Harus Kamu Tahu 💡"
+
+    return fallback
 
 
 def generate_platform_captions_llm(
@@ -243,12 +262,13 @@ def generate_platform_captions_llm(
         "generate highly engaging, high-CTR, platform-native titles and captions.\n"
         f"Language requirement: strictly output in {lang_str}.\n"
         "CRITICAL RULES:\n"
-        "1. video_title_for_youtube_short: must be a catchy, viral, curiosity-driven YouTube Shorts title (5-8 words max, ends with #Shorts).\n"
+        "1. viral_hook_text: 5-8 words viral overlay headline following hook playbooks (curiosity/pain point/benefit) + 1 emoji at end. NEVER raw transcript words.\n"
+        "2. video_title_for_youtube_short: must be a catchy, viral, curiosity-driven YouTube Shorts title (5-8 words max, ends with #Shorts).\n"
         "   NEVER use generic template names (e.g. 'Problem & Solution UGC' or 'Viral Hook Highlight'). Make it about the actual topic spoken!\n"
-        "2. video_description_for_youtube: 2-3 sentences summarising the actionable takeaway + 3 hashtags including #Shorts.\n"
-        "3. video_description_for_tiktok: hook line + 1 takeaway insight + engaging comment question + 5 targeted hashtags.\n"
-        "4. video_description_for_instagram: micro-blog format + 3 structured takeaway bullet points + discussion question + 5-6 hashtags.\n"
-        "Return strictly a JSON object with keys: video_title_for_youtube_short, video_description_for_youtube, video_description_for_tiktok, video_description_for_instagram."
+        "3. video_description_for_youtube: 2-3 sentences summarising the actionable takeaway + 3 hashtags including #Shorts.\n"
+        "4. video_description_for_tiktok: hook line + 1 takeaway insight + engaging comment question + 5 targeted hashtags.\n"
+        "5. video_description_for_instagram: micro-blog format + 3 structured takeaway bullet points + discussion question + 5-6 hashtags.\n"
+        "Return strictly a JSON object with keys: viral_hook_text, video_title_for_youtube_short, video_description_for_youtube, video_description_for_tiktok, video_description_for_instagram."
     )
 
     user_prompt = (
@@ -291,6 +311,8 @@ def generate_platform_captions_llm(
                     data = resp.json()
                     content = data["choices"][0]["message"]["content"]
                     parsed = json.loads(content)
+                    if parsed.get("viral_hook_text"):
+                        fallback["viral_hook_text"] = parsed["viral_hook_text"].strip()
                     yt_title = (parsed.get("video_title_for_youtube_short") or "").strip()
                     if yt_title:
                         fallback["video_title_for_youtube_short"] = yt_title if "#Shorts" in yt_title else f"{yt_title} #Shorts"

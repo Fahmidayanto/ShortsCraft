@@ -74,6 +74,8 @@ const DEFAULT_PROPS: ShortVideoProps = {
 
 import { DynamicSubtitles } from "./compositions/DynamicSubtitles";
 import { CinematicSubtitles } from "./compositions/CinematicSubtitles";
+import { BeveledCutoutSubtitles } from "./compositions/BeveledCutoutSubtitles";
+import { SlimeDripSubtitles } from "./compositions/SlimeDripSubtitles";
 import type { DynamicCaptionPlan, CinematicCaptionPlan } from "./lib/types";
 
 const DEMO_DYNAMIC_PLAN: DynamicCaptionPlan = {
@@ -170,6 +172,130 @@ const DEMO_CINEMATIC_PLAN: DynamicCaptionPlan = {
   ],
 };
 
+const DEMO_BEVELED_CUTOUT_PLAN: DynamicCaptionPlan = {
+  width: 1080,
+  height: 1920,
+  fontFamily: "'Jolly Lodger', cursive",
+  borderColor: "#000000",
+  borderWidth: 0,
+  background: "#000000",
+  backgroundOpacity: 0,
+  styleMode: "beveled_cutout",
+  phrases: [
+    {
+      startMs: 0,
+      endMs: 6000,
+      variant: "beveled_cutout",
+      words: [
+        {
+          text: "like",
+          startMs: 0,
+          endMs: 6000,
+          x: 200,
+          y: 30,
+          width: 160,
+          fontSize: 96,
+          color: "#ff9d00",
+          rotation: -2,
+          decoration: "none",
+          emphasis: false,
+          styleVariant: "amber",
+        },
+        {
+          text: "you can",
+          startMs: 300,
+          endMs: 6000,
+          x: 80,
+          y: 160,
+          width: 280,
+          fontSize: 96,
+          color: "#ff9d00",
+          rotation: -5,
+          decoration: "none",
+          emphasis: false,
+          styleVariant: "amber",
+        },
+        {
+          text: "see",
+          startMs: 600,
+          endMs: 6000,
+          x: 420,
+          y: 190,
+          width: 150,
+          fontSize: 96,
+          color: "#ffc400",
+          rotation: 4,
+          decoration: "none",
+          emphasis: true,
+          styleVariant: "gold",
+        },
+        {
+          text: "here",
+          startMs: 900,
+          endMs: 6000,
+          x: 400,
+          y: 320,
+          width: 180,
+          fontSize: 96,
+          color: "#ffc400",
+          rotation: 2,
+          decoration: "none",
+          emphasis: true,
+          styleVariant: "gold",
+        },
+      ],
+    },
+  ],
+};
+
+const DEMO_SLIME_DRIP_PLAN: DynamicCaptionPlan = {
+  width: 1080,
+  height: 1920,
+  fontFamily: "Rubik Wet Paint",
+  borderColor: "#000000",
+  borderWidth: 4,
+  background: "#000000",
+  backgroundOpacity: 0,
+  styleMode: "slime_drip",
+  phrases: [
+    {
+      startMs: 0,
+      endMs: 6000,
+      variant: "slime_drip",
+      words: [
+        {
+          text: "HEAR",
+          startMs: 0,
+          endMs: 6000,
+          x: 540,
+          y: 880,
+          width: 320,
+          fontSize: 100,
+          color: "#FB740C",
+          rotation: -2,
+          decoration: "none",
+          emphasis: true,
+          styleVariant: "magma",
+        },
+        {
+          text: "ME",
+          startMs: 300,
+          endMs: 6000,
+          x: 540,
+          y: 1020,
+          width: 220,
+          fontSize: 100,
+          color: "#FB740C",
+          rotation: 2,
+          decoration: "none",
+          emphasis: true,
+          styleVariant: "magma",
+        },
+      ],
+    },
+  ],
+};
+
 export const RemotionRoot: React.FC = () => {
   return (
     <>
@@ -205,7 +331,24 @@ export const RemotionRoot: React.FC = () => {
         width={1920}
         height={1080}
       />
+      <Composition
+        id="BeveledCutoutSubtitlesPreview"
+        component={() => <BeveledCutoutSubtitles plan={DEMO_BEVELED_CUTOUT_PLAN as any} />}
+        durationInFrames={180}
+        fps={30}
+        width={1080}
+        height={1920}
+      />
+      <Composition
+        id="SlimeDripSubtitlesPreview"
+        component={() => <SlimeDripSubtitles plan={DEMO_SLIME_DRIP_PLAN as any} />}
+        durationInFrames={180}
+        fps={30}
+        width={1080}
+        height={1920}
+      />
     </>
   );
 };
+
 

@@ -6,6 +6,11 @@ in real-time and inject curated viral clips directly into the processing pipelin
 
 import os
 import sys
+
+backend_dir = os.path.dirname(os.path.abspath(__file__))
+if backend_dir not in sys.path:
+    sys.path.insert(0, backend_dir)
+
 import json
 import time
 from typing import Optional, Dict, Any, List
@@ -170,13 +175,23 @@ def submit_agent_clips(output_dir: str, clips: List[Dict[str, Any]]) -> str:
         clip_copy = dict(c)
         # Ensure viral_hook_text is present for auto-hook overlays
         if not clip_copy.get("viral_hook_text"):
-            source_headline = clip_copy.get("title") or clip_copy.get("hook") or "Must Watch Momen! 🔥"
-            words = source_headline.strip().split()
-            headline_words = words[:8]
-            headline = " ".join(headline_words)
-            if not any(char in headline for char in ["🔥", "💡", "⏱️", "🚀", "😱", "👇", "✨", "😳", "🤔"]):
-                headline += " 🔥"
-            clip_copy["viral_hook_text"] = headline
+            try:
+                import marketing_campaign
+                captions = marketing_campaign.generate_platform_captions_llm(
+                    title=clip_copy.get("title", ""),
+                    hook=clip_copy.get("hook", ""),
+                    transcript_text=clip_copy.get("hook", "")
+                )
+                viral_hook = captions.get("viral_hook_text")
+            except Exception as e:
+                print(f"⚠️ [AGENT HOOK] Error generating viral_hook_text via LLM: {e}", flush=True)
+                viral_hook = None
+
+            if not viral_hook:
+                clean_title = clip_copy.get("title") or "Viral Highlight"
+                viral_hook = f"Trik Penting Seputar {clean_title[:25]} 💡"
+
+            clip_copy["viral_hook_text"] = viral_hook
 
         if not clip_copy.get("video_title_for_youtube_short"):
             clip_copy["video_title_for_youtube_short"] = clip_copy.get("title") or clip_copy.get("viral_hook_text")

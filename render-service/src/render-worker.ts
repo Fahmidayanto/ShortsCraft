@@ -79,6 +79,10 @@ export async function executeRender(params: RenderParams): Promise<void> {
       codec: "h264",
       crf: 22,
       outputLocation,
+      concurrency: 4,
+      chromiumOptions: {
+        args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
+      },
       onProgress: ({ progress }) => {
         const percent = Math.round(progress * 100);
         job.progress = percent;

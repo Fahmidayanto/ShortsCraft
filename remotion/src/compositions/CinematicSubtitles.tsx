@@ -2,284 +2,335 @@ import React from "react";
 import {
   AbsoluteFill,
   interpolate,
-  spring,
   useCurrentFrame,
   useVideoConfig,
+  Easing,
+  staticFile,
 } from "remotion";
-import type { DynamicCaptionPlan, DynamicCaptionWord } from "../lib/types";
+import type {
+  DynamicCaptionPlan,
+  DynamicCaptionWord,
+  CinematicWord,
+} from "../lib/types";
+import {
+  dancingScriptFontFace,
+  notoColorEmojiFontFace,
+} from "../lib/fonts";
 
-// ─── Neon glow SVG filter per color ──────────────────────────────────────────
+// ─── CSS text-shadow helpers (match demo HTML exactly) ─────────────────────
 
-function GlowFilters() {
-  const glowColors = [
-    { id: "glow-yellow", color: "#E8FF00" },
-    { id: "glow-orange", color: "#FF8C00" },
-    { id: "glow-purple", color: "#C840FF" },
-    { id: "glow-white", color: "#FFFFFF" },
-    { id: "glow-green", color: "#82FF00" },
-    { id: "glow-cyan", color: "#00E5FF" },
-  ];
-  return (
-    <defs>
-      {glowColors.map(({ id, color }) => (
-        <filter key={id} id={id} x="-30%" y="-30%" width="160%" height="160%">
-          <feGaussianBlur stdDeviation="6" result="blur1" />
-          <feGaussianBlur in="SourceGraphic" stdDeviation="12" result="blur2" />
-          <feColorMatrix
-            in="blur2"
-            type="matrix"
-            values={`0 0 0 0 ${hexR(color)} 0 0 0 0 ${hexG(color)} 0 0 0 0 ${hexB(color)} 0 0 0 0.7 0`}
-            result="colored"
-          />
-          <feMerge>
-            <feMergeNode in="colored" />
-            <feMergeNode in="blur1" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-      ))}
-    </defs>
-  );
+function regularTextShadow(color: string): string {
+  // .word-regular: text-shadow: 2px 3px 6px rgba(0,0,0,0.9)
+  return `drop-shadow(2px 3px 6px rgba(0,0,0,0.9))`;
 }
 
-function hexR(hex: string) {
-  return parseInt(hex.slice(1, 3), 16) / 255;
-}
-function hexG(hex: string) {
-  return parseInt(hex.slice(3, 5), 16) / 255;
-}
-function hexB(hex: string) {
-  return parseInt(hex.slice(5, 7), 16) / 255;
+function scriptTextShadow(color: string): string {
+  // .word-script: text-shadow: 0 0 18px currentColor, 0 0 40px currentColor, 2px 3px 6px rgba(0,0,0,0.8)
+  return [
+    `drop-shadow(0 0 18px ${color})`,
+    `drop-shadow(0 0 40px ${color})`,
+    `drop-shadow(2px 3px 6px rgba(0,0,0,0.8))`,
+  ].join(" ");
 }
 
-function glowFilterId(color: string): string {
-  const map: Record<string, string> = {
-    "#E8FF00": "glow-yellow",
-    "#FF8C00": "glow-orange",
-    "#C840FF": "glow-purple",
-    "#FFFFFF": "glow-white",
-    "#82FF00": "glow-green",
-    "#00E5FF": "glow-cyan",
+function spacedTextShadow(color: string): string {
+  // .word-spaced: text-shadow: 2px 3px 6px rgba(0,0,0,0.9)
+  return `drop-shadow(2px 3px 6px rgba(0,0,0,0.9))`;
+}
+
+// ─── Cubic-bezier easing matching demo: cubic-bezier(0.34, 1.56, 0.64, 1) ────
+
+const wordInEasing = Easing.bezier(0.34, 1.56, 0.64, 1);
+
+function wordInScale(progress: number): number {
+  const eased = wordInEasing(progress);
+  return 0.72 + (1.0 - 0.72) * eased;
+}
+
+function wordInOpacity(progress: number): number {
+  return wordInEasing(progress);
+}
+
+// ─── Emoji pop animation matching demo ──────────────────────────────────────
+
+const emojiPopEasing = Easing.bezier(0.34, 1.56, 0.64, 1);
+
+function emojiState(progress: number): {
+  opacity: number;
+  translateY: number;
+  scale: number;
+} {
+  if (progress <= 0) return { opacity: 0, translateY: 30, scale: 0.4 };
+
+  // Keyframes: 0% → 60% → 100%
+  if (progress < 0.6) {
+    const t = progress / 0.6;
+    const eased = emojiPopEasing(t);
+    return {
+      opacity: Math.max(0, Math.min(1, eased)),
+      translateY: 30 + (-10 - 30) * eased,
+      scale: 0.4 + (1.15 - 0.4) * eased,
+    };
+  }
+  const t = (progress - 0.6) / 0.4;
+  const eased = emojiPopEasing(t);
+  return {
+    opacity: 1,
+    translateY: -10 + (0 - -10) * eased,
+    scale: 1.15 + (1 - 1.15) * eased,
   };
-  return map[color.toUpperCase()] ?? map[color] ?? "glow-white";
 }
 
-// ─── Squiggly underline ───────────────────────────────────────────────────────
+// ─── Squiggly underline component ───────────────────────────────────────────
 
-interface SquigglyLineProps {
-  x0: number;
-  y: number;
-  x1: number;
-  color: string;
+interface SquiggleProps {
   type: "dashed" | "solid" | "zigzag";
+  color: string;
   startFrame: number;
   fps: number;
   currentFrame: number;
 }
 
-function SquigglyLine({
-  x0,
-  y,
-  x1,
-  color,
+const Squiggle: React.FC<SquiggleProps> = ({
   type,
+  color,
   startFrame,
   fps,
   currentFrame,
-}: SquigglyLineProps) {
+}) => {
   const drawFrames = Math.round(fps * 0.65);
   const elapsed = currentFrame - startFrame;
   const progress = Math.min(1, Math.max(0, elapsed / drawFrames));
 
-  const totalLen = x1 - x0;
+  let d = "M 0 0 C 20 -10, 40 10, 50 0 C 60 -8, 80 10, 100 0";
+  let strokeWidth = 3.5;
+  let strokeDasharray: string | number | undefined = 120;
+  let strokeDashoffset: string | number | undefined = 120 * (1 - progress);
 
   if (type === "dashed") {
-    // Straight dashed line — reveal via clipPath width
-    const revealWidth = totalLen * progress;
-    return (
-      <line
-        x1={x0}
-        y1={y}
-        x2={x0 + revealWidth}
-        y2={y}
-        stroke={color}
-        strokeWidth={3}
-        strokeDasharray="10 6"
-        strokeLinecap="round"
-        opacity={0.9}
-      />
-    );
+    d = "M 0 0 L 100 0";
+    strokeWidth = 3;
+    strokeDasharray = "10 7";
+    strokeDashoffset = undefined;
+  } else if (type === "zigzag") {
+    d = "M 0 0 L 10 -7 L 20 7 L 30 -7 L 40 7 L 50 -7 L 60 7 L 70 -7 L 80 7 L 90 -7 L 100 0";
+    strokeWidth = 2.5;
+    strokeDasharray = 150;
+    strokeDashoffset = 150 * (1 - progress);
   }
-
-  if (type === "zigzag") {
-    // Build zigzag polyline points
-    const amplitude = 8;
-    const step = 18;
-    const allPoints: string[] = [];
-    for (let px = x0; px <= x1; px += step) {
-      const idx = Math.floor((px - x0) / step);
-      allPoints.push(`${px},${y + (idx % 2 === 0 ? -amplitude : amplitude)}`);
-    }
-    allPoints.push(`${x1},${y}`);
-
-    // Reveal proportional points
-    const visibleCount = Math.max(2, Math.ceil(allPoints.length * progress));
-    const pts = allPoints.slice(0, visibleCount).join(" ");
-
-    return (
-      <polyline
-        points={pts}
-        stroke={color}
-        strokeWidth={3}
-        fill="none"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        opacity={0.95}
-      />
-    );
-  }
-
-  // Solid bezier wave
-  const mid = (x0 + x1) / 2;
-  const cp1x = x0 + totalLen * 0.25;
-  const cp2x = x0 + totalLen * 0.75;
-  const wave = 10;
-
-  // Approximate path length for dashoffset animation
-  const approxLen = totalLen * 1.15;
-  const dashOffset = approxLen * (1 - progress);
 
   return (
-    <path
-      d={`M ${x0} ${y} C ${cp1x} ${y - wave} ${cp2x} ${y + wave} ${mid} ${y} C ${mid + totalLen * 0.1} ${y - wave * 0.8} ${cp2x + 20} ${y + wave * 0.6} ${x1} ${y}`}
-      stroke={color}
-      strokeWidth={3.5}
-      fill="none"
-      strokeLinecap="round"
-      strokeDasharray={approxLen}
-      strokeDashoffset={dashOffset}
-      opacity={0.95}
-    />
+    <svg
+      className="squiggle-wrap"
+      viewBox="0 -12 100 24"
+      preserveAspectRatio="none"
+      style={{
+        position: "absolute",
+        bottom: -14,
+        left: 0,
+        width: "100%",
+        height: 20,
+        overflow: "visible",
+        pointerEvents: "none",
+      }}
+    >
+      <path
+        d={d}
+        fill="none"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeDasharray={strokeDasharray}
+        strokeDashoffset={strokeDashoffset}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
   );
-}
+};
 
-// ─── Floating emoji ───────────────────────────────────────────────────────────
+// ─── Floating emoji component ───────────────────────────────────────────────
 
 interface FloatingEmojiProps {
   emoji: string;
-  cx: number;
-  cy: number;
   startFrame: number;
   fps: number;
   currentFrame: number;
 }
 
-function FloatingEmoji({
+const FloatingEmoji: React.FC<FloatingEmojiProps> = ({
   emoji,
-  cx,
-  cy,
   startFrame,
   fps,
   currentFrame,
-}: FloatingEmojiProps) {
-  const elapsed = currentFrame - startFrame;
-  const enterSpring = spring({
-    frame: elapsed,
-    fps,
-    durationInFrames: Math.round(fps * 0.6),
-    config: { damping: 10, stiffness: 160 },
-  });
-  const translateY = interpolate(enterSpring, [0, 1], [40, 0]);
-  const scale = interpolate(enterSpring, [0, 1], [0.4, 1]);
-  const opacity = Math.min(1, enterSpring);
+}) => {
+  const delayFrames = Math.round(fps * 0.4);
+  const durationFrames = Math.round(fps * 0.55);
+  const elapsed = currentFrame - startFrame - delayFrames;
+
+  if (elapsed < 0) return null;
+
+  const progress = Math.min(1, elapsed / durationFrames);
+  const { opacity, translateY, scale } = emojiState(progress);
 
   return (
-    <text
-      x={cx}
-      y={cy}
-      textAnchor="middle"
-      dominantBaseline="central"
-      fontSize={56}
-      opacity={opacity}
-      transform={`translate(${cx} ${cy}) scale(${scale}) translate(${-cx} ${-cy}) translate(0 ${translateY})`}
+    <div
+      className="emoji-float"
+      style={{
+        position: "absolute",
+        right: -60,
+        bottom: -50,
+        fontSize: 52,
+        opacity,
+        transform: `translateY(${translateY}px) scale(${scale})`,
+        pointerEvents: "none",
+        userSelect: "none",
+        fontFamily:
+          "'Noto Color Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif",
+        lineHeight: 1,
+        zIndex: 10,
+      }}
     >
       {emoji}
-    </text>
+    </div>
   );
-}
+};
 
-// ─── Word token renderer ──────────────────────────────────────────────────────
+// ─── Word token component ───────────────────────────────────────────────────
 
 interface WordTokenProps {
   word: DynamicCaptionWord;
   plan: DynamicCaptionPlan;
   currentFrame: number;
   fps: number;
-  opacity: number;
+  scaleY: number;
 }
 
-function WordToken({ word, plan, currentFrame, fps, opacity }: WordTokenProps) {
+const WordToken: React.FC<WordTokenProps> = ({
+  word,
+  plan,
+  currentFrame,
+  fps,
+  scaleY,
+}) => {
   const startFrame = (word.startMs / 1000) * fps;
   const elapsed = currentFrame - startFrame;
 
-  const enterSpring = spring({
-    frame: elapsed,
-    fps,
-    durationInFrames: Math.round(fps * 0.3),
-    config: { damping: 14, stiffness: 200 },
-  });
+  // Demo: animation: wordIn 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both
+  const enterDurationFrames = Math.round(fps * 0.28);
+  const enterProgress = Math.min(1, Math.max(0, elapsed / enterDurationFrames));
 
-  const scale = interpolate(enterSpring, [0, 1], [0.72, 1]);
-  const wordOpacity = Math.min(1, enterSpring) * opacity;
+  const isWordStarted = elapsed >= 0;
+  const scale = isWordStarted ? wordInScale(enterProgress) : 0.72;
+  const wordOpacity = isWordStarted ? wordInOpacity(enterProgress) : 0;
 
-  const styleVariant = word.styleVariant ?? word.font ?? "regular";
-  const isScript = styleVariant === "script" || styleVariant === "neon_script";
-  const isSpaced = styleVariant === "spaced" || styleVariant === "letter_space";
+  // Determine style from CinematicWord fields or fallback to styleVariant
+  const cinematicWord = word as CinematicWord;
+  const styleVariant =
+    cinematicWord.scriptStyle ??
+    word.styleVariant ??
+    word.font ??
+    "regular";
+  const isScript =
+    styleVariant === "script" || styleVariant === "neon_script";
+  const isSpaced =
+    styleVariant === "spaced" || styleVariant === "letter_space";
 
-  let fontFamily = plan.fontFamily;
+  const baseFontSize = (word.fontSize || 52) * scaleY;
+
+  let fontFamily = "'Inter', Arial, sans-serif";
   let fontStyle: "normal" | "italic" = "normal";
-  let fontSize = word.fontSize;
-  let letterSpacing = 0;
-  let filterId: string | null = null;
+  let fontWeight: React.CSSProperties["fontWeight"] = 900;
+  let fontSize = baseFontSize;
+  let letterSpacing: string | undefined = undefined;
+  let filterStyle: string | undefined = undefined;
+  const wordColor = word.color || "#ffffff";
 
   if (isScript) {
-    fontFamily = "Dancing Script, Pacifico, cursive";
+    fontFamily = "'Dancing Script', 'DancingScript', Pacifico, cursive";
     fontStyle = "italic";
-    fontSize = word.fontSize * 1.12;
-    filterId = glowFilterId(word.color);
+    fontWeight = 700;
+    fontSize = baseFontSize * 1.15;
+    filterStyle = scriptTextShadow(wordColor);
   } else if (isSpaced) {
-    fontFamily = "Courier New, Courier, monospace";
-    letterSpacing = word.fontSize * 0.22;
+    fontFamily = "'Courier New', Courier, monospace";
+    fontStyle = "normal";
+    fontWeight = 400;
+    letterSpacing = "0.22em";
+    fontSize = baseFontSize;
+    filterStyle = spacedTextShadow(wordColor);
+  } else {
+    fontFamily = "'Inter', Arial, sans-serif";
+    fontStyle = "normal";
+    fontWeight = 900;
+    fontSize = baseFontSize;
+    filterStyle = regularTextShadow(wordColor);
   }
 
-  const stroke = word.borderColor ?? plan.borderColor;
-  const strokeWidth = ((word.borderWidth ?? plan.borderWidth) ?? 2) * 2;
+  const hasSquiggle = word.decoration === "scribble";
+  const squiggleType: "dashed" | "solid" | "zigzag" =
+    cinematicWord.squiggleType ??
+    (isScript ? "solid" : isSpaced ? "dashed" : "zigzag");
+  const squiggleColor = cinematicWord.squiggleColor ?? wordColor;
 
-  const transform = `translate(${word.x} ${word.y}) rotate(${word.rotation ?? 0}) scale(${scale})`;
+  const emojiMatch =
+    cinematicWord.floatingEmoji ||
+    (typeof word.borderColor === "string" &&
+    word.borderColor.startsWith("emoji:")
+      ? word.borderColor.slice(6)
+      : null);
+
+  const wordClass = isScript
+    ? "word-script"
+    : isSpaced
+    ? "word-spaced"
+    : "word-regular";
 
   return (
-    <g opacity={wordOpacity} filter={filterId ? `url(#${filterId})` : undefined}>
-      {/* Stroke pass for legibility */}
-      <text
-        textAnchor="middle"
-        dominantBaseline="central"
-        fontFamily={fontFamily}
-        fontStyle={fontStyle}
-        fontWeight={isSpaced ? 400 : 900}
-        fontSize={fontSize}
-        letterSpacing={letterSpacing}
-        stroke={stroke}
-        strokeWidth={strokeWidth}
-        strokeLinejoin="round"
-        paintOrder="stroke fill"
-        fill={word.color}
-        transform={transform}
-      >
-        {word.text}
-      </text>
-    </g>
+    <span
+      className={`word ${wordClass}`}
+      style={{
+        display: "inline-block",
+        position: "relative",
+        lineHeight: 1.15,
+        fontFamily,
+        fontStyle,
+        fontWeight,
+        fontSize,
+        letterSpacing,
+        color: wordColor,
+        filter: filterStyle,
+        opacity: wordOpacity,
+        transform: `scale(${scale})${
+          word.rotation ? ` rotate(${word.rotation}deg)` : ""
+        }`,
+        transformOrigin: "center bottom",
+        whiteSpace: "nowrap",
+      }}
+    >
+      {word.text}
+
+      {hasSquiggle && (
+        <Squiggle
+          type={squiggleType}
+          color={squiggleColor}
+          startFrame={startFrame}
+          fps={fps}
+          currentFrame={currentFrame}
+        />
+      )}
+
+      {emojiMatch && (
+        <FloatingEmoji
+          emoji={emojiMatch}
+          startFrame={startFrame}
+          fps={fps}
+          currentFrame={currentFrame}
+        />
+      )}
+    </span>
   );
-}
+};
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
@@ -296,104 +347,117 @@ export const CinematicSubtitles: React.FC<{ plan: DynamicCaptionPlan }> = ({
 
   if (!phrase) return null;
 
-  // Phrase fade-in / fade-out
+  // Demo phrase transitions:
+  //   .phrase-wrapper: opacity 0, translateY(12px) → opacity 1, translateY(0) over 0.3s
+  //   .phrase-wrapper.exiting: opacity 1→0, translateY(0→-8px) over 0.18s
   const phraseEnter = interpolate(
     ms,
-    [phrase.startMs, phrase.startMs + 200],
+    [phrase.startMs, phrase.startMs + 300],
     [0, 1],
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
-  const phraseExit = interpolate(
+  const phraseExit = 1 - interpolate(
     ms,
     [phrase.endMs - 180, phrase.endMs],
-    [1, 0],
+    [0, 1],
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
   const phraseOpacity = phraseEnter * phraseExit;
 
-  const activeWords = phrase.words.filter(
-    (w) => ms >= w.startMs && ms < w.endMs
-  );
+  const phraseTranslateY =
+    interpolate(phraseEnter, [0, 1], [12, 0]) +
+    interpolate(phraseExit, [0, 1], [-8, 0]);
+
+  const scaleY = plan.height ? height / plan.height : 1;
+  const firstWordY =
+    phrase.words.length > 0 && phrase.words[0].y != null
+      ? phrase.words[0].y * scaleY
+      : null;
+
+  // phraseTop anchored to phrase.words[0].y - 40, clamped within safe bounds
+  const rawTop = firstWordY != null ? firstWordY - 40 : height * 0.72;
+  const minTop = height * 0.08;
+  const maxTop = height * 0.82;
+  const phraseTop = Math.max(minTop, Math.min(maxTop, rawTop));
+
+  const captionSide = phrase.captionSide;
+
+  let containerStyle: React.CSSProperties = {
+    position: "absolute",
+    left: "5%",
+    right: "5%",
+    top: phraseTop,
+    display: "flex",
+    justifyContent: "center",
+    pointerEvents: "none",
+    opacity: phraseOpacity,
+    transform: `translateY(${phraseTranslateY}px)`,
+  };
+
+  if (captionSide === "right") {
+    containerStyle = {
+      position: "absolute",
+      right: "6%",
+      top: phraseTop,
+      maxWidth: "44%",
+      pointerEvents: "none",
+      opacity: phraseOpacity,
+      transform: `translateY(${phraseTranslateY}px)`,
+    };
+  } else if (captionSide === "left") {
+    containerStyle = {
+      position: "absolute",
+      left: "6%",
+      top: phraseTop,
+      maxWidth: "44%",
+      pointerEvents: "none",
+      opacity: phraseOpacity,
+      transform: `translateY(${phraseTranslateY}px)`,
+    };
+  }
+
+  const wrapperStyle: React.CSSProperties = {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    justifyContent:
+      captionSide === "right" || captionSide === "left"
+        ? "flex-start"
+        : "center",
+    gap: "12px 18px",
+    position: "relative",
+    width: "100%",
+  };
 
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
-      <svg
-        width={width}
-        height={height}
-        viewBox={`0 0 ${plan.width} ${plan.height}`}
-        preserveAspectRatio="none"
-        style={{ overflow: "visible" }}
+      <style>{`
+        ${dancingScriptFontFace}
+        ${notoColorEmojiFontFace}
+        @font-face {
+          font-family: 'Dancing Script';
+          src: url('${staticFile("fonts/DancingScript-Bold.ttf")}') format('truetype');
+          font-weight: 700;
+          font-style: normal;
+        }
+      `}</style>
+      <div
+        style={containerStyle}
         aria-label={phrase.words.map((w) => w.text).join(" ")}
       >
-        <GlowFilters />
-
-        {activeWords.map((word, idx) => {
-          const styleVariant = word.styleVariant ?? word.font ?? "regular";
-          const isScript =
-            styleVariant === "script" || styleVariant === "neon_script";
-          const isSpaced =
-            styleVariant === "spaced" || styleVariant === "letter_space";
-
-          const wordStartFrame = (word.startMs / 1000) * fps;
-
-          // Squiggly underline config
-          const hasSquiggle = word.decoration === "scribble" && (isScript || isSpaced);
-          const squiggleType: "dashed" | "solid" | "zigzag" = isScript
-            ? "solid"
-            : isSpaced
-            ? "dashed"
-            : "zigzag";
-          const squiggleY = word.y + word.fontSize * 0.52;
-          const squiggleX0 = word.x - word.width / 2 + 12;
-          const squiggleX1 = word.x + word.width / 2 - 12;
-
-          // Floating emoji — encoded as "emoji:🎉" in borderColor field
-          const emojiMatch =
-            typeof word.borderColor === "string" &&
-            word.borderColor.startsWith("emoji:")
-              ? word.borderColor.slice(6)
-              : null;
-
-          return (
-            <g key={`${word.startMs}-${idx}`}>
-              <WordToken
-                word={word}
-                plan={plan}
-                currentFrame={frame}
-                fps={fps}
-                opacity={phraseOpacity}
-              />
-
-              {hasSquiggle && (
-                <g opacity={phraseOpacity}>
-                  <SquigglyLine
-                    x0={squiggleX0}
-                    y={squiggleY}
-                    x1={squiggleX1}
-                    color={word.color}
-                    type={squiggleType}
-                    startFrame={wordStartFrame}
-                    fps={fps}
-                    currentFrame={frame}
-                  />
-                </g>
-              )}
-
-              {emojiMatch && word.emphasis && (
-                <FloatingEmoji
-                  emoji={emojiMatch}
-                  cx={word.x + word.width / 2 + 50}
-                  cy={word.y + word.fontSize * 0.9}
-                  startFrame={wordStartFrame}
-                  fps={fps}
-                  currentFrame={frame}
-                />
-              )}
-            </g>
-          );
-        })}
-      </svg>
+        <div style={wrapperStyle}>
+          {phrase.words.map((word, idx) => (
+            <WordToken
+              key={`${word.startMs}-${idx}`}
+              word={word}
+              plan={plan}
+              currentFrame={frame}
+              fps={fps}
+              scaleY={scaleY}
+            />
+          ))}
+        </div>
+      </div>
     </AbsoluteFill>
   );
 };
-

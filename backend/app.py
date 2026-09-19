@@ -3180,15 +3180,21 @@ async def process_endpoint(
             if isinstance(hypit_blueprint, str):
                 try:
                     parsed_bp = json.loads(hypit_blueprint)
-                    content_to_write = json.dumps(parsed_bp, ensure_ascii=False, indent=2)
                 except Exception:
-                    content_to_write = hypit_blueprint
+                    parsed_bp = None
             else:
-                content_to_write = json.dumps(hypit_blueprint, ensure_ascii=False, indent=2)
+                parsed_bp = dict(hypit_blueprint)
+            if isinstance(parsed_bp, dict):
+                # Subtitles are configured directly via Caption Presets in Studio,
+                # never dictated by Hypit blueprints.
+                parsed_bp.pop("caption", None)
+                content_to_write = json.dumps(parsed_bp, ensure_ascii=False, indent=2)
+            else:
+                content_to_write = str(hypit_blueprint)
             with open(blueprint_file, "w", encoding="utf-8") as f:
                 f.write(content_to_write)
             env["HYPIT_BLUEPRINT"] = blueprint_file
-            print(f"[hypit-blueprint] job={job_id} attached blueprint file", flush=True)
+            print(f"[hypit-blueprint] job={job_id} attached blueprint file (subtitles decoupled)", flush=True)
         except Exception as e:
             print(f"[hypit-blueprint] job={job_id} failed to write blueprint: {e}", flush=True)
 
@@ -4511,9 +4517,42 @@ async def preview_dynamic_subtitles(req: SubtitleRequest, request: Request):
     if not os.path.isfile(path):
         raise HTTPException(status_code=404, detail="Video file not found")
     transcript, duration = _subtitle_preview_transcript(req.words)
+    recorded_layouts = clip.get('layout_ranges') or layout_ranges.read(path)
     from dynamic_captions import build_dynamic_plan, video_canvas
     width, height = await asyncio.to_thread(video_canvas, path)
-    recorded_layouts = clip.get("layout_ranges") or layout_ranges.read(path)
+    req_effect = getattr(req, "effect", "dynamic")
+    if req_effect == "slime_drip":
+        from dynamic_captions import build_slime_drip_plan
+        return build_slime_drip_plan(
+            transcript, 0, duration, width=width, height=height, alignment=req.position,
+            fontsize=req.font_size, font_name=req.font_name, font_color=req.font_color,
+            highlight_color=req.highlight_color, border_color=req.border_color,
+            border_width=req.border_width, uppercase=req.uppercase,
+            bg_color=req.bg_color, bg_opacity=req.bg_opacity,
+            split_ranges=layout_ranges.split_ranges(recorded_layouts),
+            side_punch_ranges=layout_ranges.side_punch_zones(recorded_layouts),
+            video_path=path)
+    if req_effect == "beveled_cutout":
+        from dynamic_captions import build_beveled_cutout_plan
+        return build_beveled_cutout_plan(
+            transcript, 0, duration, width=width, height=height, alignment=req.position,
+            fontsize=req.font_size, font_name=req.font_name, font_color=req.font_color,
+            highlight_color=req.highlight_color, border_color=req.border_color,
+            border_width=req.border_width, uppercase=req.uppercase,
+            bg_color=req.bg_color, bg_opacity=req.bg_opacity,
+            split_ranges=layout_ranges.split_ranges(recorded_layouts),
+            video_path=path)
+    if req_effect == "cinematic_split":
+        from dynamic_captions import build_cinematic_plan
+        return build_cinematic_plan(
+            transcript, 0, duration, width=width, height=height, alignment=req.position,
+            fontsize=req.font_size, font_name=req.font_name, font_color=req.font_color,
+            highlight_color=req.highlight_color, border_color=req.border_color,
+            border_width=req.border_width, uppercase=req.uppercase,
+            bg_color=bg_color, bg_opacity=bg_opacity,
+            split_ranges=layout_ranges.split_ranges(recorded_layouts),
+            side_punch_ranges=layout_ranges.side_punch_zones(recorded_layouts),
+            video_path=path)
     return build_dynamic_plan(
         transcript, 0, duration, width=width, height=height, alignment=req.position,
         fontsize=req.font_size, font_name=req.font_name, font_color=req.font_color,
@@ -4522,7 +4561,7 @@ async def preview_dynamic_subtitles(req: SubtitleRequest, request: Request):
         bg_color=req.bg_color, bg_opacity=req.bg_opacity,
         split_ranges=layout_ranges.split_ranges(recorded_layouts),
         side_punch_ranges=layout_ranges.side_punch_zones(recorded_layouts),
-        style_mode=("multi_style" if getattr(req, "effect", "dynamic") == "multi_style" else "dynamic"),
+        style_mode=("multi_style" if req_effect == "multi_style" else "dynamic"),
         video_path=path)
 
 
@@ -5518,7 +5557,7 @@ async def add_subtitles(req: SubtitleRequest, request: Request):
         bg_color=req.bg_color, bg_opacity=req.bg_opacity,
         effect=req.effect, base_opacity=req.base_opacity, uppercase=req.uppercase,
     )
-    if is_karaoke and req.effect in ("dynamic", "multi_style"):
+    if is_karaoke and req.effect in ("dynamic", "multi_style", "beveled_cutout", "slime_drip"):
         from dynamic_captions import video_canvas
         width, height = await asyncio.to_thread(video_canvas, input_path)
         karaoke_opts.update(canvas_width=width, canvas_height=height)
@@ -5559,7 +5598,7 @@ async def add_subtitles(req: SubtitleRequest, request: Request):
             loop = asyncio.get_event_loop()
             success = await loop.run_in_executor(None, run_transcribe_srt)
         elif is_karaoke:
-            remotion_out = output_path if req.effect == "multi_style" else None
+            remotion_out = output_path if req.effect in ("multi_style", "beveled_cutout", "slime_drip") else None
             success = generate_ass(sub_transcript, sub_start, sub_end, srt_path,
                                    video_path=input_path, video_output_path=remotion_out,
                                    **karaoke_opts)

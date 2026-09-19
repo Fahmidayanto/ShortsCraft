@@ -31,6 +31,12 @@ _EMOJI_RE = re.compile(
     "\U00002600-\U000027BF"  # misc symbols + dingbats
     "\U0001F1E6-\U0001F1FF"  # regional indicators (flags)
     "\U00002B00-\U00002BFF"  # arrows, stars
+    "\U00002300-\U000023FF"  # misc technical: ⏱ ⏰ ⏳ ⌛ ⌚ ⏩ ⏪ etc.
+    "\U00002000-\U0000206F"  # general punctuation: ‼️ ⁉️ etc.
+    "\U00002190-\U000021FF"  # arrows: ⬆️ ⬇️ ⬅️ ➡️ ↗️ ↘️ etc.
+    "\U000025A0-\U000025FF"  # geometric shapes: ▶️ ◀️ ⏺️ ⏹️ etc.
+    "\U00002934-\U00002935"  # ⤴️ ⤵️
+    "\U00003030\U0000303D\U00003297\U00003299"  # 〰️ 〽️ ㊗️ ㊙️
     "\U0000FE0E\U0000FE0F"   # variation selectors
     "\U0000200D"             # zero-width joiner
     "\U000020E3"             # combining keycap
@@ -189,7 +195,7 @@ def _render_emoji_chunk(chunk, emoji_font, scale, fill):
     d = ImageDraw.Draw(tmp)
     try:
         d.text((0, 0), chunk, font=efont, embedded_color=True)
-    except TypeError:
+    except Exception:
         d.text((0, 0), chunk, font=efont, fill=fill)
     if scale == 1.0:
         return tmp
@@ -211,6 +217,13 @@ def _draw_mixed(img, draw, xy, text, font, emoji_font, fill, outline=None):
             if rendered is not None:
                 img.alpha_composite(rendered, (int(x), int(y)))
                 x += draw.textlength(chunk, font=emoji_font[0]) * scale
+            else:
+                if stroke_w:
+                    draw.text((x, y), chunk, font=font, fill=fill,
+                              stroke_width=stroke_w, stroke_fill=stroke_fill)
+                else:
+                    draw.text((x, y), chunk, font=font, fill=fill)
+                x += draw.textlength(chunk, font=font)
         else:
             if stroke_w:
                 draw.text((x, y), chunk, font=font, fill=fill,

@@ -11,6 +11,9 @@ import type { SubtitleConfig } from "../lib/types";
 import { groupCaptionsIntoBlocks, getActiveWordIndex } from "../lib/captions";
 import { getFontStack } from "../lib/fonts";
 import { DynamicSubtitles } from "./DynamicSubtitles";
+import { CinematicSubtitles } from "./CinematicSubtitles";
+import { BeveledCutoutSubtitles } from "./BeveledCutoutSubtitles";
+import { SlimeDripSubtitles } from "./SlimeDripSubtitles";
 
 interface SubtitlesProps {
   config: SubtitleConfig;
@@ -24,7 +27,21 @@ const POSITION_MAP: Record<string, React.CSSProperties> = {
 
 export const Subtitles: React.FC<SubtitlesProps> = ({ config }) => {
   const { fps } = useVideoConfig();
-  if (config.dynamicPlan) return <DynamicSubtitles plan={config.dynamicPlan} />;
+  if (config.dynamicPlan) {
+    // Route cinematic_split plans to the dedicated CinematicSubtitles renderer
+    // which supports multi-font (script/spaced/regular), squiggle underlines,
+    // and floating emoji — effects that DynamicSubtitles cannot produce.
+    if (config.dynamicPlan.styleMode === "cinematic_split") {
+      return <CinematicSubtitles plan={config.dynamicPlan} />;
+    }
+    if (config.dynamicPlan.styleMode === "beveled_cutout") {
+      return <BeveledCutoutSubtitles plan={config.dynamicPlan} />;
+    }
+    if (config.dynamicPlan.styleMode === "slime_drip") {
+      return <SlimeDripSubtitles plan={config.dynamicPlan} />;
+    }
+    return <DynamicSubtitles plan={config.dynamicPlan} />;
+  }
   const blocks = groupCaptionsIntoBlocks(config.captions);
 
   return (

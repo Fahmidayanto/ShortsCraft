@@ -49,6 +49,8 @@ const POSITION_OPTIONS = [
 // Ready-made caption looks burned server-side as karaoke ASS (word highlight):
 // dimmed base text + strong active word, optional glow/pop/box effect.
 const CAPTION_PRESETS = [
+    { id: 'slime_drip', label: 'Slime Drip', style: 'karaoke', effect: 'slime_drip', highlightColor: '#FFD304', baseOpacity: 1.0, uppercase: true, fontName: 'Rubik Wet Paint', borderWidth: 8, fontSize: 96 },
+    { id: 'beveled_cutout', label: '3D Beveled', style: 'karaoke', effect: 'beveled_cutout', highlightColor: '#FFC400', baseOpacity: 1.0, uppercase: false, fontName: 'Jolly Lodger', borderWidth: 8, fontSize: 96 },
     { id: 'multi_style', label: 'Multi-Style', style: 'karaoke', effect: 'multi_style', highlightColor: '#82FF00', baseOpacity: 1.0, uppercase: true, fontName: 'Poppins', borderWidth: 4, fontSize: 46 },
     { id: 'dynamic', label: 'Dynamic', style: 'karaoke', effect: 'dynamic', highlightColor: '#F8FF62', baseOpacity: 1, uppercase: false, fontName: 'Arial', borderWidth: 2, fontSize: 44 },
     { id: 'tiktok',  label: 'TikTok',     style: 'karaoke', effect: 'none', highlightColor: '#FE2C55', baseOpacity: 0.75, uppercase: false, fontName: 'Verdana', borderWidth: 2, fontSize: 44 },
@@ -88,7 +90,7 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
     const [uppercase, setUppercase] = useState(false);
     const [activePreset, setActivePreset] = useState('dynamic');
     const [dynamicPreview, setDynamicPreview] = useState(null);
-    const dynamicEffect = effect === 'dynamic' || effect === 'multi_style';
+    const dynamicEffect = effect === 'dynamic' || effect === 'multi_style' || effect === 'beveled_cutout' || effect === 'cinematic_split' || effect === 'slime_drip';
 
     const applyPreset = (p) => {
         setActivePreset(p.id);
@@ -100,7 +102,7 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
         setFontName(p.fontName);
         setBorderWidth(p.borderWidth);
         if (p.fontSize) setFontSize(p.fontSize);
-        setFontColor('#FFFFFF');
+        setFontColor(p.effect === 'beveled_cutout' ? '#FF9D00' : p.effect === 'slime_drip' ? '#FB740C' : '#FFFFFF');
         setBgOpacity(0);
         // Keep the Remotion preview roughly in sync with the burned look
         setAnimation(p.style === 'karaoke' ? (p.effect === 'pop' ? 'pop' : p.effect === 'glow' ? 'word-highlight' : 'karaoke') : 'none');

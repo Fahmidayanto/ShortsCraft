@@ -279,15 +279,47 @@ CINEMATIC_SPLIT_CAPTION_STYLE = {
     "alignment": "bottom",
     "font_name": "Impact",
     "font_size": 52,
-    "font_color": "#FFE600",
-    "highlight_color": "#FFFFFF",
+    "font_color": "#FFFFFF",
+    "highlight_color": "#E8FF00",
     "border_color": "#000000",
     "border_width": 6,
-    "effect": "glow",
+    "effect": "cinematic_split",
     "base_opacity": 1.0,
     "uppercase": True,
     "max_chars": 14,
     "max_duration": 1.2,
+}
+
+BEVELED_CUTOUT_CAPTION_STYLE = {
+    "style": "karaoke",
+    "alignment": "bottom",
+    "font_name": "Jolly Lodger",
+    "font_size": 96,
+    "font_color": "#FF9D00",
+    "highlight_color": "#FFC400",
+    "border_color": "#1A0500",
+    "border_width": 8,
+    "effect": "beveled_cutout",
+    "base_opacity": 1.0,
+    "uppercase": False,
+    "max_chars": 16,
+    "max_duration": 1.5,
+}
+
+SLIME_DRIP_CAPTION_STYLE = {
+    "style": "karaoke",
+    "alignment": "bottom",
+    "font_name": "Rubik Wet Paint",
+    "font_size": 96,
+    "font_color": "#FB740C",
+    "highlight_color": "#FFD304",
+    "border_color": "#000000",
+    "border_width": 8,
+    "effect": "slime_drip",
+    "base_opacity": 1.0,
+    "uppercase": True,
+    "max_chars": 14,
+    "max_duration": 1.4,
 }
 
 CAPTION_PRESETS = {
@@ -297,6 +329,10 @@ CAPTION_PRESETS = {
     "multi-style": MULTI_STYLE_CAPTION_STYLE,
     "cinematic_split": CINEMATIC_SPLIT_CAPTION_STYLE,
     "cinematic-split": CINEMATIC_SPLIT_CAPTION_STYLE,
+    "beveled_cutout": BEVELED_CUTOUT_CAPTION_STYLE,
+    "beveled-cutout": BEVELED_CUTOUT_CAPTION_STYLE,
+    "slime_drip": SLIME_DRIP_CAPTION_STYLE,
+    "slime-drip": SLIME_DRIP_CAPTION_STYLE,
     "minimalist": {
         "style": "karaoke",
         "alignment": "bottom",
@@ -427,6 +463,66 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
                     return "remotion"
             except Exception as _remotion_err:
                 print(f"[multi_style] Remotion render failed, falling back to ASS: {_remotion_err}")
+        return write_dynamic_ass(plan, output_path)
+
+    if effect == "cinematic_split":
+        from dynamic_captions import build_cinematic_plan, render_cinematic
+        plan = build_cinematic_plan(
+            transcript, clip_start, clip_end, width=canvas_width, height=canvas_height,
+            alignment=alignment, fontsize=fontsize, font_name=font_name,
+            font_color=font_color, highlight_color=highlight_color,
+            border_color=border_color, border_width=border_width, uppercase=uppercase,
+            bg_color=bg_color, bg_opacity=bg_opacity, split_ranges=split_ranges,
+            side_punch_ranges=side_punch_ranges, video_path=video_path)
+        if video_path and video_output_path:
+            try:
+                ok = render_cinematic(video_path, plan, video_output_path)
+                if ok:
+                    return "remotion"
+            except Exception as _cinematic_err:
+                print(f"[cinematic_split] Remotion render failed, falling back to ASS: {_cinematic_err}")
+        return write_dynamic_ass(plan, output_path)
+
+    if effect == "beveled_cutout":
+        from dynamic_captions import (
+            build_beveled_cutout_plan, render_beveled_cutout, write_dynamic_ass
+        )
+        plan = build_beveled_cutout_plan(
+            transcript, clip_start, clip_end, width=canvas_width, height=canvas_height,
+            alignment=alignment, fontsize=fontsize, font_name=font_name,
+            font_color=font_color, highlight_color=highlight_color,
+            border_color=border_color, border_width=border_width, uppercase=uppercase,
+            bg_color=bg_color, bg_opacity=bg_opacity, split_ranges=split_ranges,
+            side_punch_ranges=side_punch_ranges, video_path=video_path,
+        )
+        if video_path and (video_output_path or output_path):
+            try:
+                ok = render_beveled_cutout(plan, video_path, video_output_path or output_path)
+                if ok:
+                    return "remotion"
+            except Exception as _remotion_err:
+                print(f"[beveled_cutout] Remotion render failed, falling back to ASS: {_remotion_err}")
+        return write_dynamic_ass(plan, output_path)
+
+    if effect == "slime_drip":
+        from dynamic_captions import (
+            build_slime_drip_plan, render_slime_drip, write_dynamic_ass
+        )
+        plan = build_slime_drip_plan(
+            transcript, clip_start, clip_end, width=canvas_width, height=canvas_height,
+            alignment=alignment, fontsize=fontsize, font_name=font_name,
+            font_color=font_color, highlight_color=highlight_color,
+            border_color=border_color, border_width=border_width, uppercase=uppercase,
+            bg_color=bg_color, bg_opacity=bg_opacity, split_ranges=split_ranges,
+            side_punch_ranges=side_punch_ranges, video_path=video_path,
+        )
+        if video_path and (video_output_path or output_path):
+            try:
+                ok = render_slime_drip(plan, video_path, video_output_path or output_path)
+                if ok:
+                    return "remotion"
+            except Exception as _remotion_err:
+                print(f"[slime_drip] Remotion render failed, falling back to ASS: {_remotion_err}")
         return write_dynamic_ass(plan, output_path)
 
     blocks = _collect_word_blocks(transcript, clip_start, clip_end, max_chars, max_duration)
@@ -731,3 +827,5 @@ def burn_subtitles(video_path, srt_path, output_path, alignment=2, fontsize=16,
 
     return True
 
+
+generate_caption_file = generate_ass

@@ -180,3 +180,4 @@ main().catch((err) => {
   console.error("[render-service] Fatal error during startup:", err);
   process.exit(1);
 });
+

@@ -163,6 +163,11 @@ export const dynamicCaptionPlanSchema = z.object({
       shadowColor: z.string().optional(),
       font: z.string().optional(),
       styleVariant: z.string().optional(),
+      // Cinematic fields (ignored by DynamicSubtitles, used by CinematicSubtitles)
+      scriptStyle: z.enum(['regular', 'script', 'spaced']).optional(),
+      squiggleColor: z.string().optional(),
+      squiggleType: z.enum(['dashed', 'solid', 'zigzag']).optional(),
+      floatingEmoji: z.string().optional(),
     })),
   })),
 });

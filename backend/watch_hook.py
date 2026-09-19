@@ -124,16 +124,7 @@ def auto_curate_hypit_clip(output_dir: str):
         if len(segments) > start_idx + 1 and len(hook_text.split()) < 7:
             hook_text += " " + (segments[start_idx + 1].get("text") or "").strip()
 
-        # Build punchy hook headline from actual spoken hook
-        first_sentence = hook_text.split(".")[0].split("?")[0].strip()
-        hook_words = first_sentence.split()
-        if len(hook_words) > 7:
-            derived_headline = " ".join(hook_words[:6])
-        else:
-            derived_headline = first_sentence
-        if not derived_headline:
-            derived_headline = title_label or "Must Watch Momen"
-
+        # DO NOT CHOP first_sentence
         clean_title = title_label or tr_data.get("video_title") or "Viral Highlight"
 
         # Collect full spoken transcript text for this clip window
@@ -148,16 +139,20 @@ def auto_curate_hypit_clip(output_dir: str):
             clean_title, hook_text, transcript_text=window_transcript_text, blueprint_desc=topic_focus or blueprint_title, language=lang
         )
 
+        viral_hook = captions.get("viral_hook_text")
+        if not viral_hook:
+            viral_hook = f"Trik Penting Seputar {clean_title[:25]} 💡"
+
         yt_title = captions.get("video_title_for_youtube_short")
         if not yt_title or yt_title == f"{clean_title} #Shorts":
-            yt_title = f"{derived_headline} #Shorts"
+            yt_title = f"{viral_hook} #Shorts" if viral_hook else f"{clean_title} #Shorts"
 
         return {
             "start": start_time,
             "end": end_time,
             "title": clean_title,
             "hook": hook_text,
-            "viral_hook_text": f"{derived_headline[:28]} {default_hook_emoji}",
+            "viral_hook_text": viral_hook,
             "video_title_for_youtube_short": yt_title,
             "video_description_for_youtube": captions.get("video_description_for_youtube", ""),
             "video_description_for_tiktok": captions.get("video_description_for_tiktok", ""),

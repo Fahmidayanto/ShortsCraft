@@ -57,6 +57,16 @@ def _glyph_width(text, font_name, font_size):
     return max(1, _measurement_font(font_name).getlength(text) * font_size / _MEASURE_SIZE)
 
 
+def _cinematic_word_width(text_str, style, size, font_name):
+    base_w = _glyph_width(text_str, font_name, size)
+    if style == "script":
+        return base_w * 1.60
+    elif style == "spaced":
+        return base_w * 1.25 + len(text_str) * size * 0.22
+    else:
+        return base_w * 1.35
+
+
 def video_canvas(video_path):
     result = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
@@ -96,6 +106,7 @@ def render_multi_style(video_path, plan, output_path, timeout=1800):
     payload = {
         "jobId": job_id,
         "clipIndex": 0,
+        "concurrency": os.environ.get("REMOTION_CONCURRENCY", "100%"),
         "props": {
             "videoUrl": video_url,
             "durationInFrames": max(1, round(duration * fps)),
@@ -143,67 +154,96 @@ def render_multi_style(video_path, plan, output_path, timeout=1800):
     raise TimeoutError("Remotion render timed out")
 
 
-def _evaluate_body_collision(cap, mid_sec, width, height, proposed_side, alignment="bottom", is_multi_style=False):
+def _evaluate_body_collision(cap, mid_sec, width, height, proposed_side, alignment="bottom", is_multi_style=False, phrase_end=None):
     """Dynamically detects face (MediaPipe) and full body (YOLO) boundaries to find collision-free caption placement."""
     if cap is None:
         return (proposed_side, None, None, None)
 
     try:
         import cv2
-        cap.set(cv2.CAP_PROP_POS_MSEC, max(0, mid_sec * 1000))
-        ret, frame = cap.read()
-        if not ret or frame is None:
+
+        sample_times = [mid_sec]
+        if phrase_end is not None and phrase_end > mid_sec:
+            t2 = min(mid_sec + 0.35, mid_sec + (phrase_end - mid_sec) * 0.7)
+            if t2 - mid_sec >= 0.05:
+                sample_times.append(t2)
+
+        detections = []
+        for st in sample_times:
+            cap.set(cv2.CAP_PROP_POS_MSEC, max(0, st * 1000))
+            ret, frame = cap.read()
+            if not ret or frame is None:
+                continue
+
+            try:
+                import main as _m
+                faces = _m.detect_face_candidates(frame)
+            except Exception:
+                faces = []
+
+            try:
+                import main as _m
+                body_box = _m.detect_full_person_yolo(frame)
+            except Exception:
+                body_box = None
+
+            if faces or body_box:
+                detections.append((frame.shape, faces, body_box))
+
+        if not detections:
             return (proposed_side, None, None, None)
 
-        try:
-            import main as _m
-            faces = _m.detect_face_candidates(frame)
-        except Exception:
-            faces = []
+        all_head_left = []
+        all_head_right = []
+        all_head_center_x = []
+        all_head_center_y = []
+        all_chin_y = []
+        all_body_bottom = []
 
-        try:
-            import main as _m
-            body_box = _m.detect_full_person_yolo(frame)
-        except Exception:
-            body_box = None
+        for shape, faces, body_box in detections:
+            h, w, _ = shape
+            sx = float(width) / float(w)
+            sy = float(height) / float(h)
 
-        if not faces and not body_box:
+            # Scale detection coordinates
+            if faces:
+                best_face = max(faces, key=lambda f: f.get('score', 0))
+                fx, fy, fw, fh = best_face['box']
+                fx, fy, fw, fh = fx * sx, fy * sy, fw * sx, fh * sy
+            elif body_box:
+                bx, by, bw, bh = [coord * (sx if i % 2 == 0 else sy) for i, coord in enumerate(body_box)]
+                fw = bw * 0.55
+                fh = bh * 0.28
+                fx = bx + (bw - fw) / 2.0
+                fy = by
+            else:
+                continue
+
+            if body_box:
+                bx, by, bw, bh = [coord * (sx if i % 2 == 0 else sy) for i, coord in enumerate(body_box)]
+                bb = by + bh
+            else:
+                bb = fy + fh * 3.5
+
+            all_head_left.append(fx)
+            all_head_right.append(fx + fw)
+            all_head_center_x.append(fx + fw / 2.0)
+            all_head_center_y.append(fy + fh / 2.0)
+            all_chin_y.append(fy + fh)
+            all_body_bottom.append(bb)
+
+        if not all_head_left:
             return (proposed_side, None, None, None)
 
-        h, w, _ = frame.shape
-        sx = float(width) / float(w)
-        sy = float(height) / float(h)
+        head_left = min(all_head_left)
+        head_right = max(all_head_right)
+        head_center_x = sum(all_head_center_x) / len(all_head_center_x)
+        head_center_y = sum(all_head_center_y) / len(all_head_center_y)
+        chin_y = max(all_chin_y)
+        body_bottom = max(all_body_bottom)
 
-        # Scale detection coordinates
-        if faces:
-            best_face = max(faces, key=lambda f: f.get('score', 0))
-            fx, fy, fw, fh = best_face['box']
-            fx, fy, fw, fh = fx * sx, fy * sy, fw * sx, fh * sy
-        elif body_box:
-            bx, by, bw, bh = [coord * (sx if i % 2 == 0 else sy) for i, coord in enumerate(body_box)]
-            fw = bw * 0.55
-            fh = bh * 0.28
-            fx = bx + (bw - fw) / 2.0
-            fy = by
-        else:
-            return (proposed_side, None, None, None)
-
-        if body_box:
-            bx, by, bw, bh = [coord * (sx if i % 2 == 0 else sy) for i, coord in enumerate(body_box)]
-            body_left, body_right = bx, bx + bw
-            body_top, body_bottom = by, by + bh
-        else:
-            body_left, body_right = fx - fw * 0.8, fx + fw * 1.8
-            body_top, body_bottom = fy + fh, fy + fh * 3.5
-
-        head_left = fx
-        head_right = fx + fw
-        head_center_x = fx + fw / 2.0
-        head_center_y = fy + fh / 2.0
-        chin_y = fy + fh
-
-        edge_margin = width * 0.04
-        head_margin = 16.0 * (width / 1080.0)
+        edge_margin = width * 0.03
+        head_margin = 75.0 * (width / 1080.0)
 
         # Compute open pockets on both sides of the head
         pocket_right_start = head_right + head_margin
@@ -218,11 +258,14 @@ def _evaluate_body_collision(cap, mid_sec, width, height, proposed_side, alignme
         # Side caption ONLY applies when proposed_side was explicitly requested by LLM/punchline ranges.
         chosen_side = None
 
+        # Strict off-center threshold: speaker must be clearly positioned away from center
+        # For left caption: speaker MUST be distinctly on the right half
+        # For right caption: speaker MUST be distinctly on the left half
         if proposed_side == "right":
-            if open_w_right >= width * 0.20 and head_center_x <= width * 0.58:
+            if open_w_right >= width * 0.20 and head_center_x <= width * 0.38 and head_right <= width * 0.55:
                 chosen_side = "right"
         elif proposed_side == "left":
-            if open_w_left >= width * 0.20 and head_center_x >= width * 0.42:
+            if open_w_left >= width * 0.20 and head_center_x >= width * 0.62 and head_left >= width * 0.45:
                 chosen_side = "left"
 
         if chosen_side == "right":
@@ -303,7 +346,8 @@ def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1
                         direction = list(zone[2:])
                     else:
                         continue
-                    if a < phrase["end"] and b > phrase["start"]:
+                    p_mid = (phrase["start"] + phrase["end"]) / 2.0
+                    if (a + 0.15) <= p_mid <= (b - 0.15):
                         caption_side = (direction[0] if direction and
                                         direction[0] in ("left", "right") else "right")
                         break
@@ -435,7 +479,7 @@ def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1
         if not seam:
             mid_sec = (phrase["start"] + phrase["end"]) / 2.0
             dyn_res = _evaluate_body_collision(
-                cap, mid_sec, width, height, caption_side, alignment, is_multi_style)
+                cap, mid_sec, width, height, caption_side, alignment, is_multi_style, phrase_end=phrase["end"])
             if len(dyn_res) == 4:
                 dyn_side, dyn_cx, dyn_cy, dyn_limit = dyn_res
             else:
@@ -555,6 +599,1061 @@ def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1
     return plan
 
 
+def build_cinematic_plan(transcript, clip_start, clip_end, *, width=1080, height=1920,
+                         alignment="bottom", fontsize=52, font_name="Impact",
+                         font_color="#FFFFFF", highlight_color="#E8FF00",
+                         border_color="#000000", border_width=6, uppercase=True,
+                         bg_color="#000000", bg_opacity=0, split_ranges=None,
+                         side_punch_ranges=None, video_path=None):
+    """Build a DynamicCaptionPlan with cinematic word styles.
+
+    Produces phrases where each word gets a styleVariant of "script", "spaced",
+    or "regular" — cycling through them so key/emphasis words get the dramatic
+    script (Dancing Script) treatment, numbers/short words get spaced (monospace),
+    and the rest are regular bold. Words with script/spaced styles also get
+    squiggle underlines and the emphasis word can carry a floating emoji.
+    """
+    width, height = max(1, int(width)), max(1, int(height))
+    unit = min(width / 1080, height / 1920)
+    body = _clamp_number(fontsize, 20, 80, 52) * 1.30 * unit
+
+    # Cinematic color palette — mirrors the demo HTML
+    script_colors = ["#E8FF00", "#FF8C00", "#C840FF"]
+    spaced_color = "#E8D5FF"
+    regular_color = font_color
+
+    plan = {"width": width, "height": height, "fontFamily": _sanitize_font_name(font_name),
+            "borderColor": border_color, "borderWidth": _clamp_number(border_width, 0, 10, 6) * 1.5 * unit,
+            "background": bg_color, "backgroundOpacity": _clamp_number(bg_opacity, 0, 1, 0),
+            "styleMode": "cinematic_split",
+            "phrases": []}
+
+    cap = None
+    if video_path and os.path.exists(video_path):
+        try:
+            import cv2
+            cap = cv2.VideoCapture(video_path)
+        except Exception:
+            cap = None
+
+    for index, phrase in enumerate(build_story_plan(transcript, clip_start, clip_end, split_ranges)):
+        source, key = phrase["words"], phrase["keyword"]
+        seam = phrase["layout"] == "seam"
+
+        # Determine caption side from side_punch_ranges
+        caption_side = None
+        if not seam:
+            for zone in side_punch_ranges or []:
+                try:
+                    if isinstance(zone, dict):
+                        a = float(zone.get("start", 0))
+                        b = float(zone.get("end", 0))
+                        layout_val = str(zone.get("layout", "")).lower()
+                        if "left" in layout_val:
+                            direction = "left"
+                        elif "right" in layout_val or "side_punch" in layout_val:
+                            direction = "right"
+                        else:
+                            continue
+                    elif len(zone) >= 2:
+                        a, b = float(zone[0]), float(zone[1])
+                        direction = zone[2] if len(zone) > 2 and zone[2] in ("left", "right") else "right"
+                    else:
+                        continue
+                    p_mid = (phrase["start"] + phrase["end"]) / 2.0
+                    if (a + 0.15) <= p_mid <= (b - 0.15):
+                        caption_side = direction
+                        break
+                except (ValueError, TypeError, IndexError):
+                    continue
+
+        side = caption_side is not None
+        variant = "cinematic_split"
+
+        # Choose emoji for emphasis words (every 3rd phrase, rotating set)
+        emoji_pool = [None, None, None, None, "💡", "🎯", "🚀", "✨", "🔥", "💪"]
+        phrase_emoji = emoji_pool[index % len(emoji_pool)]
+
+        # Assign styleVariant per word: emphasis=key gets script, words with
+        # digits or short (<=3 chars) get spaced, rest are regular
+        word_styles = []
+        for i, w in enumerate(source):
+            raw = w["text"].strip()
+            if i == key:
+                word_styles.append("script")
+            elif any(c.isdigit() for c in raw) or len(raw) <= 3:
+                word_styles.append("spaced")
+            else:
+                word_styles.append("regular")
+
+        # Format text
+        text = []
+        for i, w in enumerate(source):
+            if word_styles[i] == "script":
+                text.append(w["text"].strip().capitalize())
+            elif uppercase:
+                text.append(w["text"].upper())
+            else:
+                text.append(w["text"])
+
+        # Sizes: emphasis word is bigger
+        sizes = [body * (1.4 if i == key and not seam else 1.0) for i in range(len(source))]
+        row_limit = width * (.38 if side else .72)
+
+        # Single-row flow is preferred (matches demo HTML). Only fall back to
+        # the 3-row [pre-key, hero, post-key] split when the row is too wide.
+        gap = max(45.0 * unit, body * 0.50)
+        estimated_width = sum(
+            _cinematic_word_width(t, word_styles[i], sizes[i], font_name)
+            for i, t in enumerate(text)
+        ) + gap * max(0, len(source) - 1)
+        if not seam and len(source) >= 2 and estimated_width > row_limit:
+            rows = [list(range(key)), [key], list(range(key + 1, len(source)))]
+        else:
+            rows = [list(range(len(source)))]
+        rows = [r for r in rows if r]
+
+        # Body collision avoidance
+        if not seam:
+            mid_sec = (phrase["start"] + phrase["end"]) / 2.0
+            dyn_res = _evaluate_body_collision(cap, mid_sec, width, height, caption_side, alignment, False, phrase_end=phrase["end"])
+            if len(dyn_res) == 4:
+                dyn_side, dyn_cx, dyn_cy, dyn_limit = dyn_res
+            else:
+                dyn_side, dyn_cx, dyn_cy = dyn_res
+                dyn_limit = None
+            if dyn_cx is not None and dyn_cy is not None:
+                caption_side = dyn_side
+                side = caption_side is not None
+                center_x = dyn_cx
+                center_y = dyn_cy
+                if dyn_limit is not None and side:
+                    row_limit = min(row_limit, dyn_limit)
+            else:
+                head_pos = .28
+                bottom_pos = .75
+                center_y = height * (head_pos if side else
+                                     {"top": .22, "middle": .48, "bottom": bottom_pos}.get(alignment, bottom_pos))
+                center_x = width * ({"left": .22, "right": .78}.get(caption_side, .50))
+        else:
+            center_x = width * 0.50
+            center_y = height * 0.50
+
+        # Calculate row dimensions
+        row_data = []
+        row_heights = []
+        for r in rows:
+            w_list = [_cinematic_word_width(text[i], word_styles[i], sizes[i], font_name) for i in r]
+            fit = min(1.0, row_limit / max(1, sum(w_list) + gap * max(0, len(r) - 1)))
+            scaled_widths = [w * fit for w in w_list]
+            act_gap = gap * fit
+            total_w = sum(scaled_widths) + act_gap * max(0, len(r) - 1)
+            row_h = max((sizes[i] * fit for i in r), default=body)
+            row_data.append({"row": r, "fit": fit, "widths": scaled_widths,
+                             "gap": act_gap, "total": total_w, "height": row_h})
+            row_heights.append(row_h)
+
+        line_gap = max(42.0 * unit, body * 0.60)
+        total_block_h = sum(row_heights) + line_gap * max(0, len(rows) - 1)
+
+        safe_top = height * 0.08
+        safe_bottom = height * 0.86
+        bounded_center_y = center_y
+        if bounded_center_y - total_block_h / 2.0 < safe_top:
+            bounded_center_y = safe_top + total_block_h / 2.0
+        if bounded_center_y + total_block_h / 2.0 > safe_bottom:
+            bounded_center_y = safe_bottom - total_block_h / 2.0
+
+        curr_y = bounded_center_y - total_block_h / 2.0
+        words = []
+        for row_index, rd in enumerate(row_data):
+            row = rd["row"]
+            widths = rd["widths"]
+            fit = rd["fit"]
+            actual_gap = rd["gap"]
+            total = rd["total"]
+            cy = curr_y + rd["height"] / 2.0
+            curr_y += rd["height"] + line_gap
+
+            left = center_x - total / 2.0
+            margin_left = width * 0.05
+            margin_right = width * 0.93
+            if left + total > margin_right:
+                left = margin_right - total
+            if left < margin_left:
+                left = margin_left
+
+            for i, word_width in zip(row, widths):
+                word = source[i]
+                ws = word_styles[i]
+                color_idx = script_colors[index % len(script_colors)]
+
+                # Color assignment per style — mirrors demo HTML
+                if ws == "script":
+                    word_color = color_idx
+                elif ws == "spaced":
+                    word_color = spaced_color
+                else:
+                    word_color = regular_color
+
+                # Squiggle config for script/spaced words
+                if ws == "script":
+                    squiggle_type = "solid"
+                    squiggle_color = word_color
+                elif ws == "spaced":
+                    squiggle_type = "dashed"
+                    squiggle_color = word_color
+                else:
+                    squiggle_type = None
+                    squiggle_color = None
+
+                # Emoji on emphasis word — use the dedicated floatingEmoji field
+                emoji_val = phrase_emoji if (i == key and phrase_emoji) else None
+
+                words.append({
+                    "text": text[i],
+                    "startMs": round(word["start"] * 1000),
+                    "endMs": round(phrase["end"] * 1000),
+                    "x": round(left + word_width / 2.0, 3),
+                    "y": round(cy, 3),
+                    "width": round(word_width, 3),
+                    "fontSize": round(sizes[i] * fit, 3),
+                    "color": word_color,
+                    "borderColor": border_color,
+                    "borderWidth": _clamp_number(border_width, 0, 10, 6) * 1.5 * unit,
+                    "shadow": 4.0 * unit,
+                    "shadowColor": "#000000",
+                    "font": font_name,
+                    "rotation": 0,
+                    "decoration": "scribble" if (squiggle_type and i == key) else "none",
+                    "emphasis": i == key,
+                    "styleVariant": ws,
+                    "layer": 2,
+                    # Cinematic fields consumed by CinematicSubtitles.tsx
+                    "scriptStyle": ws,
+                    "squiggleType": squiggle_type,
+                    "squiggleColor": squiggle_color,
+                    "floatingEmoji": emoji_val,
+                })
+                left += word_width + actual_gap
+
+        plan["phrases"].append({
+            "startMs": round(phrase["start"] * 1000),
+            "endMs": round(phrase["end"] * 1000),
+            "variant": variant,
+            "captionSide": caption_side,
+            "words": words,
+        })
+
+    if cap is not None:
+        try:
+            cap.release()
+        except Exception:
+            pass
+    return plan
+
+
+def render_cinematic(video_path, plan, output_path, timeout=1800):
+    """Render the cinematic plan through the Remotion render-service.
+
+    Identical to render_multi_style but with cinematic-appropriate style defaults
+    so the SubtitleConfig.style matches what CinematicSubtitles expects.
+    """
+    from urllib.parse import quote
+    from urllib.request import Request, urlopen
+    import time
+
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+         "stream=width,height,avg_frame_rate,duration", "-of", "json", video_path],
+        capture_output=True, text=True, check=True, timeout=30)
+    stream = json.loads(probe.stdout)["streams"][0]
+    rate_num, rate_den = map(int, stream["avg_frame_rate"].split("/"))
+    fps = rate_num / rate_den
+    duration = float(stream.get("duration") or 0)
+    if duration <= 0:
+        duration_probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=nw=1:nk=1", video_path],
+            capture_output=True, text=True, check=True, timeout=30)
+        duration = float(duration_probe.stdout.strip())
+
+    service = os.environ.get(
+        "RENDER_SERVICE_URL",
+        "http://renderer:3100" if os.path.exists("/.dockerenv") else "http://127.0.0.1:3100",
+    ).rstrip("/")
+    job_id = os.path.basename(os.path.dirname(video_path))
+    video_url = f"{service}/output/{quote(job_id)}/{quote(os.path.basename(video_path))}"
+    payload = {
+        "jobId": job_id,
+        "clipIndex": 0,
+        "concurrency": os.environ.get("REMOTION_CONCURRENCY", "100%"),
+        "props": {
+            "videoUrl": video_url,
+            "durationInFrames": max(1, round(duration * fps)),
+            "fps": fps,
+            "width": int(stream["width"]),
+            "height": int(stream["height"]),
+            "subtitles": {
+                "dynamicPlan": plan,
+                "captions": [],
+                "position": "bottom",
+                "style": {
+                    "fontFamily": plan["fontFamily"],
+                    "fontSize": 52,
+                    "fontColor": "#FFFFFF",
+                    "highlightColor": "#E8FF00",
+                    "borderColor": "#000000",
+                    "borderWidth": 6,
+                    "bgColor": "#000000",
+                    "bgOpacity": 0,
+                    "animation": "none",
+                },
+            },
+            "hook": None,
+            "effects": None,
+        },
+    }
+    request = Request(f"{service}/render", data=json.dumps(payload).encode(),
+                      headers={"Content-Type": "application/json"}, method="POST")
+    with urlopen(request, timeout=30) as response:
+        render_id = json.load(response)["renderId"]
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        with urlopen(f"{service}/render/{quote(render_id)}", timeout=30) as response:
+            status = json.load(response)
+        if status["status"] == "done":
+            out_url = status.get("outputUrl") or ""
+            if os.path.isabs(out_url) and os.path.exists(out_url):
+                rendered = out_url
+            else:
+                rendered = os.path.join(os.path.dirname(output_path),
+                                        os.path.basename(out_url))
+            if os.path.exists(rendered):
+                os.replace(rendered, output_path)
+                return True
+            raise FileNotFoundError(f"Remotion rendered video not found at {rendered}")
+        if status["status"] == "error":
+            raise RuntimeError(status.get("error") or "Remotion render failed")
+        time.sleep(.5)
+    raise TimeoutError("Remotion render timed out")
+
+
+def build_beveled_cutout_plan(transcript, clip_start, clip_end, *, width=1080, height=1920,
+                              alignment="bottom", fontsize=96, font_name="Jolly Lodger",
+                              font_color="#FF9D00", highlight_color="#FFC400",
+                              border_color="#1A0500", border_width=8, uppercase=False,
+                              bg_color="#000000", bg_opacity=0, split_ranges=None,
+                              side_punch_ranges=None, video_path=None, **kwargs):
+    """Build a DynamicCaptionPlan for the 3D Beveled Cutout preset.
+
+    Groups words into short punchy phrases (3-4 words max) and places them in
+    an organic staggered layout with slight rotation tilts (-5° to +4°) and a gold
+    color shift on emphasis words.
+    Integrates MediaPipe & YOLO body collision evaluation from video_path matching
+    the architecture of kinetic dynamic captions.
+    """
+    width, height = max(1, int(width)), max(1, int(height))
+    unit = min(width / 1080, height / 1920)
+    fs = _clamp_number(fontsize, 30, 200, 96) * unit
+    bw = _clamp_number(border_width, 0, 30, 8) * unit
+
+    align_key = str(alignment).lower()
+    if align_key == "top":
+        base_y = height * 0.22
+    elif align_key == "middle":
+        base_y = height * 0.50
+    else:
+        base_y = height * 0.78
+
+    plan = {
+        "width": width,
+        "height": height,
+        "fontFamily": _sanitize_font_name(font_name),
+        "fontSize": round(fs, 3),
+        "fontColor": font_color,
+        "highlightColor": highlight_color,
+        "borderColor": border_color,
+        "borderWidth": round(bw, 3),
+        "background": bg_color,
+        "backgroundOpacity": _clamp_number(bg_opacity, 0, 1, 0),
+        "styleMode": "beveled_cutout",
+        "phrases": [],
+    }
+
+    # Staggered offsets relative to (center_x, center_y) for centered default layout
+    stagger_offsets_4 = [
+        (-0.06 * width, -65 * unit),   # top center-left
+        (-0.14 * width, 0.0),          # mid left
+        ( 0.12 * width, 15 * unit),    # mid right
+        ( 0.04 * width, 80 * unit),    # bottom center-right
+    ]
+    stagger_offsets_3 = [
+        (-0.06 * width, -50 * unit),
+        (-0.14 * width, 0.0),
+        ( 0.11 * width, 45 * unit),
+    ]
+    stagger_offsets_2 = [
+        (-0.06 * width, -25 * unit),
+        ( 0.11 * width, 25 * unit),
+    ]
+    stagger_offsets_1 = [
+        (0.0, 0.0),
+    ]
+
+    # Side punch compact offsets (to fit comfortably within open pocket)
+    side_offsets_4 = [
+        (-0.04 * width, -65 * unit),
+        (-0.01 * width, -20 * unit),
+        (-0.04 * width,  25 * unit),
+        (-0.01 * width,  70 * unit),
+    ]
+    side_offsets_3 = [
+        (-0.04 * width, -45 * unit),
+        (-0.01 * width,   0.0),
+        (-0.03 * width,  45 * unit),
+    ]
+    side_offsets_2 = [
+        (-0.03 * width, -25 * unit),
+        (-0.01 * width,  25 * unit),
+    ]
+    side_offsets_1 = [(0.0, 0.0)]
+
+    rotations = [-2, -5, 4, 2]
+
+    cap = None
+    if video_path and os.path.exists(video_path):
+        try:
+            import cv2
+            cap = cv2.VideoCapture(video_path)
+        except Exception:
+            cap = None
+
+    for phrase in build_story_plan(transcript, clip_start, clip_end, split_ranges):
+        source = phrase["words"]
+        n_words = len(source)
+        if n_words == 0:
+            continue
+
+        seam = phrase.get("layout") == "seam"
+        caption_side = None
+        if not seam:
+            for zone in side_punch_ranges or []:
+                try:
+                    if isinstance(zone, dict):
+                        a = float(zone.get("start", 0))
+                        b = float(zone.get("end", 0))
+                        layout_val = str(zone.get("layout", zone.get("caption_side", ""))).lower()
+                        if "left" in layout_val:
+                            direction = "left"
+                        elif "right" in layout_val or "side_punch" in layout_val:
+                            direction = "right"
+                        else:
+                            continue
+                    elif len(zone) >= 3:
+                        a, b = float(zone[0]), float(zone[1])
+                        dir_str = str(zone[2]).lower()
+                        if "left" in dir_str:
+                            direction = "left"
+                        elif "right" in dir_str or "side_punch" in dir_str:
+                            direction = "right"
+                        else:
+                            continue
+                    else:
+                        continue
+                    p_mid = (phrase["start"] + phrase["end"]) / 2.0
+                    if (a + 0.15) <= p_mid <= (b - 0.15):
+                        caption_side = direction
+                        break
+                except (ValueError, TypeError, IndexError):
+                    continue
+
+        side = caption_side is not None
+
+        # Check for dynamic face and body collision avoidance (YOLO + MediaPipe)
+        if not seam:
+            mid_sec = (phrase["start"] + phrase["end"]) / 2.0
+            dyn_res = _evaluate_body_collision(
+                cap, mid_sec, width, height, caption_side, alignment, is_multi_style=False, phrase_end=phrase["end"])
+            if len(dyn_res) == 4:
+                dyn_side, dyn_cx, dyn_cy, dyn_limit = dyn_res
+            else:
+                dyn_side, dyn_cx, dyn_cy = dyn_res
+                dyn_limit = None
+
+            if dyn_cx is not None and dyn_cy is not None:
+                caption_side = dyn_side
+                side = caption_side is not None
+                center_x = dyn_cx
+                center_y = dyn_cy
+            else:
+                head_pos = .30
+                bottom_pos = .78
+                center_y = height * (head_pos if side else
+                                     {"top": .22, "middle": .50, "bottom": bottom_pos}.get(align_key, bottom_pos))
+                center_x = width * ({"left": .22, "right": .78}.get(caption_side, .50))
+        else:
+            center_x = width * 0.50
+            center_y = height * 0.50
+            dyn_limit = None
+
+        if side:
+            if n_words == 1:
+                offsets = side_offsets_1
+            elif n_words == 2:
+                offsets = side_offsets_2
+            elif n_words == 3:
+                offsets = side_offsets_3
+            else:
+                offsets = side_offsets_4
+        else:
+            if n_words == 1:
+                offsets = stagger_offsets_1
+            elif n_words == 2:
+                offsets = stagger_offsets_2
+            elif n_words == 3:
+                offsets = stagger_offsets_3
+            else:
+                offsets = stagger_offsets_4
+
+        head_margin = 75.0 * (width / 1080.0)
+        fallback_head_left = width * 0.50
+        safe_right_boundary = (center_x + dyn_limit / 2.0) if dyn_limit else (fallback_head_left - head_margin)
+        pocket_left_start = width * 0.03
+        available_w = max(100.0, safe_right_boundary - pocket_left_start)
+
+        words = []
+        for i, word in enumerate(source):
+            dx, dy = offsets[i % len(offsets)]
+            x = center_x + dx
+            y = center_y + dy
+
+            rot = rotations[i % len(rotations)]
+            word_text = word["text"].upper() if uppercase else word["text"]
+            raw_w = max(10.0, _glyph_width(word_text, font_name, fs))
+
+            if side and caption_side == "left" and raw_w > available_w * 0.92:
+                fit = (available_w * 0.92) / raw_w
+                word_fs = fs * fit
+                word_w = raw_w * fit
+            else:
+                word_fs = fs
+                word_w = raw_w
+
+            if side and caption_side == "left":
+                if x + word_w / 2.0 > safe_right_boundary:
+                    x = safe_right_boundary - word_w / 2.0
+                if x - word_w / 2.0 < pocket_left_start:
+                    x = pocket_left_start + word_w / 2.0
+                if x + word_w / 2.0 > safe_right_boundary:
+                    x = safe_right_boundary - word_w / 2.0
+            elif side and caption_side == "right":
+                safe_left_boundary = (center_x - dyn_limit / 2.0) if dyn_limit else (center_x - width * 0.15)
+                if x - word_w / 2.0 < safe_left_boundary:
+                    x = safe_left_boundary + word_w / 2.0
+                if x + word_w / 2.0 > width * 0.97:
+                    x = width * 0.97 - word_w / 2.0
+            else:
+                margin_l = width * 0.05 + word_w / 2.0
+                margin_r = width * 0.95 - word_w / 2.0
+                x = max(margin_l, min(margin_r, x))
+
+            y = max(height * 0.08, min(height * 0.90, y))
+
+            emphasis = (i >= n_words // 2)
+            col = highlight_color if emphasis else font_color
+
+            words.append({
+                "text": word_text,
+                "startMs": round(word["start"] * 1000),
+                "endMs": round(phrase["end"] * 1000),
+                "x": round(x, 3),
+                "y": round(y, 3),
+                "width": round(word_w, 3),
+                "fontSize": round(word_fs, 3),
+                "color": col,
+                "rotation": rot,
+                "decoration": "none",
+                "emphasis": emphasis,
+                "borderColor": border_color,
+                "borderWidth": round(bw, 3),
+                "shadow": round(6.0 * unit, 3),
+                "shadowColor": "#000000",
+                "font": _sanitize_font_name(font_name),
+                "styleVariant": "beveled_cutout",
+            })
+
+        plan["phrases"].append({
+            "startMs": round(phrase["start"] * 1000),
+            "endMs": round(phrase["end"] * 1000),
+            "variant": "beveled_cutout",
+            "captionSide": caption_side,
+            "words": words,
+        })
+
+    if cap is not None:
+        try:
+            cap.release()
+        except Exception:
+            pass
+
+    return plan
+
+
+def render_beveled_cutout(plan, video_path, output_path, timeout=1800):
+    """Render the beveled cutout dynamic plan via Remotion service.
+
+    Sends render request to Remotion service (http://127.0.0.1:3100/render)
+    using composition ShortVideo with dynamicPlan = plan.
+    Returns True if render succeeds, False otherwise. (NO ASS fallback!).
+    """
+    from urllib.parse import quote
+    from urllib.request import Request, urlopen
+    import time
+
+    try:
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+             "stream=width,height,avg_frame_rate,duration", "-of", "json", video_path],
+            capture_output=True, text=True, check=True, timeout=30)
+        stream = json.loads(probe.stdout)["streams"][0]
+        rate_num, rate_den = map(int, stream["avg_frame_rate"].split("/"))
+        fps = rate_num / rate_den
+        duration = float(stream.get("duration") or 0)
+        if duration <= 0:
+            duration_probe = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                 "-of", "default=nw=1:nk=1", video_path],
+                capture_output=True, text=True, check=True, timeout=30)
+            duration = float(duration_probe.stdout.strip())
+
+        service = os.environ.get(
+            "RENDER_SERVICE_URL",
+            "http://renderer:3100" if os.path.exists("/.dockerenv") else "http://127.0.0.1:3100",
+        ).rstrip("/")
+        job_id = os.path.basename(os.path.dirname(video_path))
+        video_url = f"{service}/output/{quote(job_id)}/{quote(os.path.basename(video_path))}"
+        payload = {
+            "jobId": job_id,
+            "clipIndex": 0,
+            "concurrency": os.environ.get("REMOTION_CONCURRENCY", "100%"),
+            "props": {
+                "videoUrl": video_url,
+                "durationInFrames": max(1, round(duration * fps)),
+                "fps": fps,
+                "width": int(stream["width"]),
+                "height": int(stream["height"]),
+                "subtitles": {
+                    "dynamicPlan": plan,
+                    "captions": [],
+                    "position": "bottom",
+                    "style": {
+                        "fontFamily": plan.get("fontFamily", "Jolly Lodger"),
+                        "fontSize": plan.get("fontSize", 96),
+                        "fontColor": plan.get("fontColor", "#FF9D00"),
+                        "highlightColor": plan.get("highlightColor", "#FFC400"),
+                        "borderColor": plan.get("borderColor", "#1A0500"),
+                        "borderWidth": plan.get("borderWidth", 8),
+                        "bgColor": "#000000",
+                        "bgOpacity": 0,
+                        "animation": "pop",
+                    },
+                },
+                "hook": None,
+                "effects": None,
+            },
+        }
+        request = Request(f"{service}/render", data=json.dumps(payload).encode(),
+                          headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(request, timeout=30) as response:
+            render_id = json.load(response)["renderId"]
+
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with urlopen(f"{service}/render/{quote(render_id)}", timeout=30) as response:
+                status = json.load(response)
+            if status["status"] == "done":
+                out_url = status.get("outputUrl") or ""
+                if os.path.isabs(out_url) and os.path.exists(out_url):
+                    rendered = out_url
+                else:
+                    rendered = os.path.join(os.path.dirname(output_path),
+                                            os.path.basename(out_url))
+                if os.path.exists(rendered):
+                    os.replace(rendered, output_path)
+                    return True
+                return False
+            if status["status"] == "error":
+                return False
+            time.sleep(.5)
+        return False
+    except Exception as e:
+        print(f"[beveled_cutout] Remotion render failed: {e}")
+        return False
+
+
+def build_slime_drip_plan(transcript, clip_start, clip_end, *, width=1080, height=1920,
+                          alignment="bottom", fontsize=96, font_name="Rubik Wet Paint",
+                          font_color="#FB740C", highlight_color="#FFD304",
+                          border_color="#000000", border_width=8, uppercase=True,
+                          bg_color="#000000", bg_opacity=0.0, split_ranges=None,
+                          side_punch_ranges=None, video_path=None, **kwargs):
+    """Build a DynamicCaptionPlan for the Slime Drip preset.
+
+    Groups words into punchy phrases (2-3 words max, duration <= 1.4s) with subtle
+    comic tilt rotations (-3° to +3°), deep purple shadow (#413C56), and high-contrast
+    dripping melting look. Fully collision-aware with MediaPipe face and YOLO body
+    tracking so captions strictly avoid the speaker's face.
+    """
+    width, height = max(1, int(width)), max(1, int(height))
+    unit = min(width / 1080, height / 1920)
+    fs = _clamp_number(fontsize, 30, 200, 96) * unit
+    bw = _clamp_number(border_width, 0, 30, 8) * unit
+
+    align_key = str(alignment).lower()
+    if align_key == "top":
+        base_y = height * 0.22
+    elif align_key == "middle":
+        base_y = height * 0.50
+    else:
+        base_y = height * 0.78
+
+    plan = {
+        "width": width,
+        "height": height,
+        "fontFamily": _sanitize_font_name(font_name),
+        "fontSize": round(fs, 3),
+        "fontColor": font_color,
+        "highlightColor": highlight_color,
+        "borderColor": border_color,
+        "borderWidth": round(bw, 3),
+        "background": bg_color,
+        "backgroundOpacity": _clamp_number(bg_opacity, 0, 1, 0),
+        "styleMode": "slime_drip",
+        "phrases": [],
+    }
+
+    # Staggered offsets for 1-3 words in centered layout
+    stagger_offsets_3 = [
+        (-0.06 * width, -45 * unit),
+        (-0.12 * width, 0.0),
+        ( 0.10 * width, 45 * unit),
+    ]
+    stagger_offsets_2 = [
+        (-0.06 * width, -25 * unit),
+        ( 0.10 * width, 25 * unit),
+    ]
+    stagger_offsets_1 = [
+        (0.0, 0.0),
+    ]
+
+    # Side punch compact offsets (to fit comfortably within open pocket)
+    side_offsets_3 = [
+        (-0.04 * width, -45 * unit),
+        (-0.01 * width, 0.0),
+        (-0.03 * width, 45 * unit),
+    ]
+    side_offsets_2 = [
+        (-0.03 * width, -25 * unit),
+        (-0.01 * width, 25 * unit),
+    ]
+    side_offsets_1 = [(0.0, 0.0)]
+
+    rotations = [-3, 2, -2, 3]
+
+    cap = None
+    if video_path and os.path.exists(video_path):
+        try:
+            import cv2
+            cap = cv2.VideoCapture(video_path)
+        except Exception:
+            cap = None
+
+    # Group words into punchy phrases (2-3 words max, duration <= 1.4s)
+    phrases = []
+    for p in build_story_plan(transcript, clip_start, clip_end, split_ranges):
+        src = p.get("words", [])
+        if not src:
+            continue
+        curr = []
+        for w in src:
+            if curr and (len(curr) >= 3 or (w["end"] - curr[0]["start"]) > 1.4):
+                phrases.append({
+                    "words": curr,
+                    "start": curr[0]["start"],
+                    "end": curr[-1]["end"],
+                    "layout": p.get("layout", "standard"),
+                })
+                curr = []
+            curr.append(w)
+        if curr:
+            phrases.append({
+                "words": curr,
+                "start": curr[0]["start"],
+                "end": curr[-1]["end"],
+                "layout": p.get("layout", "standard"),
+            })
+
+    for phrase in phrases:
+        source = phrase["words"]
+        n_words = len(source)
+        if n_words == 0:
+            continue
+
+        seam = phrase.get("layout") == "seam"
+        caption_side = None
+        if not seam:
+            for zone in side_punch_ranges or []:
+                try:
+                    if isinstance(zone, dict):
+                        a = float(zone.get("start", 0))
+                        b = float(zone.get("end", 0))
+                        layout_val = str(zone.get("layout", zone.get("caption_side", ""))).lower()
+                        if "left" in layout_val:
+                            direction = "left"
+                        elif "right" in layout_val or "side_punch" in layout_val:
+                            direction = "right"
+                        else:
+                            continue
+                    elif len(zone) >= 3:
+                        a, b = float(zone[0]), float(zone[1])
+                        dir_str = str(zone[2]).lower()
+                        if "left" in dir_str:
+                            direction = "left"
+                        elif "right" in dir_str or "side_punch" in dir_str:
+                            direction = "right"
+                        else:
+                            continue
+                    else:
+                        continue
+                    p_mid = (phrase["start"] + phrase["end"]) / 2.0
+                    if (a + 0.15) <= p_mid <= (b - 0.15):
+                        caption_side = direction
+                        break
+                except (ValueError, TypeError, IndexError):
+                    continue
+
+        side = caption_side is not None
+
+        # Dynamic face and body collision avoidance (YOLO + MediaPipe)
+        if not seam:
+            mid_sec = (phrase["start"] + phrase["end"]) / 2.0
+            dyn_res = _evaluate_body_collision(
+                cap, mid_sec, width, height, caption_side, alignment, is_multi_style=False, phrase_end=phrase["end"])
+            if len(dyn_res) == 4:
+                dyn_side, dyn_cx, dyn_cy, dyn_limit = dyn_res
+            else:
+                dyn_side, dyn_cx, dyn_cy = dyn_res
+                dyn_limit = None
+
+            if dyn_cx is not None and dyn_cy is not None:
+                caption_side = dyn_side
+                side = caption_side is not None
+                center_x = dyn_cx
+                center_y = dyn_cy
+            else:
+                head_pos = .30
+                bottom_pos = .78
+                center_y = height * (head_pos if side else
+                                     {"top": .22, "middle": .50, "bottom": bottom_pos}.get(align_key, bottom_pos))
+                center_x = width * ({"left": .22, "right": .78}.get(caption_side, .50))
+        else:
+            center_x = width * 0.50
+            center_y = height * 0.50
+            dyn_limit = None
+
+        if side:
+            if n_words == 1:
+                offsets = side_offsets_1
+            elif n_words == 2:
+                offsets = side_offsets_2
+            else:
+                offsets = side_offsets_3
+        else:
+            if n_words == 1:
+                offsets = stagger_offsets_1
+            elif n_words == 2:
+                offsets = stagger_offsets_2
+            else:
+                offsets = stagger_offsets_3
+
+        head_margin = 75.0 * (width / 1080.0)
+        fallback_head_left = width * 0.50
+        safe_right_boundary = (center_x + dyn_limit / 2.0) if dyn_limit else (fallback_head_left - head_margin)
+        pocket_left_start = width * 0.03
+        available_w = max(100.0, safe_right_boundary - pocket_left_start)
+
+        words = []
+        for i, word in enumerate(source):
+            dx, dy = offsets[i % len(offsets)]
+            x = center_x + dx
+            y = center_y + dy
+
+            rot = rotations[i % len(rotations)]
+            word_text = word["text"].upper() if uppercase else word["text"]
+            raw_w = max(10.0, _glyph_width(word_text, font_name, fs))
+
+            if side and caption_side == "left" and raw_w > available_w * 0.92:
+                fit = (available_w * 0.92) / raw_w
+                word_fs = fs * fit
+                word_w = raw_w * fit
+            else:
+                word_fs = fs
+                word_w = raw_w
+
+            if side and caption_side == "left":
+                if x + word_w / 2.0 > safe_right_boundary:
+                    x = safe_right_boundary - word_w / 2.0
+                if x - word_w / 2.0 < pocket_left_start:
+                    x = pocket_left_start + word_w / 2.0
+                if x + word_w / 2.0 > safe_right_boundary:
+                    x = safe_right_boundary - word_w / 2.0
+            elif side and caption_side == "right":
+                safe_left_boundary = (center_x - dyn_limit / 2.0) if dyn_limit else (center_x - width * 0.15)
+                if x - word_w / 2.0 < safe_left_boundary:
+                    x = safe_left_boundary + word_w / 2.0
+                if x + word_w / 2.0 > width * 0.97:
+                    x = width * 0.97 - word_w / 2.0
+            else:
+                margin_l = width * 0.05 + word_w / 2.0
+                margin_r = width * 0.95 - word_w / 2.0
+                x = max(margin_l, min(margin_r, x))
+
+            y = max(height * 0.08, min(height * 0.90, y))
+
+            emphasis = (i >= n_words // 2)
+            col = highlight_color if emphasis else font_color
+
+            words.append({
+                "text": word_text,
+                "startMs": round(word["start"] * 1000),
+                "endMs": round(phrase["end"] * 1000),
+                "x": round(x, 3),
+                "y": round(y, 3),
+                "width": round(word_w, 3),
+                "fontSize": round(word_fs, 3),
+                "color": col,
+                "rotation": rot,
+                "decoration": "none",
+                "emphasis": emphasis,
+                "borderColor": border_color,
+                "borderWidth": round(bw, 3),
+                "shadow": round(6.0 * unit, 3),
+                "shadowColor": "#413C56",
+                "font": _sanitize_font_name(font_name),
+                "styleVariant": "slime_drip",
+            })
+
+        plan["phrases"].append({
+            "startMs": round(phrase["start"] * 1000),
+            "endMs": round(phrase["end"] * 1000),
+            "variant": "slime_drip",
+            "captionSide": caption_side,
+            "words": words,
+        })
+
+    if cap is not None:
+        try:
+            cap.release()
+        except Exception:
+            pass
+
+    return plan
+
+
+def render_slime_drip(plan, video_path, output_path, timeout=1800):
+    """Render the slime drip dynamic plan via Remotion service.
+
+    Sends render request to Remotion service (http://127.0.0.1:3100/render)
+    using composition ShortVideo with dynamicPlan = plan.
+    Returns True if render succeeds, False otherwise.
+    """
+    from urllib.parse import quote
+    from urllib.request import Request, urlopen
+    import time
+
+    try:
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+             "stream=width,height,avg_frame_rate,duration", "-of", "json", video_path],
+            capture_output=True, text=True, check=True, timeout=30)
+        stream = json.loads(probe.stdout)["streams"][0]
+        rate_num, rate_den = map(int, stream["avg_frame_rate"].split("/"))
+        fps = rate_num / rate_den
+        duration = float(stream.get("duration") or 0)
+        if duration <= 0:
+            duration_probe = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                 "-of", "default=nw=1:nk=1", video_path],
+                capture_output=True, text=True, check=True, timeout=30)
+            duration = float(duration_probe.stdout.strip())
+
+        service = os.environ.get(
+            "RENDER_SERVICE_URL",
+            "http://renderer:3100" if os.path.exists("/.dockerenv") else "http://127.0.0.1:3100",
+        ).rstrip("/")
+        job_id = os.path.basename(os.path.dirname(video_path))
+        video_url = f"{service}/output/{quote(job_id)}/{quote(os.path.basename(video_path))}"
+        payload = {
+            "jobId": job_id,
+            "clipIndex": 0,
+            "concurrency": os.environ.get("REMOTION_CONCURRENCY", "100%"),
+            "props": {
+                "videoUrl": video_url,
+                "durationInFrames": max(1, round(duration * fps)),
+                "fps": fps,
+                "width": int(stream["width"]),
+                "height": int(stream["height"]),
+                "subtitles": {
+                    "dynamicPlan": plan,
+                    "captions": [],
+                    "position": "bottom",
+                    "style": {
+                        "fontFamily": plan.get("fontFamily", "Rubik Wet Paint"),
+                        "fontSize": plan.get("fontSize", 96),
+                        "fontColor": plan.get("fontColor", "#FB740C"),
+                        "highlightColor": plan.get("highlightColor", "#FFD304"),
+                        "borderColor": plan.get("borderColor", "#000000"),
+                        "borderWidth": plan.get("borderWidth", 8),
+                        "bgColor": "#000000",
+                        "bgOpacity": 0,
+                        "animation": "pop",
+                    },
+                },
+                "hook": None,
+                "effects": None,
+            },
+        }
+        request = Request(f"{service}/render", data=json.dumps(payload).encode(),
+                          headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(request, timeout=30) as response:
+            render_id = json.load(response)["renderId"]
+
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with urlopen(f"{service}/render/{quote(render_id)}", timeout=30) as response:
+                status = json.load(response)
+            if status["status"] == "done":
+                out_url = status.get("outputUrl") or ""
+                if os.path.isabs(out_url) and os.path.exists(out_url):
+                    rendered = out_url
+                else:
+                    rendered = os.path.join(os.path.dirname(output_path),
+                                            os.path.basename(out_url))
+                if os.path.exists(rendered):
+                    os.replace(rendered, output_path)
+                    return True
+                return False
+            if status["status"] == "error":
+                return False
+            time.sleep(.5)
+        return False
+    except Exception as e:
+        print(f"[slime_drip] Remotion render failed: {e}")
+        return False
+
+
 def write_dynamic_ass(plan, output_path):
     if not plan["phrases"]:
         return False
@@ -574,6 +1673,9 @@ def write_dynamic_ass(plan, output_path):
             events.append(f"Dialogue: {layer},{_ass_time(start)},{_ass_time(end)},Default,,0,0,0,,{{{tags}}}{text}")
 
     is_multi_style = (plan.get("styleMode") == "multi_style")
+    is_cinematic = (plan.get("styleMode") == "cinematic_split")
+    is_beveled = (plan.get("styleMode") == "beveled_cutout")
+    is_slime_drip = (plan.get("styleMode") == "slime_drip")
 
     for phrase in plan["phrases"]:
         phrase_variant = phrase.get("variant", "stack")
@@ -582,7 +1684,71 @@ def write_dynamic_ass(plan, output_path):
             duration = word["endMs"] - word["startMs"]
             entrance, fade = max(1, min(160, duration // 2)), max(0, min(70, duration // 4))
 
-            if is_multi_style:
+            if is_slime_drip:
+                w_font = word.get("font", plan.get("fontFamily", "Rubik Wet Paint"))
+                w_color = word.get("color", "#FB740C")
+                w_border_color = word.get("borderColor", plan.get("borderColor", "#000000"))
+                w_border_width = word.get("borderWidth", 8.0 * unit)
+                w_shadow = word.get("shadow", 6.0 * unit)
+                w_shadow_color = word.get("shadowColor", "#413C56")
+                w_rot = word.get("rotation", 0)
+                is_hero = word.get("emphasis", False)
+                pop_tag = f"\\fscx92\\fscy92\\t(0,{entrance},0.5,\\fscx108\\fscy108)" if is_hero else "\\fscx100\\fscy100"
+                tags = (f"\\an5\\move({x:.3f},{y+12*unit:.3f},{x:.3f},{y:.3f},0,{entrance})"
+                        f"\\fn{w_font}\\b1\\fs{fs:.3f}\\frz{-w_rot}\\1c{_hex_to_ass_inline_color(w_color)}"
+                        f"\\3c{_hex_to_ass_inline_color(w_border_color)}\\bord{w_border_width:.3f}"
+                        f"\\shad{w_shadow:.3f}\\4c{_hex_to_ass_inline_color(w_shadow_color)}"
+                        f"{pop_tag}\\fad(0,{fade})")
+                event(word, tags, _escape_ass_text(word["text"]))
+
+            elif is_beveled:
+                w_font = word.get("font", plan.get("fontFamily", "Jolly Lodger"))
+                w_color = word.get("color", "#FF9D00")
+                w_border_color = word.get("borderColor", plan.get("borderColor", "#1A0500"))
+                w_border_width = word.get("borderWidth", 8.0 * unit)
+                w_shadow = word.get("shadow", 6.0 * unit)
+                w_shadow_color = word.get("shadowColor", "#000000")
+                w_rot = word.get("rotation", 0)
+                is_hero = word.get("emphasis", False)
+                pop_tag = f"\\fscx92\\fscy92\\t(0,{entrance},0.5,\\fscx108\\fscy108)" if is_hero else "\\fscx100\\fscy100"
+                tags = (f"\\an5\\move({x:.3f},{y+12*unit:.3f},{x:.3f},{y:.3f},0,{entrance})"
+                        f"\\fn{w_font}\\fs{fs:.3f}\\frz{-w_rot}\\1c{_hex_to_ass_inline_color(w_color)}"
+                        f"\\3c{_hex_to_ass_inline_color(w_border_color)}\\bord{w_border_width:.3f}"
+                        f"\\shad{w_shadow:.3f}\\4c{_hex_to_ass_inline_color(w_shadow_color)}"
+                        f"{pop_tag}\\fad(0,{fade})")
+                event(word, tags, _escape_ass_text(word["text"].lower()))
+
+            elif is_cinematic:
+                ws = word.get("styleVariant") or word.get("scriptStyle") or "regular"
+                w_color = word.get("color", "#FFFFFF")
+                w_border_color = word.get("borderColor", plan.get("borderColor", "#000000"))
+                w_border_width = word.get("borderWidth", 4.5 * unit)
+                w_shadow = word.get("shadow", 3.0 * unit)
+                w_shadow_color = word.get("shadowColor", "#000000")
+                is_hero = word.get("emphasis", False)
+
+                if ws == "script":
+                    font_tags = "\\fnDancing Script\\i1"
+                    pop_tag = f"\\fscx92\\fscy92\\t(0,{entrance},0.5,\\fscx108\\fscy108)" if is_hero else "\\fscx100\\fscy100"
+                    glow_tag = "\\blur1.2"
+                elif ws == "spaced":
+                    fsp_val = round(fs * 0.22, 1)
+                    font_tags = f"\\fnCourier New\\fsp{fsp_val}"
+                    pop_tag = f"\\fscx96\\fscy96\\t(0,{entrance},0.5,\\fscx104\\fscy104)" if is_hero else "\\fscx100\\fscy100"
+                    glow_tag = ""
+                else:
+                    font_tags = "\\fnInter"
+                    pop_tag = f"\\fscx96\\fscy96\\t(0,{entrance},0.5,\\fscx106\\fscy106)" if is_hero else "\\fscx100\\fscy100"
+                    glow_tag = ""
+
+                tags = (f"\\an5\\move({x:.3f},{y+10*unit:.3f},{x:.3f},{y:.3f},0,{entrance})"
+                        f"{font_tags}\\fs{fs:.3f}\\1c{_hex_to_ass_inline_color(w_color)}"
+                        f"\\3c{_hex_to_ass_inline_color(w_border_color)}\\bord{w_border_width:.3f}"
+                        f"\\shad{w_shadow:.3f}\\4c{_hex_to_ass_inline_color(w_shadow_color)}"
+                        f"{pop_tag}{glow_tag}\\fad(0,{fade})")
+                event(word, tags, _escape_ass_text(word["text"]))
+
+            elif is_multi_style:
                 w_variant = word.get("styleVariant", phrase_variant)
                 w_font = word.get("font", plan["fontFamily"])
                 w_color = word.get("color", "#FFFFFF")
