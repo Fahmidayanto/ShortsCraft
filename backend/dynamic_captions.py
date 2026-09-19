@@ -270,12 +270,12 @@ def _evaluate_body_collision(cap, mid_sec, width, height, proposed_side, alignme
 
         if chosen_side == "right":
             target_x = (pocket_right_start + pocket_right_end) / 2.0
-            target_y = head_center_y
+            target_y = min(height * 0.58, max(chin_y + 100, height * 0.52))
             target_limit = open_w_right * 0.92
             return (chosen_side, target_x, target_y, target_limit)
         elif chosen_side == "left":
             target_x = (pocket_left_start + pocket_left_end) / 2.0
-            target_y = head_center_y
+            target_y = min(height * 0.58, max(chin_y + 100, height * 0.52))
             target_limit = open_w_left * 0.92
             return (chosen_side, target_x, target_y, target_limit)
         else:
@@ -1088,7 +1088,7 @@ def build_beveled_cutout_plan(transcript, clip_start, clip_end, *, width=1080, h
                 center_x = dyn_cx
                 center_y = dyn_cy
             else:
-                head_pos = .30
+                head_pos = .52
                 bottom_pos = .78
                 center_y = height * (head_pos if side else
                                      {"top": .22, "middle": .50, "bottom": bottom_pos}.get(align_key, bottom_pos))
@@ -1453,7 +1453,7 @@ def build_slime_drip_plan(transcript, clip_start, clip_end, *, width=1080, heigh
                 center_x = dyn_cx
                 center_y = dyn_cy
             else:
-                head_pos = .30
+                head_pos = .52
                 bottom_pos = .78
                 center_y = height * (head_pos if side else
                                      {"top": .22, "middle": .50, "bottom": bottom_pos}.get(align_key, bottom_pos))
@@ -1654,6 +1654,594 @@ def render_slime_drip(plan, video_path, output_path, timeout=1800):
         return False
 
 
+def build_neon_scribble_plan(transcript, clip_start, clip_end, *, width=1080, height=1920,
+                             alignment="bottom", fontsize=84, font_name="Outfit",
+                             font_color="#FFFFFF", highlight_color="#00F5D4",
+                             border_color="#000000", border_width=4, uppercase=False,
+                             bg_color="#000000", bg_opacity=0.0, split_ranges=None,
+                             side_punch_ranges=None, video_path=None, **kwargs):
+    """Build a DynamicCaptionPlan for the Neon Scribble preset.
+
+    Groups words into punchy phrases (2-4 words per phrase, <= 1.6s duration)
+    with keyword script emphasis (Caveat or Outfit bold, cyan/green highlight #00F5D4 / #22C55E),
+    and neon scribble paths (5 viral preset variations cycling per phrase).
+    Integrates multi-frame face & YOLO body tracking for side punch collision avoidance.
+    """
+    width, height = max(1, int(width)), max(1, int(height))
+    unit = min(width / 1080, height / 1920)
+    fs = _clamp_number(fontsize, 30, 200, 84) * unit
+    bw = _clamp_number(border_width, 0, 30, 4) * unit
+
+    align_key = str(alignment).lower()
+    if align_key == "top":
+        base_y = height * 0.22
+    elif align_key == "middle":
+        base_y = height * 0.50
+    else:
+        base_y = height * 0.78
+
+    plan = {
+        "width": width,
+        "height": height,
+        "fontFamily": _sanitize_font_name(font_name),
+        "fontSize": round(fs, 3),
+        "fontColor": font_color,
+        "highlightColor": highlight_color,
+        "borderColor": border_color,
+        "borderWidth": round(bw, 3),
+        "background": bg_color,
+        "backgroundOpacity": _clamp_number(bg_opacity, 0, 1, 0),
+        "styleMode": "neon_scribble",
+        "phrases": [],
+    }
+
+    # Group words into punchy phrases (2-4 words max, duration <= 1.6s)
+    phrases = []
+    for p in build_story_plan(transcript, clip_start, clip_end, split_ranges):
+        src = p.get("words", [])
+        if not src:
+            continue
+        curr = []
+        for w in src:
+            if curr and (len(curr) >= 4 or (w["end"] - curr[0]["start"]) > 1.6):
+                phrases.append({
+                    "words": curr,
+                    "start": curr[0]["start"],
+                    "end": curr[-1]["end"],
+                    "keyword": p.get("keyword", 0),
+                    "layout": p.get("layout", "standard"),
+                })
+                curr = []
+            curr.append(w)
+        if curr:
+            phrases.append({
+                "words": curr,
+                "start": curr[0]["start"],
+                "end": curr[-1]["end"],
+                "keyword": p.get("keyword", 0),
+                "layout": p.get("layout", "standard"),
+            })
+
+    cap = None
+    if video_path and os.path.exists(video_path):
+        try:
+            import cv2
+            cap = cv2.VideoCapture(video_path)
+        except Exception:
+            cap = None
+
+    # Side punch compact offsets (to fit comfortably within open pocket)
+    side_offsets_4 = [
+        (-0.04 * width, -65 * unit),
+        (-0.01 * width, -20 * unit),
+        (-0.04 * width,  25 * unit),
+        (-0.01 * width,  70 * unit),
+    ]
+    side_offsets_3 = [
+        (-0.04 * width, -45 * unit),
+        (-0.01 * width,   0.0),
+        (-0.03 * width,  45 * unit),
+    ]
+    side_offsets_2 = [
+        (-0.03 * width, -25 * unit),
+        (-0.01 * width,  25 * unit),
+    ]
+    side_offsets_1 = [(0.0, 0.0)]
+
+    def _get_scribble_path(s_type, word_w, word_fs):
+        if s_type == "s-loop":
+            return (f"M {-10 * unit:.2f},{word_fs * 0.85:.2f} "
+                    f"C {word_w * 0.25:.2f},{word_fs * 1.15:.2f} {word_w * 0.35:.2f},{word_fs * 0.65:.2f} {word_w * 0.55:.2f},{word_fs * 0.90:.2f} "
+                    f"S {word_w * 0.85:.2f},{word_fs * 1.10:.2f} {word_w + 12 * unit:.2f},{word_fs * 0.80:.2f}")
+        elif s_type == "rollercoaster-dashed":
+            return (f"M {-12 * unit:.2f},{word_fs * 0.90:.2f} "
+                    f"Q {word_w * 0.20:.2f},{word_fs * 0.60:.2f} {word_w * 0.45:.2f},{word_fs * 1.05:.2f} "
+                    f"T {word_w * 0.80:.2f},{word_fs * 0.75:.2f} T {word_w + 14 * unit:.2f},{word_fs * 0.95:.2f}")
+        elif s_type == "spiral-wave":
+            return (f"M {-15 * unit:.2f},{word_fs * 0.95:.2f} "
+                    f"C {word_w * 0.30:.2f},{word_fs * 1.20:.2f} {word_w * 0.60:.2f},{word_fs * 0.50:.2f} {word_w * 0.80:.2f},{word_fs * 1.10:.2f} "
+                    f"S {word_w + 15 * unit:.2f},{word_fs * 0.70:.2f} {word_w + 20 * unit:.2f},{word_fs * 0.90:.2f}")
+        return None
+
+    for phrase_idx, phrase in enumerate(phrases):
+        source = phrase["words"]
+        n_words = len(source)
+        if n_words == 0:
+            continue
+
+        seam = phrase.get("layout") == "seam"
+        caption_side = None
+        if not seam:
+            for zone in side_punch_ranges or []:
+                try:
+                    if isinstance(zone, dict):
+                        a = float(zone.get("start", 0))
+                        b = float(zone.get("end", 0))
+                        layout_val = str(zone.get("layout", zone.get("caption_side", ""))).lower()
+                        if "left" in layout_val:
+                            direction = "left"
+                        elif "right" in layout_val or "side_punch" in layout_val:
+                            direction = "right"
+                        else:
+                            continue
+                    elif len(zone) >= 3:
+                        a, b = float(zone[0]), float(zone[1])
+                        dir_str = str(zone[2]).lower()
+                        if "left" in dir_str:
+                            direction = "left"
+                        elif "right" in dir_str or "side_punch" in dir_str:
+                            direction = "right"
+                        else:
+                            continue
+                    else:
+                        continue
+                    p_mid = (phrase["start"] + phrase["end"]) / 2.0
+                    if (a + 0.15) <= p_mid <= (b - 0.15):
+                        caption_side = direction
+                        break
+                except (ValueError, TypeError, IndexError):
+                    continue
+
+        side = caption_side is not None
+
+        # Determine keyword emphasis index (1st or 2nd word, or keyword from story plan)
+        raw_key = phrase.get("keyword", 0)
+        if 0 <= raw_key < n_words:
+            key_idx = raw_key
+        else:
+            key_idx = 1 if n_words >= 2 else 0
+
+        # Multi-frame head & body collision avoidance
+        head_margin = 75.0 * (width / 1080.0)
+        pocket_left_start = width * 0.03
+        fallback_head_left = width * 0.50
+
+        if not seam:
+            mid_sec = (phrase["start"] + phrase["end"]) / 2.0
+            dyn_res = _evaluate_body_collision(
+                cap, mid_sec, width, height, caption_side, alignment, is_multi_style=False, phrase_end=phrase["end"])
+            if len(dyn_res) == 4:
+                dyn_side, dyn_cx, dyn_cy, dyn_limit = dyn_res
+            else:
+                dyn_side, dyn_cx, dyn_cy = dyn_res
+                dyn_limit = None
+
+            if dyn_cx is not None and dyn_cy is not None:
+                caption_side = dyn_side
+                side = caption_side is not None
+                center_x = dyn_cx
+                center_y = dyn_cy
+                head_left = (dyn_cx - dyn_limit / 2.0) if (dyn_limit is not None) else fallback_head_left
+            else:
+                head_pos = .52
+                bottom_pos = .78
+                center_y = height * (head_pos if side else
+                                     {"top": .22, "middle": .50, "bottom": bottom_pos}.get(align_key, bottom_pos))
+                center_x = width * ({"left": .22, "right": .78}.get(caption_side, .50))
+                head_left = fallback_head_left
+        else:
+            center_x = width * 0.50
+            center_y = height * 0.50
+            dyn_limit = None
+            head_left = fallback_head_left
+
+        safe_right_boundary = (center_x + dyn_limit / 2.0) if dyn_limit else (head_left - head_margin)
+        available_w = max(100.0, safe_right_boundary - pocket_left_start)
+
+        # 5 Viral Preset Variations from neon_scribble_demo.html
+        preset_idx = phrase_idx % 5
+        mid_words = max(1, n_words // 2)
+
+        if preset_idx == 0:
+            # Preset 0: Signature S-Ribbon ("s-loop")
+            # Words: All Outfit bold white (#FFFFFF)
+            p_variant = "s-loop"
+            p_scribble_type = "s-loop"
+            p_scribble_color = "#00F5D4"
+            p_has_badge = False
+            p_is_dashed = False
+            word_styles = ["regular"] * n_words
+            word_fonts = ["Outfit"] * n_words
+            word_colors = ["#FFFFFF"] * n_words
+            script_indices = set()
+        elif preset_idx == 1:
+            # Preset 1: Rollercoaster Dashed ("rollercoaster-dashed")
+            # Regular words: Outfit bold white (#FFFFFF), 1 keyword: Caveat cyan (#00F5D4)
+            p_variant = "rollercoaster-dashed"
+            p_scribble_type = "rollercoaster-dashed"
+            p_scribble_color = "#22C55E"
+            p_has_badge = False
+            p_is_dashed = True
+            word_styles = ["script" if i == key_idx else "regular" for i in range(n_words)]
+            word_fonts = ["Caveat" if i == key_idx else "Outfit" for i in range(n_words)]
+            word_colors = ["#00F5D4" if i == key_idx else "#FFFFFF" for i in range(n_words)]
+            script_indices = {key_idx}
+        elif preset_idx == 2:
+            # Preset 2: Spiral Wave + Badge ("spiral-wave")
+            # Regular words: Outfit bold white (#FFFFFF), 1 keyword: Caveat green (#22C55E)
+            p_variant = "spiral-wave"
+            p_scribble_type = "spiral-wave"
+            p_scribble_color = "#00F5D4"
+            p_has_badge = True
+            p_is_dashed = False
+            word_styles = ["script" if i == key_idx else "regular" for i in range(n_words)]
+            word_fonts = ["Caveat" if i == key_idx else "Outfit" for i in range(n_words)]
+            word_colors = ["#22C55E" if i == key_idx else "#FFFFFF" for i in range(n_words)]
+            script_indices = {key_idx}
+        elif preset_idx == 3:
+            # Preset 3: Inline Script Glow ("inline-glow")
+            # Mix of Outfit white, Caveat cyan (#00F5D4), and Caveat green (#22C55E)
+            p_variant = "inline-glow"
+            p_scribble_type = None
+            p_scribble_color = None
+            p_has_badge = False
+            p_is_dashed = False
+            word_styles = ["regular"] * n_words
+            word_fonts = ["Outfit"] * n_words
+            word_colors = ["#FFFFFF"] * n_words
+            script_indices = set()
+            if n_words == 1:
+                word_styles[0] = "script"
+                word_fonts[0] = "Caveat"
+                word_colors[0] = "#00F5D4"
+                script_indices.add(0)
+            elif n_words == 2:
+                word_styles[0] = "regular"
+                word_fonts[0] = "Outfit"
+                word_colors[0] = "#FFFFFF"
+                word_styles[1] = "script"
+                word_fonts[1] = "Caveat"
+                word_colors[1] = "#00F5D4"
+                script_indices.add(1)
+            else:
+                k1 = key_idx
+                k2 = (k1 + 1) if (k1 + 1 < n_words) else (k1 - 1)
+                word_styles[k1] = "script"
+                word_fonts[k1] = "Caveat"
+                word_colors[k1] = "#00F5D4"
+                word_styles[k2] = "script"
+                word_fonts[k2] = "Caveat"
+                word_colors[k2] = "#22C55E"
+                script_indices.add(k1)
+                script_indices.add(k2)
+        else:
+            # Preset 4: Multi-line Stack ("multiline-stack")
+            # Two lines of text, Outfit bold white, key script word in Caveat cyan
+            p_variant = "multiline-stack"
+            p_scribble_type = None
+            p_scribble_color = None
+            p_has_badge = False
+            p_is_dashed = False
+            k_script = key_idx
+            word_styles = ["script" if i == k_script else "regular" for i in range(n_words)]
+            word_fonts = ["Caveat" if i == k_script else "Outfit" for i in range(n_words)]
+            word_colors = ["#00F5D4" if i == k_script else "#FFFFFF" for i in range(n_words)]
+            script_indices = {k_script}
+
+        text = [w["text"].upper() if uppercase else w["text"] for w in source]
+        sizes = [int(round(fs * 1.25)) if i in script_indices else int(round(fs)) for i in range(n_words)]
+        gap = max(24.0 * unit, fs * 0.30)
+
+        # Layout rows
+        if side:
+            # Side punch: stack words vertically so they fit inside pocket
+            if n_words == 1:
+                offsets = side_offsets_1
+            elif n_words == 2:
+                offsets = side_offsets_2
+            elif n_words == 3:
+                offsets = side_offsets_3
+            else:
+                offsets = side_offsets_4
+
+            words = []
+            for i, word in enumerate(source):
+                dx, dy = offsets[i % len(offsets)]
+                x = center_x + dx
+                y = center_y + dy
+
+                word_text = text[i]
+                w_font = word_fonts[i]
+                raw_w = max(10.0, _glyph_width(word_text, w_font, sizes[i]))
+
+                # Auto-fit word scaling so long phrases scale down slightly without colliding with face
+                if caption_side == "left" and raw_w > available_w * 0.92:
+                    fit = (available_w * 0.92) / raw_w
+                    word_fs = sizes[i] * fit
+                    word_w = raw_w * fit
+                elif caption_side == "right" and dyn_limit and raw_w > dyn_limit * 0.92:
+                    fit = (dyn_limit * 0.92) / raw_w
+                    word_fs = sizes[i] * fit
+                    word_w = raw_w * fit
+                else:
+                    word_fs = sizes[i]
+                    word_w = raw_w
+
+                if caption_side == "left":
+                    if x + word_w / 2.0 > safe_right_boundary:
+                        x = safe_right_boundary - word_w / 2.0
+                    if x - word_w / 2.0 < pocket_left_start:
+                        x = pocket_left_start + word_w / 2.0
+                    if x + word_w / 2.0 > safe_right_boundary:
+                        x = safe_right_boundary - word_w / 2.0
+                elif caption_side == "right":
+                    safe_left_boundary = (center_x - dyn_limit / 2.0) if dyn_limit else (center_x - width * 0.15)
+                    if x - word_w / 2.0 < safe_left_boundary:
+                        x = safe_left_boundary + word_w / 2.0
+                    if x + word_w / 2.0 > width * 0.97:
+                        x = width * 0.97 - word_w / 2.0
+
+                y = max(height * 0.08, min(height * 0.90, y))
+
+                emphasis = (i in script_indices) or (preset_idx == 0 and i == 0)
+                col = word_colors[i]
+                s_type = p_scribble_type if (p_scribble_type and (emphasis or i == 0)) else None
+                s_path = _get_scribble_path(s_type, word_w, word_fs) if s_type else None
+                if side:
+                    line_idx = (i // 2) if n_words > 2 else i
+                else:
+                    line_idx = (0 if i < mid_words else 1) if preset_idx == 4 else 0
+
+                words.append({
+                    "text": word_text,
+                    "startMs": round(word["start"] * 1000),
+                    "endMs": round(phrase["end"] * 1000),
+                    "x": round(x, 3),
+                    "y": round(y, 3),
+                    "width": round(word_w, 3),
+                    "fontSize": int(round(word_fs)),
+                    "color": col,
+                    "font": w_font,
+                    "styleVariant": word_styles[i],
+                    "lineIndex": line_idx,
+                    "borderColor": border_color,
+                    "borderWidth": round(bw, 3),
+                    "shadow": round(4.0 * unit, 3),
+                    "shadowColor": "#000000",
+                    "rotation": -2 if (word_styles[i] == "script") else 0,
+                    "decoration": "scribble" if s_type else "none",
+                    "emphasis": emphasis,
+                    "scriptStyle": word_styles[i],
+                    "scribbleType": s_type,
+                    "scribblePath": s_path,
+                    "scribbleColor": p_scribble_color if s_type else None,
+                })
+        else:
+            # Centered layout: 1 row or 2 rows with auto-fit scaling
+            row_limit = width * 0.80
+            w_fonts = word_fonts
+            w_list = [_glyph_width(text[i], w_fonts[i], sizes[i]) for i in range(n_words)]
+            est_total = sum(w_list) + gap * max(0, n_words - 1)
+
+            if preset_idx == 4 and n_words >= 2:
+                rows = [list(range(mid_words)), list(range(mid_words, n_words))]
+            elif est_total > row_limit and n_words >= 3:
+                mid_split = 2 if n_words == 4 else 1
+                rows = [list(range(mid_split)), list(range(mid_split, n_words))]
+            else:
+                rows = [list(range(n_words))]
+
+            row_data = []
+            row_heights = []
+            for r in rows:
+                rw_list = [w_list[i] for i in r]
+                fit = min(1.0, row_limit / max(1.0, sum(rw_list) + gap * max(0, len(r) - 1)))
+                scaled_w = [w * fit for w in rw_list]
+                act_gap = gap * fit
+                tot_w = sum(scaled_w) + act_gap * max(0, len(r) - 1)
+                rh = max((sizes[i] * fit for i in r), default=fs)
+                row_data.append({
+                    "row": r,
+                    "fit": fit,
+                    "widths": scaled_w,
+                    "gap": act_gap,
+                    "total": tot_w,
+                    "height": rh,
+                })
+                row_heights.append(rh)
+
+            line_gap = max(28.0 * unit, fs * 0.40)
+            total_block_h = sum(row_heights) + line_gap * max(0, len(rows) - 1)
+
+            safe_top = height * 0.08
+            safe_bottom = height * 0.88
+            bounded_center_y = center_y
+            if bounded_center_y - total_block_h / 2.0 < safe_top:
+                bounded_center_y = safe_top + total_block_h / 2.0
+            if bounded_center_y + total_block_h / 2.0 > safe_bottom:
+                bounded_center_y = safe_bottom - total_block_h / 2.0
+
+            curr_y = bounded_center_y - total_block_h / 2.0
+            words = []
+            for row_idx, rd in enumerate(row_data):
+                r = rd["row"]
+                widths = rd["widths"]
+                fit = rd["fit"]
+                act_gap = rd["gap"]
+                tot_w = rd["total"]
+                cy = curr_y + rd["height"] / 2.0
+                curr_y += rd["height"] + line_gap
+
+                left = center_x - tot_w / 2.0
+                margin_l = width * 0.05
+                margin_r = width * 0.95
+                if left + tot_w > margin_r:
+                    left = margin_r - tot_w
+                if left < margin_l:
+                    left = margin_l
+
+                for i, word_w in zip(r, widths):
+                    word = source[i]
+                    word_text = text[i]
+                    w_font = w_fonts[i]
+                    word_fs = sizes[i] * fit
+
+                    emphasis = (i in script_indices) or (preset_idx == 0 and i == 0)
+                    col = word_colors[i]
+                    s_type = p_scribble_type if (p_scribble_type and (emphasis or i == 0)) else None
+                    s_path = _get_scribble_path(s_type, word_w, word_fs) if s_type else None
+                    line_idx = row_idx
+
+                    words.append({
+                        "text": word_text,
+                        "startMs": round(word["start"] * 1000),
+                        "endMs": round(phrase["end"] * 1000),
+                        "x": round(left + word_w / 2.0, 3),
+                        "y": round(cy, 3),
+                        "width": round(word_w, 3),
+                        "fontSize": int(round(word_fs)),
+                        "color": col,
+                        "font": w_font,
+                        "styleVariant": word_styles[i],
+                        "lineIndex": line_idx,
+                        "borderColor": border_color,
+                        "borderWidth": round(bw, 3),
+                        "shadow": round(4.0 * unit, 3),
+                        "shadowColor": "#000000",
+                        "rotation": -2 if (word_styles[i] == "script") else 0,
+                        "decoration": "scribble" if s_type else "none",
+                        "emphasis": emphasis,
+                        "scriptStyle": word_styles[i],
+                        "scribbleType": s_type,
+                        "scribblePath": s_path,
+                        "scribbleColor": p_scribble_color if s_type else None,
+                    })
+                    left += word_w + act_gap
+
+        plan["phrases"].append({
+            "startMs": round(phrase["start"] * 1000),
+            "endMs": round(phrase["end"] * 1000),
+            "variant": p_variant,
+            "scribbleType": p_scribble_type,
+            "scribbleColor": p_scribble_color,
+            "hasBadge": p_has_badge,
+            "isDashed": p_is_dashed,
+            "captionSide": caption_side,
+            "words": words,
+        })
+
+    if cap is not None:
+        try:
+            cap.release()
+        except Exception:
+            pass
+
+    return plan
+
+
+def render_neon_scribble(plan, video_path, output_path, timeout=1800):
+    """Render the neon scribble dynamic plan via Remotion service.
+
+    Sends render request to Remotion service (http://127.0.0.1:3100/render)
+    using composition ShortVideo with dynamicPlan = plan.
+    Returns True if render succeeds, False otherwise.
+    """
+    from urllib.parse import quote
+    from urllib.request import Request, urlopen
+    import time
+
+    try:
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+             "stream=width,height,avg_frame_rate,duration", "-of", "json", video_path],
+            capture_output=True, text=True, check=True, timeout=30)
+        stream = json.loads(probe.stdout)["streams"][0]
+        rate_num, rate_den = map(int, stream["avg_frame_rate"].split("/"))
+        fps = rate_num / rate_den
+        duration = float(stream.get("duration") or 0)
+        if duration <= 0:
+            duration_probe = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                 "-of", "default=nw=1:nk=1", video_path],
+                capture_output=True, text=True, check=True, timeout=30)
+            duration = float(duration_probe.stdout.strip())
+
+        service = os.environ.get(
+            "RENDER_SERVICE_URL",
+            "http://renderer:3100" if os.path.exists("/.dockerenv") else "http://127.0.0.1:3100",
+        ).rstrip("/")
+        job_id = os.path.basename(os.path.dirname(video_path))
+        video_url = f"{service}/output/{quote(job_id)}/{quote(os.path.basename(video_path))}"
+        payload = {
+            "jobId": job_id,
+            "clipIndex": 0,
+            "concurrency": os.environ.get("REMOTION_CONCURRENCY", "100%"),
+            "props": {
+                "videoUrl": video_url,
+                "durationInFrames": max(1, round(duration * fps)),
+                "fps": fps,
+                "width": int(stream["width"]),
+                "height": int(stream["height"]),
+                "subtitles": {
+                    "dynamicPlan": plan,
+                    "captions": [],
+                    "position": "bottom",
+                    "style": {
+                        "fontFamily": plan.get("fontFamily", "Outfit"),
+                        "fontSize": plan.get("fontSize", 84),
+                        "fontColor": plan.get("fontColor", "#FFFFFF"),
+                        "highlightColor": plan.get("highlightColor", "#00F5D4"),
+                        "borderColor": plan.get("borderColor", "#000000"),
+                        "borderWidth": plan.get("borderWidth", 4),
+                        "bgColor": "#000000",
+                        "bgOpacity": 0,
+                        "animation": "pop",
+                    },
+                },
+                "hook": None,
+                "effects": None,
+            },
+        }
+        request = Request(f"{service}/render", data=json.dumps(payload).encode(),
+                          headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(request, timeout=30) as response:
+            render_id = json.load(response)["renderId"]
+
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with urlopen(f"{service}/render/{quote(render_id)}", timeout=30) as response:
+                status = json.load(response)
+            if status["status"] == "done":
+                out_url = status.get("outputUrl") or ""
+                if os.path.isabs(out_url) and os.path.exists(out_url):
+                    rendered = out_url
+                else:
+                    rendered = os.path.join(os.path.dirname(output_path),
+                                            os.path.basename(out_url))
+                if os.path.exists(rendered):
+                    os.replace(rendered, output_path)
+                    return True
+            if status["status"] == "error":
+                err_msg = status.get("error")
+                print(f"[neon_scribble] Remotion render error: {err_msg}")
+                return False
+            time.sleep(.5)
+        return False
+    except Exception as e:
+        print(f"[neon_scribble] Remotion render failed: {e}")
+        return False
+
+
 def write_dynamic_ass(plan, output_path):
     if not plan["phrases"]:
         return False
@@ -1676,6 +2264,7 @@ def write_dynamic_ass(plan, output_path):
     is_cinematic = (plan.get("styleMode") == "cinematic_split")
     is_beveled = (plan.get("styleMode") == "beveled_cutout")
     is_slime_drip = (plan.get("styleMode") == "slime_drip")
+    is_neon_scribble = (plan.get("styleMode") == "neon_scribble")
 
     for phrase in plan["phrases"]:
         phrase_variant = phrase.get("variant", "stack")
@@ -1700,6 +2289,41 @@ def write_dynamic_ass(plan, output_path):
                         f"\\shad{w_shadow:.3f}\\4c{_hex_to_ass_inline_color(w_shadow_color)}"
                         f"{pop_tag}\\fad(0,{fade})")
                 event(word, tags, _escape_ass_text(word["text"]))
+
+            elif is_neon_scribble:
+                w_font = word.get("font", plan.get("fontFamily", "Outfit"))
+                w_color = word.get("color", "#FFFFFF")
+                w_border_color = word.get("borderColor", plan.get("borderColor", "#000000"))
+                w_border_width = word.get("borderWidth", 4.0 * unit)
+                w_shadow = word.get("shadow", 3.0 * unit)
+                w_shadow_color = word.get("shadowColor", "#000000")
+                w_rot = word.get("rotation", 0)
+                is_hero = word.get("emphasis", False)
+                ws = word.get("styleVariant", "regular")
+
+                glow_tag = "\\blur1.8" if is_hero else "\\blur0.6"
+                pop_tag = f"\\fscx95\\fscy95\\t(0,{entrance},0.5,\\fscx108\\fscy108)" if is_hero else "\\fscx100\\fscy100"
+                font_tag = f"\\fn{w_font}\\b1" if ws != "script" else f"\\fn{w_font}\\i1"
+
+                tags = (f"\\an5\\move({x:.3f},{y+10*unit:.3f},{x:.3f},{y:.3f},0,{entrance})"
+                        f"{font_tag}\\fs{fs:.3f}\\frz{-w_rot}\\1c{_hex_to_ass_inline_color(w_color)}"
+                        f"\\3c{_hex_to_ass_inline_color(w_border_color)}\\bord{w_border_width:.3f}"
+                        f"\\shad{w_shadow:.3f}\\4c{_hex_to_ass_inline_color(w_shadow_color)}"
+                        f"{pop_tag}{glow_tag}\\fad(0,{fade})")
+                event(word, tags, _escape_ass_text(word["text"]))
+
+                if is_hero and word.get("scribbleType"):
+                    length = word["width"] + 16 * unit
+                    sc_color = word.get("scribbleColor", "#00F5D4")
+                    wave = (f"m 0 0 "
+                            f"c {length*0.25:.2f} {6*unit:.2f} {length*0.35:.2f} {-4*unit:.2f} {length*0.55:.2f} {2*unit:.2f} "
+                            f"s {length*0.85:.2f} {6*unit:.2f} {length:.2f} 0 "
+                            f"l {length:.2f} {3*unit:.2f} "
+                            f"c {length*0.85:.2f} {9*unit:.2f} {length*0.55:.2f} {5*unit:.2f} {length*0.35:.2f} {-1*unit:.2f} "
+                            f"s {length*0.25:.2f} {9*unit:.2f} 0 {3*unit:.2f}")
+                    event(word, f"\\an7\\pos({x-length/2:.3f},{y+fs*0.52:.3f})\\p1\\bord{1.5*unit:.2f}"
+                          f"\\3c{_hex_to_ass_inline_color(sc_color)}\\1c{_hex_to_ass_inline_color(sc_color)}"
+                          f"\\blur1.5\\fad(0,{fade})", wave, 0)
 
             elif is_beveled:
                 w_font = word.get("font", plan.get("fontFamily", "Jolly Lodger"))

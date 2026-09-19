@@ -1044,6 +1044,11 @@ export default function ClipGeneratorStudio({
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5 mb-4">
               {[
                 {
+                  id: 'neon_scribble',
+                  title: 'Neon Scribble',
+                  category: 'Viral Kinetic'
+                },
+                {
                   id: 'multi_style',
                   title: 'Multi-Style Dynamic',
                   category: 'High Energy'
@@ -1491,6 +1496,110 @@ export default function ClipGeneratorStudio({
                                   filter="url(#slime-thumb-glow)"
                                 />
                               </svg>
+                            </div>
+                          );
+                        })()}
+
+                        {opt.id === 'neon_scribble' && (() => {
+                          const activeWordIdx = curWordIdx % 4;
+                          const pulseScale = (previewTick % 2 === 0) ? 1.04 : 1.0;
+                          return (
+                            <div className="relative w-full h-full flex flex-col items-center justify-center gap-0.5 overflow-visible select-none">
+                              {/* Line 1: So to */}
+                              <div className="flex items-center gap-1.5 leading-none">
+                                <span
+                                  style={{
+                                    fontFamily: "'Outfit', sans-serif",
+                                    fontWeight: 800,
+                                    fontSize: activeWordIdx === 0 ? '16px' : '14px',
+                                    color: activeWordIdx === 0 ? '#00F5D4' : '#FFFFFF',
+                                    textShadow: activeWordIdx === 0
+                                      ? '0 0 8px #00F5D4, 0 2px 4px #000'
+                                      : '0 2px 4px rgba(0,0,0,0.9)',
+                                    transition: 'all 0.2s ease',
+                                  }}
+                                >
+                                  So
+                                </span>
+                                <span
+                                  style={{
+                                    fontFamily: "'Outfit', sans-serif",
+                                    fontWeight: 800,
+                                    fontSize: activeWordIdx === 1 ? '16px' : '14px',
+                                    color: activeWordIdx === 1 ? '#00F5D4' : '#FFFFFF',
+                                    textShadow: activeWordIdx === 1
+                                      ? '0 0 8px #00F5D4, 0 2px 4px #000'
+                                      : '0 2px 4px rgba(0,0,0,0.9)',
+                                    transition: 'all 0.2s ease',
+                                  }}
+                                >
+                                  to
+                                </span>
+                              </div>
+
+                              {/* Line 2: shift that */}
+                              <div className="flex items-center justify-center gap-2 leading-none mt-1">
+                                {/* Keyword: shift with Caveat font and cyan neon S-ribbon scribble */}
+                                <div className="relative inline-flex items-center justify-center">
+                                  {/* Cyan Neon S-Ribbon Scribble SVG */}
+                                  <svg
+                                    viewBox="0 0 85 36"
+                                    className="absolute -inset-x-2.5 -inset-y-1.5 w-[calc(100%+20px)] h-[calc(100%+12px)] pointer-events-none overflow-visible"
+                                    style={{
+                                      filter: activeWordIdx === 2
+                                        ? 'drop-shadow(0 0 6px #00F5D4) drop-shadow(0 0 14px rgba(0,245,212,0.9))'
+                                        : 'drop-shadow(0 0 3px #00F5D4) drop-shadow(0 0 8px rgba(0,245,212,0.6))',
+                                      transform: `scale(${pulseScale}) rotate(-2deg)`,
+                                      transition: 'transform 0.25s ease',
+                                    }}
+                                  >
+                                    <path
+                                      d="M 5 26 C 14 33, 26 30, 34 20 C 42 10, 54 8, 65 15 C 74 21, 80 18, 82 11 C 74 20, 62 25, 52 19 C 42 13, 32 18, 24 26 C 16 32, 9 31, 5 26 Z"
+                                      fill="#00F5D4"
+                                      fillOpacity="0.9"
+                                    />
+                                    <path
+                                      d="M 8 26 C 16 31, 27 28, 35 19 C 43 10, 53 9, 63 15 C 72 20, 77 17, 80 12"
+                                      fill="none"
+                                      stroke="#FFFFFF"
+                                      strokeWidth="1.2"
+                                      strokeLinecap="round"
+                                    />
+                                  </svg>
+                                  <span
+                                    style={{
+                                      fontFamily: "'Caveat', cursive",
+                                      fontWeight: 700,
+                                      fontSize: activeWordIdx === 2 ? '24px' : '22px',
+                                      color: '#00F5D4',
+                                      transform: 'rotate(-4deg)',
+                                      textShadow: '0 0 8px #00F5D4, 0 0 18px rgba(0,245,212,0.7), 0 2px 4px #000',
+                                      letterSpacing: '0.02em',
+                                      position: 'relative',
+                                      zIndex: 10,
+                                      transition: 'all 0.2s ease',
+                                    }}
+                                  >
+                                    shift
+                                  </span>
+                                </div>
+
+                                {/* Word: that */}
+                                <span
+                                  style={{
+                                    fontFamily: "'Outfit', sans-serif",
+                                    fontWeight: 800,
+                                    fontSize: activeWordIdx === 3 ? '16px' : '14px',
+                                    color: activeWordIdx === 3 ? '#00F5D4' : '#FFFFFF',
+                                    textShadow: activeWordIdx === 3
+                                      ? '0 0 8px #00F5D4, 0 2px 4px #000'
+                                      : '0 2px 4px rgba(0,0,0,0.9)',
+                                    transition: 'all 0.2s ease',
+                                  }}
+                                >
+                                  that
+                                </span>
+                              </div>
                             </div>
                           );
                         })()}

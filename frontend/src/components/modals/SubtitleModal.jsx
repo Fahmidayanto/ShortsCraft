@@ -49,6 +49,7 @@ const POSITION_OPTIONS = [
 // Ready-made caption looks burned server-side as karaoke ASS (word highlight):
 // dimmed base text + strong active word, optional glow/pop/box effect.
 const CAPTION_PRESETS = [
+    { id: 'neon_scribble', label: 'Neon Scribble', style: 'karaoke', effect: 'neon_scribble', highlightColor: '#00F5D4', baseOpacity: 1.0, uppercase: false, fontName: 'Outfit', borderWidth: 4, fontSize: 84 },
     { id: 'slime_drip', label: 'Slime Drip', style: 'karaoke', effect: 'slime_drip', highlightColor: '#FFD304', baseOpacity: 1.0, uppercase: true, fontName: 'Rubik Wet Paint', borderWidth: 8, fontSize: 96 },
     { id: 'beveled_cutout', label: '3D Beveled', style: 'karaoke', effect: 'beveled_cutout', highlightColor: '#FFC400', baseOpacity: 1.0, uppercase: false, fontName: 'Jolly Lodger', borderWidth: 8, fontSize: 96 },
     { id: 'multi_style', label: 'Multi-Style', style: 'karaoke', effect: 'multi_style', highlightColor: '#82FF00', baseOpacity: 1.0, uppercase: true, fontName: 'Poppins', borderWidth: 4, fontSize: 46 },
@@ -90,7 +91,7 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
     const [uppercase, setUppercase] = useState(false);
     const [activePreset, setActivePreset] = useState('dynamic');
     const [dynamicPreview, setDynamicPreview] = useState(null);
-    const dynamicEffect = effect === 'dynamic' || effect === 'multi_style' || effect === 'beveled_cutout' || effect === 'cinematic_split' || effect === 'slime_drip';
+    const dynamicEffect = effect === 'dynamic' || effect === 'multi_style' || effect === 'beveled_cutout' || effect === 'cinematic_split' || effect === 'slime_drip' || effect === 'neon_scribble';
 
     const applyPreset = (p) => {
         setActivePreset(p.id);

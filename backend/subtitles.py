@@ -322,6 +322,22 @@ SLIME_DRIP_CAPTION_STYLE = {
     "max_duration": 1.4,
 }
 
+NEON_SCRIBBLE_CAPTION_STYLE = {
+    "style": "karaoke",
+    "alignment": "bottom",
+    "font_name": "Outfit",
+    "font_size": 84,
+    "font_color": "#FFFFFF",
+    "highlight_color": "#00F5D4",
+    "border_color": "#000000",
+    "border_width": 4,
+    "effect": "neon_scribble",
+    "base_opacity": 1.0,
+    "uppercase": False,
+    "max_chars": 18,
+    "max_duration": 1.6,
+}
+
 CAPTION_PRESETS = {
     "kinetic": AUTO_CAPTION_STYLE,
     "dynamic": AUTO_CAPTION_STYLE,
@@ -333,6 +349,8 @@ CAPTION_PRESETS = {
     "beveled-cutout": BEVELED_CUTOUT_CAPTION_STYLE,
     "slime_drip": SLIME_DRIP_CAPTION_STYLE,
     "slime-drip": SLIME_DRIP_CAPTION_STYLE,
+    "neon_scribble": NEON_SCRIBBLE_CAPTION_STYLE,
+    "neon-scribble": NEON_SCRIBBLE_CAPTION_STYLE,
     "minimalist": {
         "style": "karaoke",
         "alignment": "bottom",
@@ -495,9 +513,9 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
             bg_color=bg_color, bg_opacity=bg_opacity, split_ranges=split_ranges,
             side_punch_ranges=side_punch_ranges, video_path=video_path,
         )
-        if video_path and (video_output_path or output_path):
+        if video_path and video_output_path:
             try:
-                ok = render_beveled_cutout(plan, video_path, video_output_path or output_path)
+                ok = render_beveled_cutout(plan, video_path, video_output_path)
                 if ok:
                     return "remotion"
             except Exception as _remotion_err:
@@ -516,13 +534,34 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
             bg_color=bg_color, bg_opacity=bg_opacity, split_ranges=split_ranges,
             side_punch_ranges=side_punch_ranges, video_path=video_path,
         )
-        if video_path and (video_output_path or output_path):
+        if video_path and video_output_path:
             try:
-                ok = render_slime_drip(plan, video_path, video_output_path or output_path)
+                ok = render_slime_drip(plan, video_path, video_output_path)
                 if ok:
                     return "remotion"
             except Exception as _remotion_err:
                 print(f"[slime_drip] Remotion render failed, falling back to ASS: {_remotion_err}")
+        return write_dynamic_ass(plan, output_path)
+
+    if effect == "neon_scribble":
+        from dynamic_captions import (
+            build_neon_scribble_plan, render_neon_scribble, write_dynamic_ass
+        )
+        plan = build_neon_scribble_plan(
+            transcript, clip_start, clip_end, width=canvas_width, height=canvas_height,
+            alignment=alignment, fontsize=fontsize, font_name=font_name,
+            font_color=font_color, highlight_color=highlight_color,
+            border_color=border_color, border_width=border_width, uppercase=uppercase,
+            bg_color=bg_color, bg_opacity=bg_opacity, split_ranges=split_ranges,
+            side_punch_ranges=side_punch_ranges, video_path=video_path,
+        )
+        if video_path and video_output_path:
+            try:
+                ok = render_neon_scribble(plan, video_path, video_output_path)
+                if ok:
+                    return "remotion"
+            except Exception as _remotion_err:
+                print(f"[neon_scribble] Remotion render failed, falling back to ASS: {_remotion_err}")
         return write_dynamic_ass(plan, output_path)
 
     blocks = _collect_word_blocks(transcript, clip_start, clip_end, max_chars, max_duration)

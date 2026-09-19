@@ -82,7 +82,7 @@ export async function executeRender(params: RenderParams): Promise<void> {
       concurrency: 4,
       chromiumOptions: {
         args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
-      },
+      } as any,
       onProgress: ({ progress }) => {
         const percent = Math.round(progress * 100);
         job.progress = percent;

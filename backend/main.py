@@ -1114,7 +1114,7 @@ def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=
             split_ranges = _layouts.split_ranges(recorded)
             if side_punch_ranges is None:
                 side_punch_ranges = _layouts.side_punch_zones(recorded)
-        is_multi_style = (style.get("effect") in ("multi_style", "cinematic_split", "beveled_cutout", "slime_drip"))
+        is_multi_style = (style.get("effect") in ("multi_style", "cinematic_split", "beveled_cutout", "slime_drip", "neon_scribble"))
         remotion_out = out_path if is_multi_style else None
         success = _subs.generate_ass(
                 transcript, clip_start, clip_end, ass_path,

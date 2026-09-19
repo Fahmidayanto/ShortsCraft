@@ -4521,6 +4521,17 @@ async def preview_dynamic_subtitles(req: SubtitleRequest, request: Request):
     from dynamic_captions import build_dynamic_plan, video_canvas
     width, height = await asyncio.to_thread(video_canvas, path)
     req_effect = getattr(req, "effect", "dynamic")
+    if req_effect == "neon_scribble":
+        from dynamic_captions import build_neon_scribble_plan
+        return build_neon_scribble_plan(
+            transcript, 0, duration, width=width, height=height, alignment=req.position,
+            fontsize=req.font_size, font_name=req.font_name, font_color=req.font_color,
+            highlight_color=req.highlight_color, border_color=req.border_color,
+            border_width=req.border_width, uppercase=req.uppercase,
+            bg_color=req.bg_color, bg_opacity=req.bg_opacity,
+            split_ranges=layout_ranges.split_ranges(recorded_layouts),
+            side_punch_ranges=layout_ranges.side_punch_zones(recorded_layouts),
+            video_path=path)
     if req_effect == "slime_drip":
         from dynamic_captions import build_slime_drip_plan
         return build_slime_drip_plan(
@@ -5557,7 +5568,7 @@ async def add_subtitles(req: SubtitleRequest, request: Request):
         bg_color=req.bg_color, bg_opacity=req.bg_opacity,
         effect=req.effect, base_opacity=req.base_opacity, uppercase=req.uppercase,
     )
-    if is_karaoke and req.effect in ("dynamic", "multi_style", "beveled_cutout", "slime_drip"):
+    if is_karaoke and req.effect in ("dynamic", "multi_style", "beveled_cutout", "slime_drip", "neon_scribble"):
         from dynamic_captions import video_canvas
         width, height = await asyncio.to_thread(video_canvas, input_path)
         karaoke_opts.update(canvas_width=width, canvas_height=height)
@@ -5598,7 +5609,7 @@ async def add_subtitles(req: SubtitleRequest, request: Request):
             loop = asyncio.get_event_loop()
             success = await loop.run_in_executor(None, run_transcribe_srt)
         elif is_karaoke:
-            remotion_out = output_path if req.effect in ("multi_style", "beveled_cutout", "slime_drip") else None
+            remotion_out = output_path if req.effect in ("multi_style", "cinematic_split", "beveled_cutout", "slime_drip", "neon_scribble") else None
             success = generate_ass(sub_transcript, sub_start, sub_end, srt_path,
                                    video_path=input_path, video_output_path=remotion_out,
                                    **karaoke_opts)

@@ -164,6 +164,14 @@ app.get("/render/:renderId", (req, res) => {
   res.json(response);
 });
 
+process.on("uncaughtException", (err) => {
+  console.error("[render-service] Uncaught exception:", err);
+});
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[render-service] Unhandled rejection:", reason);
+});
+
 // --- Start server ---
 
 async function main() {
@@ -171,8 +179,8 @@ async function main() {
   await initBundle();
   console.log("[render-service] Bundle ready.");
 
-  app.listen(PORT, () => {
-    console.log(`[render-service] Listening on port ${PORT}`);
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`[render-service] Listening on 0.0.0.0:${PORT}`);
   });
 }
 

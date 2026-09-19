@@ -76,6 +76,7 @@ import { DynamicSubtitles } from "./compositions/DynamicSubtitles";
 import { CinematicSubtitles } from "./compositions/CinematicSubtitles";
 import { BeveledCutoutSubtitles } from "./compositions/BeveledCutoutSubtitles";
 import { SlimeDripSubtitles } from "./compositions/SlimeDripSubtitles";
+import { NeonScribbleSubtitles } from "./compositions/NeonScribbleSubtitles";
 import type { DynamicCaptionPlan, CinematicCaptionPlan } from "./lib/types";
 
 const DEMO_DYNAMIC_PLAN: DynamicCaptionPlan = {
@@ -296,6 +297,40 @@ const DEMO_SLIME_DRIP_PLAN: DynamicCaptionPlan = {
   ],
 };
 
+const DEMO_NEON_SCRIBBLE_PLAN: DynamicCaptionPlan = {
+  width: 1080,
+  height: 1920,
+  fontFamily: "Outfit",
+  borderColor: "#000000",
+  borderWidth: 0,
+  background: "#000000",
+  backgroundOpacity: 0,
+  styleMode: "neon_scribble",
+  phrases: [
+    {
+      startMs: 0,
+      endMs: 6000,
+      variant: "neon_scribble",
+      words: [
+        {
+          text: "So to shift that",
+          startMs: 0,
+          endMs: 6000,
+          x: 540,
+          y: 1400,
+          width: 700,
+          fontSize: 84,
+          color: "#00F5D4",
+          rotation: 0,
+          decoration: "scribble",
+          emphasis: true,
+          styleVariant: "s-loop",
+        },
+      ],
+    },
+  ],
+};
+
 export const RemotionRoot: React.FC = () => {
   return (
     <>
@@ -342,6 +377,14 @@ export const RemotionRoot: React.FC = () => {
       <Composition
         id="SlimeDripSubtitlesPreview"
         component={() => <SlimeDripSubtitles plan={DEMO_SLIME_DRIP_PLAN as any} />}
+        durationInFrames={180}
+        fps={30}
+        width={1080}
+        height={1920}
+      />
+      <Composition
+        id="NeonScribbleSubtitlesPreview"
+        component={() => <NeonScribbleSubtitles plan={DEMO_NEON_SCRIBBLE_PLAN as any} />}
         durationInFrames={180}
         fps={30}
         width={1080}

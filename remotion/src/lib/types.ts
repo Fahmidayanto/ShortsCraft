@@ -41,6 +41,29 @@ export interface DynamicCaptionWord {
   shadowColor?: string;
   font?: string;
   styleVariant?: string;
+  scriptStyle?: "regular" | "script" | "spaced";
+  squiggleColor?: string;
+  squiggleType?: "dashed" | "solid" | "zigzag";
+  floatingEmoji?: string;
+  variant?: string;
+  scribbleType?: string;
+  scribbleColor?: string;
+  hasBadge?: boolean;
+  isDashed?: boolean;
+  lineIndex?: number;
+}
+
+export interface DynamicCaptionPhrase {
+  startMs: number;
+  endMs: number;
+  variant: string;
+  captionSide?: string | null;
+  words: DynamicCaptionWord[];
+  scribbleType?: string;
+  scribbleColor?: string;
+  hasBadge?: boolean;
+  isDashed?: boolean;
+  lineIndex?: number;
 }
 
 export interface DynamicCaptionPlan {
@@ -52,7 +75,7 @@ export interface DynamicCaptionPlan {
   background: string;
   backgroundOpacity: number;
   styleMode?: string;
-  phrases: { startMs: number; endMs: number; variant: string; captionSide?: string | null; words: DynamicCaptionWord[] }[];
+  phrases: DynamicCaptionPhrase[];
 }
 
 export interface SubtitleConfig {
@@ -131,6 +154,52 @@ export const subtitleStyleSchema = z.object({
   animation: z.enum(["none", "word-highlight", "pop", "karaoke"]),
 });
 
+export const dynamicCaptionWordSchema = z.object({
+  text: z.string(),
+  startMs: z.number().min(0),
+  endMs: z.number().positive(),
+  x: z.number(),
+  y: z.number(),
+  width: z.number().positive(),
+  fontSize: z.number().positive(),
+  color: z.string(),
+  rotation: z.number(),
+  decoration: z.enum(["none", "badge", "underline", "scribble"]),
+  emphasis: z.boolean(),
+  borderColor: z.string().optional(),
+  borderWidth: z.number().min(0).optional(),
+  shadow: z.number().min(0).optional(),
+  shadowColor: z.string().optional(),
+  font: z.string().optional(),
+  styleVariant: z.string().optional(),
+  // Cinematic fields (ignored by DynamicSubtitles, used by CinematicSubtitles)
+  scriptStyle: z.enum(['regular', 'script', 'spaced']).optional(),
+  squiggleColor: z.string().optional(),
+  squiggleType: z.enum(['dashed', 'solid', 'zigzag']).optional(),
+  floatingEmoji: z.string().optional(),
+  // Neon Scribble fields
+  variant: z.string().optional(),
+  scribbleType: z.string().optional(),
+  scribbleColor: z.string().optional(),
+  hasBadge: z.boolean().optional(),
+  isDashed: z.boolean().optional(),
+  lineIndex: z.number().optional(),
+});
+
+export const dynamicCaptionPhraseSchema = z.object({
+  startMs: z.number().min(0),
+  endMs: z.number().positive(),
+  variant: z.string(),
+  captionSide: z.string().nullable().optional(),
+  words: z.array(dynamicCaptionWordSchema),
+  // Neon Scribble fields
+  scribbleType: z.string().optional(),
+  scribbleColor: z.string().optional(),
+  hasBadge: z.boolean().optional(),
+  isDashed: z.boolean().optional(),
+  lineIndex: z.number().optional(),
+});
+
 export const dynamicCaptionPlanSchema = z.object({
   width: z.number().positive(),
   height: z.number().positive(),
@@ -140,36 +209,7 @@ export const dynamicCaptionPlanSchema = z.object({
   background: z.string(),
   backgroundOpacity: z.number().min(0).max(1),
   styleMode: z.string().optional(),
-  phrases: z.array(z.object({
-    startMs: z.number().min(0),
-    endMs: z.number().positive(),
-    variant: z.string(),
-    captionSide: z.string().nullable().optional(),
-    words: z.array(z.object({
-      text: z.string(),
-      startMs: z.number().min(0),
-      endMs: z.number().positive(),
-      x: z.number(),
-      y: z.number(),
-      width: z.number().positive(),
-      fontSize: z.number().positive(),
-      color: z.string(),
-      rotation: z.number(),
-      decoration: z.enum(["none", "badge", "underline", "scribble"]),
-      emphasis: z.boolean(),
-      borderColor: z.string().optional(),
-      borderWidth: z.number().min(0).optional(),
-      shadow: z.number().min(0).optional(),
-      shadowColor: z.string().optional(),
-      font: z.string().optional(),
-      styleVariant: z.string().optional(),
-      // Cinematic fields (ignored by DynamicSubtitles, used by CinematicSubtitles)
-      scriptStyle: z.enum(['regular', 'script', 'spaced']).optional(),
-      squiggleColor: z.string().optional(),
-      squiggleType: z.enum(['dashed', 'solid', 'zigzag']).optional(),
-      floatingEmoji: z.string().optional(),
-    })),
-  })),
+  phrases: z.array(dynamicCaptionPhraseSchema),
 });
 
 export const subtitleConfigSchema = z.object({

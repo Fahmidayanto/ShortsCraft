@@ -14,6 +14,7 @@ import { DynamicSubtitles } from "./DynamicSubtitles";
 import { CinematicSubtitles } from "./CinematicSubtitles";
 import { BeveledCutoutSubtitles } from "./BeveledCutoutSubtitles";
 import { SlimeDripSubtitles } from "./SlimeDripSubtitles";
+import { NeonScribbleSubtitles } from "./NeonScribbleSubtitles";
 
 interface SubtitlesProps {
   config: SubtitleConfig;
@@ -39,6 +40,9 @@ export const Subtitles: React.FC<SubtitlesProps> = ({ config }) => {
     }
     if (config.dynamicPlan.styleMode === "slime_drip") {
       return <SlimeDripSubtitles plan={config.dynamicPlan} />;
+    }
+    if (config.dynamicPlan.styleMode === "neon_scribble") {
+      return <NeonScribbleSubtitles plan={config.dynamicPlan} />;
     }
     return <DynamicSubtitles plan={config.dynamicPlan} />;
   }

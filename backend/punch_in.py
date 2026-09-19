@@ -28,8 +28,8 @@ ENABLED = os.environ.get("PUNCH_IN", "0") == "1" or SIDE_ENABLED
 # Peak zoom. 1.12 crops 11% off each dimension: visible as intent, still short
 # of cutting into a head framed by the TRACK crop.
 MAX_ZOOM = float(os.environ.get("PUNCH_IN_ZOOM", "1.12"))
-SIDE_MAX_ZOOM = float(os.environ.get("SIDE_PUNCH_ZOOM", "1.28"))
-SIDE_SUBJECT_X = float(os.environ.get("SIDE_PUNCH_SUBJECT_X", "0.22"))
+SIDE_MAX_ZOOM = float(os.environ.get("SIDE_PUNCH_ZOOM", "1.35"))
+SIDE_SUBJECT_X = float(os.environ.get("SIDE_PUNCH_SUBJECT_X", "0.18"))
 MAX_PUNCH_COUNT = int(os.environ.get("MAX_PUNCH_COUNT", "4"))
 
 # Envelope, in seconds: snap in, sit there, drift out.
