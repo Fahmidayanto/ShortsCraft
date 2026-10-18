@@ -82,3 +82,6 @@ subtitle/
 # Scratch & temporary workspace
 scratch/
 
+# External repos & submodules
+postiz-app/
+

@@ -384,7 +384,8 @@ const NeonScribblePhrase: React.FC<NeonScribblePhraseProps> = ({
     const bMarginTop = Math.round(baseFontSize * 0.28);
     const badgeExtra = hasBadge ? bSize + bMarginTop : 0;
 
-    const padX = 100;
+    const isSide = Boolean(phrase.captionSide);
+    const padX = isSide ? 30 : 80;
     const padTop = 60;
     const padBottom = 120 + badgeExtra;
 
@@ -400,7 +401,7 @@ const NeonScribblePhrase: React.FC<NeonScribblePhraseProps> = ({
       badgeSize: bSize,
       badgeMarginTop: bMarginTop,
     };
-  }, [lines, baseFontSize, width, hasBadge]);
+  }, [lines, baseFontSize, width, hasBadge, phrase.captionSide]);
 
   const sType = useMemo((): "s-loop" | "rollercoaster-dashed" | "spiral-wave" | "none" => {
     const v = (phrase.variant || "").toLowerCase();
@@ -462,9 +463,13 @@ const NeonScribblePhrase: React.FC<NeonScribblePhraseProps> = ({
   const isDashed = phrase.isDashed ?? (sType === "rollercoaster-dashed");
 
   const centerlineD = useMemo(() => {
+    const side = (phrase.captionSide || "").toLowerCase();
+    const isRight = side.includes("right");
+    const isLeft = side.includes("left");
+
     if (sType === "rollercoaster-dashed") {
       const baseY = relTop + clampedTextH + 8;
-      const p0 = { x: relLeft - 90, y: baseY + 18 };
+      const p0 = { x: relLeft - (isRight ? 20 : 90), y: baseY + 18 };
       const pApproach = { x: relLeft + clampedTextW * 0.1, y: baseY + 20 };
       const l1_apex = { x: relLeft + clampedTextW * 0.35, y: baseY - 16 };
       const l1_topLt = { x: relLeft + clampedTextW * 0.22, y: baseY - 14 };
@@ -476,8 +481,8 @@ const NeonScribblePhrase: React.FC<NeonScribblePhraseProps> = ({
       const l2_bot = { x: relLeft + clampedTextW * 0.82, y: baseY + 38 };
       const l2_cross = { x: relLeft + clampedTextW * 0.75, y: baseY + 18 };
       const l2_exitArch = { x: relLeft + clampedTextW * 0.88, y: baseY - 4 };
-      const qExit1 = { x: relRight + 45, y: baseY + 10 };
-      const qExit2 = { x: relRight + 105, y: baseY + 18 };
+      const qExit1 = { x: relRight + (isLeft ? 15 : 45), y: baseY + 10 };
+      const qExit2 = { x: relRight + (isLeft ? 30 : 105), y: baseY + 18 };
 
       return (
         `M ${p0.x} ${p0.y} ` +
@@ -500,14 +505,14 @@ const NeonScribblePhrase: React.FC<NeonScribblePhraseProps> = ({
     if (sType === "spiral-wave") {
       const baseY = relBottom + 12;
       const midX = relLeft + clampedTextW * 0.48;
-      const p0 = { x: relLeft - 75, y: baseY - 4 };
+      const p0 = { x: relLeft - (isRight ? 20 : 75), y: baseY - 4 };
       const p1 = { x: relLeft - 50, y: baseY - 5 };
       const p2 = { x: relLeft - 30, y: baseY - 6 };
       const p3 = { x: relLeft - 10, y: baseY - 6 };
-      const q0 = { x: relRight + 20, y: baseY + 8 };
-      const q1 = { x: relRight + 40, y: baseY + 10 };
-      const q2 = { x: relRight + 60, y: baseY + 13 };
-      const q3 = { x: relRight + 80, y: baseY + 16 };
+      const q0 = { x: relRight + (isLeft ? 10 : 20), y: baseY + 8 };
+      const q1 = { x: relRight + (isLeft ? 20 : 40), y: baseY + 10 };
+      const q2 = { x: relRight + (isLeft ? 30 : 60), y: baseY + 13 };
+      const q3 = { x: relRight + (isLeft ? 40 : 80), y: baseY + 16 };
 
       return (
         `M ${p0.x.toFixed(1)} ${p0.y.toFixed(1)} ` +
@@ -528,20 +533,20 @@ const NeonScribblePhrase: React.FC<NeonScribblePhraseProps> = ({
 
     if (sType === "s-loop") {
       const midY = relTop + clampedTextH * 0.52;
-      const p0 = { x: relLeft - 85, y: midY + 12 };
+      const p0 = { x: relLeft - (isRight ? 15 : 85), y: midY + 12 };
       const p1 = { x: relLeft + clampedTextW * 0.35, y: midY - 6 };
       const p2 = { x: relLeft + clampedTextW * 0.75, y: midY - 14 };
       const pApproach = { x: relRight - 10, y: midY - 16 };
-      const rTop = { x: relRight + 42, y: midY - 16 };
-      const rOut = { x: relRight + 58, y: midY + 10 };
-      const rBot = { x: relRight + 52, y: midY + 32 };
-      const rReturn = { x: relRight + 12, y: midY + 48 };
+      const rTop = { x: relRight + (isLeft ? 18 : 42), y: midY - 16 };
+      const rOut = { x: relRight + (isLeft ? 24 : 58), y: midY + 10 };
+      const rBot = { x: relRight + (isLeft ? 22 : 52), y: midY + 32 };
+      const rReturn = { x: relRight + (isLeft ? 6 : 12), y: midY + 48 };
       const m1 = { x: relLeft + clampedTextW * 0.55, y: midY + 54 };
       const m2 = { x: relLeft + clampedTextW * 0.2, y: midY + 48 };
-      const lTop = { x: relLeft - 22, y: midY + 42 };
-      const lOut = { x: relLeft - 54, y: midY + 58 };
-      const lBot = { x: relLeft - 52, y: midY + 80 };
-      const lReturn = { x: relLeft - 10, y: midY + 95 };
+      const lTop = { x: relLeft - (isRight ? 10 : 22), y: midY + 42 };
+      const lOut = { x: relLeft - (isRight ? 16 : 54), y: midY + 58 };
+      const lBot = { x: relLeft - (isRight ? 15 : 52), y: midY + 80 };
+      const lReturn = { x: relLeft - (isRight ? 5 : 10), y: midY + 95 };
       const b1 = { x: relLeft + clampedTextW * 0.3, y: midY + 104 };
       const b2 = { x: relLeft + clampedTextW * 0.65, y: midY + 122 };
       const qExit = { x: relLeft + clampedTextW * 0.98, y: midY + 158 };
@@ -562,7 +567,7 @@ const NeonScribblePhrase: React.FC<NeonScribblePhraseProps> = ({
     }
 
     return "";
-  }, [sType, relLeft, relRight, relTop, relBottom, clampedTextW, clampedTextH]);
+  }, [sType, relLeft, relRight, relTop, relBottom, clampedTextW, clampedTextH, phrase.captionSide]);
 
   const sw = 4.0;
   const { ribbonWide, ribbonMid, ribbonCore, ribbonHighlight, totalLength, dashes } = useMemo(() => {
@@ -622,20 +627,23 @@ const NeonScribblePhrase: React.FC<NeonScribblePhraseProps> = ({
     const side = (phrase.captionSide || "").toLowerCase();
     let x = width / 2;
     if (side.includes("left")) {
-      x = width * 0.28;
+      x = phrase.verticalSlot === "head" ? width * 0.22 : width * 0.26;
     } else if (side.includes("right")) {
-      x = width * 0.72;
+      x = phrase.verticalSlot === "head" ? width * 0.78 : width * 0.74;
     }
     const halfW = totalBoxW / 2;
     return Math.max(halfW + 24, Math.min(width - halfW - 24, x));
-  }, [phrase.captionSide, width, totalBoxW]);
+  }, [phrase.captionSide, phrase.verticalSlot, width, totalBoxW]);
 
   const posY = useMemo(() => {
     const side = (phrase.captionSide || "").toLowerCase();
     if (phrase.words[0]?.y && phrase.words[0].y > 0) {
       return Math.max(height * 0.22, Math.min(height * 0.82, phrase.words[0].y));
     }
-    return height * (side ? 0.52 : 0.78);
+    if (side) {
+      return height * (phrase.verticalSlot === "head" ? 0.32 : 0.52);
+    }
+    return height * 0.78;
   }, [phrase, height]);
 
   const maskId = `ribbonDrawMask-${phraseIndex}`;

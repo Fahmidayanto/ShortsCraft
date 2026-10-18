@@ -154,7 +154,7 @@ def render_multi_style(video_path, plan, output_path, timeout=1800):
     raise TimeoutError("Remotion render timed out")
 
 
-def _evaluate_body_collision(cap, mid_sec, width, height, proposed_side, alignment="bottom", is_multi_style=False, phrase_end=None):
+def _evaluate_body_collision(cap, mid_sec, width, height, proposed_side, alignment="bottom", is_multi_style=False, phrase_end=None, vertical_slot="auto"):
     """Dynamically detects face (MediaPipe) and full body (YOLO) boundaries to find collision-free caption placement."""
     if cap is None:
         return (proposed_side, None, None, None)
@@ -270,12 +270,18 @@ def _evaluate_body_collision(cap, mid_sec, width, height, proposed_side, alignme
 
         if chosen_side == "right":
             target_x = (pocket_right_start + pocket_right_end) / 2.0
-            target_y = min(height * 0.58, max(chin_y + 100, height * 0.52))
+            if vertical_slot == "head":
+                target_y = max(height * 0.28, min(head_center_y, height * 0.35))
+            else:
+                target_y = min(height * 0.58, max(chin_y + 100, height * 0.52))
             target_limit = open_w_right * 0.92
             return (chosen_side, target_x, target_y, target_limit)
         elif chosen_side == "left":
             target_x = (pocket_left_start + pocket_left_end) / 2.0
-            target_y = min(height * 0.58, max(chin_y + 100, height * 0.52))
+            if vertical_slot == "head":
+                target_y = max(height * 0.28, min(head_center_y, height * 0.35))
+            else:
+                target_y = min(height * 0.58, max(chin_y + 100, height * 0.52))
             target_limit = open_w_left * 0.92
             return (chosen_side, target_x, target_y, target_limit)
         else:
@@ -1030,6 +1036,7 @@ def build_beveled_cutout_plan(transcript, clip_start, clip_end, *, width=1080, h
         except Exception:
             cap = None
 
+    side_phrase_count = 0
     for phrase in build_story_plan(transcript, clip_start, clip_end, split_ranges):
         source = phrase["words"]
         n_words = len(source)
@@ -1070,12 +1077,17 @@ def build_beveled_cutout_plan(transcript, clip_start, clip_end, *, width=1080, h
                     continue
 
         side = caption_side is not None
+        if side:
+            vertical_slot = "head" if (side_phrase_count % 2 == 0) else "shoulder"
+            side_phrase_count += 1
+        else:
+            vertical_slot = "bottom"
 
         # Check for dynamic face and body collision avoidance (YOLO + MediaPipe)
         if not seam:
             mid_sec = (phrase["start"] + phrase["end"]) / 2.0
             dyn_res = _evaluate_body_collision(
-                cap, mid_sec, width, height, caption_side, alignment, is_multi_style=False, phrase_end=phrase["end"])
+                cap, mid_sec, width, height, caption_side, alignment, is_multi_style=False, phrase_end=phrase["end"], vertical_slot=vertical_slot)
             if len(dyn_res) == 4:
                 dyn_side, dyn_cx, dyn_cy, dyn_limit = dyn_res
             else:
@@ -1088,10 +1100,12 @@ def build_beveled_cutout_plan(transcript, clip_start, clip_end, *, width=1080, h
                 center_x = dyn_cx
                 center_y = dyn_cy
             else:
-                head_pos = .52
-                bottom_pos = .78
-                center_y = height * (head_pos if side else
-                                     {"top": .22, "middle": .50, "bottom": bottom_pos}.get(align_key, bottom_pos))
+                if side:
+                    head_pos = .32 if vertical_slot == "head" else .52
+                    center_y = height * head_pos
+                else:
+                    bottom_pos = .78
+                    center_y = height * {"top": .22, "middle": .50, "bottom": bottom_pos}.get(align_key, bottom_pos)
                 center_x = width * ({"left": .22, "right": .78}.get(caption_side, .50))
         else:
             center_x = width * 0.50
@@ -1189,6 +1203,7 @@ def build_beveled_cutout_plan(transcript, clip_start, clip_end, *, width=1080, h
             "endMs": round(phrase["end"] * 1000),
             "variant": "beveled_cutout",
             "captionSide": caption_side,
+            "verticalSlot": vertical_slot,
             "words": words,
         })
 
@@ -1378,7 +1393,8 @@ def build_slime_drip_plan(transcript, clip_start, clip_end, *, width=1080, heigh
             continue
         curr = []
         for w in src:
-            if curr and (len(curr) >= 3 or (w["end"] - curr[0]["start"]) > 1.4):
+            adaptive_cap = min(2.0, len(curr) * 0.55 + 0.4)
+            if curr and (len(curr) >= 3 or (w["end"] - curr[0]["start"]) > adaptive_cap):
                 phrases.append({
                     "words": curr,
                     "start": curr[0]["start"],
@@ -1395,6 +1411,7 @@ def build_slime_drip_plan(transcript, clip_start, clip_end, *, width=1080, heigh
                 "layout": p.get("layout", "standard"),
             })
 
+    side_phrase_count = 0
     for phrase in phrases:
         source = phrase["words"]
         n_words = len(source)
@@ -1435,12 +1452,17 @@ def build_slime_drip_plan(transcript, clip_start, clip_end, *, width=1080, heigh
                     continue
 
         side = caption_side is not None
+        if side:
+            vertical_slot = "head" if (side_phrase_count % 2 == 0) else "shoulder"
+            side_phrase_count += 1
+        else:
+            vertical_slot = "bottom"
 
         # Dynamic face and body collision avoidance (YOLO + MediaPipe)
         if not seam:
             mid_sec = (phrase["start"] + phrase["end"]) / 2.0
             dyn_res = _evaluate_body_collision(
-                cap, mid_sec, width, height, caption_side, alignment, is_multi_style=False, phrase_end=phrase["end"])
+                cap, mid_sec, width, height, caption_side, alignment, is_multi_style=False, phrase_end=phrase["end"], vertical_slot=vertical_slot)
             if len(dyn_res) == 4:
                 dyn_side, dyn_cx, dyn_cy, dyn_limit = dyn_res
             else:
@@ -1453,10 +1475,12 @@ def build_slime_drip_plan(transcript, clip_start, clip_end, *, width=1080, heigh
                 center_x = dyn_cx
                 center_y = dyn_cy
             else:
-                head_pos = .52
-                bottom_pos = .78
-                center_y = height * (head_pos if side else
-                                     {"top": .22, "middle": .50, "bottom": bottom_pos}.get(align_key, bottom_pos))
+                if side:
+                    head_pos = .32 if vertical_slot == "head" else .52
+                    center_y = height * head_pos
+                else:
+                    bottom_pos = .78
+                    center_y = height * {"top": .22, "middle": .50, "bottom": bottom_pos}.get(align_key, bottom_pos)
                 center_x = width * ({"left": .22, "right": .78}.get(caption_side, .50))
         else:
             center_x = width * 0.50
@@ -1550,6 +1574,7 @@ def build_slime_drip_plan(transcript, clip_start, clip_end, *, width=1080, heigh
             "endMs": round(phrase["end"] * 1000),
             "variant": "slime_drip",
             "captionSide": caption_side,
+            "verticalSlot": vertical_slot,
             "words": words,
         })
 
@@ -1703,7 +1728,8 @@ def build_neon_scribble_plan(transcript, clip_start, clip_end, *, width=1080, he
             continue
         curr = []
         for w in src:
-            if curr and (len(curr) >= 4 or (w["end"] - curr[0]["start"]) > 1.6):
+            adaptive_cap = min(2.5, len(curr) * 0.55 + 0.4)
+            if curr and (len(curr) >= 4 or (w["end"] - curr[0]["start"]) > adaptive_cap):
                 phrases.append({
                     "words": curr,
                     "start": curr[0]["start"],
@@ -1763,6 +1789,7 @@ def build_neon_scribble_plan(transcript, clip_start, clip_end, *, width=1080, he
                     f"S {word_w + 15 * unit:.2f},{word_fs * 0.70:.2f} {word_w + 20 * unit:.2f},{word_fs * 0.90:.2f}")
         return None
 
+    side_phrase_count = 0
     for phrase_idx, phrase in enumerate(phrases):
         source = phrase["words"]
         n_words = len(source)
@@ -1803,6 +1830,11 @@ def build_neon_scribble_plan(transcript, clip_start, clip_end, *, width=1080, he
                     continue
 
         side = caption_side is not None
+        if side:
+            vertical_slot = "head" if (side_phrase_count % 2 == 0) else "shoulder"
+            side_phrase_count += 1
+        else:
+            vertical_slot = "bottom"
 
         # Determine keyword emphasis index (1st or 2nd word, or keyword from story plan)
         raw_key = phrase.get("keyword", 0)
@@ -1819,7 +1851,7 @@ def build_neon_scribble_plan(transcript, clip_start, clip_end, *, width=1080, he
         if not seam:
             mid_sec = (phrase["start"] + phrase["end"]) / 2.0
             dyn_res = _evaluate_body_collision(
-                cap, mid_sec, width, height, caption_side, alignment, is_multi_style=False, phrase_end=phrase["end"])
+                cap, mid_sec, width, height, caption_side, alignment, is_multi_style=False, phrase_end=phrase["end"], vertical_slot=vertical_slot)
             if len(dyn_res) == 4:
                 dyn_side, dyn_cx, dyn_cy, dyn_limit = dyn_res
             else:
@@ -1833,11 +1865,13 @@ def build_neon_scribble_plan(transcript, clip_start, clip_end, *, width=1080, he
                 center_y = dyn_cy
                 head_left = (dyn_cx - dyn_limit / 2.0) if (dyn_limit is not None) else fallback_head_left
             else:
-                head_pos = .52
-                bottom_pos = .78
-                center_y = height * (head_pos if side else
-                                     {"top": .22, "middle": .50, "bottom": bottom_pos}.get(align_key, bottom_pos))
-                center_x = width * ({"left": .22, "right": .78}.get(caption_side, .50))
+                if side:
+                    head_pos = .32 if vertical_slot == "head" else .52
+                    center_y = height * head_pos
+                else:
+                    bottom_pos = .78
+                    center_y = height * {"top": .22, "middle": .50, "bottom": bottom_pos}.get(align_key, bottom_pos)
+                center_x = width * ({"left": .24, "right": .76}.get(caption_side, .50))
                 head_left = fallback_head_left
         else:
             center_x = width * 0.50
@@ -2137,6 +2171,7 @@ def build_neon_scribble_plan(transcript, clip_start, clip_end, *, width=1080, he
             "hasBadge": p_has_badge,
             "isDashed": p_is_dashed,
             "captionSide": caption_side,
+            "verticalSlot": vertical_slot,
             "words": words,
         })
 

@@ -64,6 +64,7 @@ export interface DynamicCaptionPhrase {
   hasBadge?: boolean;
   isDashed?: boolean;
   lineIndex?: number;
+  verticalSlot?: "head" | "shoulder" | "bottom" | string;
 }
 
 export interface DynamicCaptionPlan {

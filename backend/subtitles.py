@@ -302,8 +302,8 @@ BEVELED_CUTOUT_CAPTION_STYLE = {
     "effect": "beveled_cutout",
     "base_opacity": 1.0,
     "uppercase": False,
-    "max_chars": 16,
-    "max_duration": 1.5,
+    "max_chars": 20,
+    "max_duration": 2.2,
 }
 
 SLIME_DRIP_CAPTION_STYLE = {
@@ -318,8 +318,8 @@ SLIME_DRIP_CAPTION_STYLE = {
     "effect": "slime_drip",
     "base_opacity": 1.0,
     "uppercase": True,
-    "max_chars": 14,
-    "max_duration": 1.4,
+    "max_chars": 16,
+    "max_duration": 2.0,
 }
 
 NEON_SCRIBBLE_CAPTION_STYLE = {
@@ -334,8 +334,8 @@ NEON_SCRIBBLE_CAPTION_STYLE = {
     "effect": "neon_scribble",
     "base_opacity": 1.0,
     "uppercase": False,
-    "max_chars": 18,
-    "max_duration": 1.6,
+    "max_chars": 22,
+    "max_duration": 2.5,
 }
 
 CAPTION_PRESETS = {

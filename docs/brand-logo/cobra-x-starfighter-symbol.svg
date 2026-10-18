@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="cobrax-sym-title">
+  <title id="cobrax-sym-title">ShortsCraft — The Cobra-X Starfighter Symbol</title>
+  <defs>
+    <linearGradient id="cx-wing-l" x1="32" y1="54" x2="108" y2="218" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#71717A"/>
+      <stop offset="100%" stop-color="#18181B"/>
+    </linearGradient>
+    <linearGradient id="cx-wing-r" x1="224" y1="54" x2="148" y2="218" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="42%" stop-color="#71717A"/>
+      <stop offset="100%" stop-color="#18181B"/>
+    </linearGradient>
+    <linearGradient id="cx-spine-l" x1="128" y1="22" x2="96" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#71717A"/>
+      <stop offset="100%" stop-color="#18181B"/>
+    </linearGradient>
+    <linearGradient id="cx-spine-r" x1="128" y1="22" x2="160" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#71717A"/>
+      <stop offset="100%" stop-color="#18181B"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Left Flared Cobra Hood / Swept Starship Wing -->
+  <path fill="url(#cx-wing-l)" d="M 94 56 C 42 60 24 100 38 152 L 104 218 L 84 144 C 66 120 68 86 94 74 Z"/>
+
+  <!-- Right Flared Cobra Hood / Swept Starship Wing -->
+  <path fill="url(#cx-wing-r)" d="M 162 56 C 214 60 232 100 218 152 L 152 218 L 172 144 C 190 120 188 86 162 74 Z"/>
+
+  <!-- Central Diamond Viper Nose & Tapered Jet Spine (Left Lit Half) -->
+  <path fill="url(#cx-spine-l)" fill-rule="evenodd" d="M 128 22 L 88 62 L 108 162 L 128 236 Z M 98 64 L 120.8 77.2 L 102 88 Z"/>
+
+  <!-- Central Diamond Viper Nose & Tapered Jet Spine (Right Shaded Half) -->
+  <path fill="url(#cx-spine-r)" fill-rule="evenodd" d="M 128 22 L 168 62 L 148 162 L 128 236 Z M 158 64 L 135.2 77.2 L 154 88 Z"/>
+
+  <!-- Recessed Dark Reactor Bezel & Luminous White Video Play Core -->
+  <polygon fill="#000000" points="106,94 158,124 106,154"/>
+  <polygon fill="#FFFFFF" points="112,102 150,124 112,146"/>
+</svg>
+
