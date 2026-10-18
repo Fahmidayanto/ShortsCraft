@@ -63,9 +63,13 @@ cloudflared.exe
 # Agents directory
 .agents/
 
-# Batch scripts
+# Batch & test scripts
 *.bat
-!start_*.bat
+test_cinematic.py
+
+# Graphify
+graphify-out/
+.graphify*
 
 # Rules & Design specifications
 Rules/
@@ -77,3 +81,4 @@ subtitle/
 
 # Scratch & temporary workspace
 scratch/
+
