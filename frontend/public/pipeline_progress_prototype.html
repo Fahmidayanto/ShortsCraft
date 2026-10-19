@@ -1,0 +1,1671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ShortsCraft Studio - Branched Pipeline Progress</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* -------------------------------------------------------------------------- */
+    /* 1. Nordic Glacier Design Tokens (from tokens.css)                          */
+    /* -------------------------------------------------------------------------- */
+    :root {
+      --bg: #F8FAFC;
+      --paper: rgba(255, 255, 255, 0.84);
+      --paper-solid: #ffffff;
+      --paper-hover: rgba(255, 255, 255, 0.96);
+      --ink: #0f172a;
+      --ink-heading: #020617;
+      --muted: #64748b;
+      --line: rgba(15, 23, 42, 0.08);
+      --line-strong: rgba(2, 132, 199, 0.25);
+      --green: #0284c7;
+      --green-dark: #0369a1;
+      --green-light: rgba(2, 132, 199, 0.1);
+      --nordic-ice: #7dd3fc;
+      --nordic-glow: rgba(2, 132, 199, 0.35);
+      --amber: #d97706;
+      --side: 240px;
+      --radius: 14px;
+      --radius-card: 14px;
+
+      --color-ok: #10b981;
+      --color-danger: #ef4444;
+      --color-warn: #d97706;
+
+      --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-body: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+      --ease-out: cubic-bezier(.23, 1, .32, 1);
+      --ease-move: cubic-bezier(.77, 0, .175, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: #0f172a;
+      font-family: var(--font-body);
+      color: var(--ink);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* -------------------------------------------------------------------------- */
+    /* Simulation Bar at top (dev preview controller)                            */
+    /* -------------------------------------------------------------------------- */
+    .sim-bar {
+      background: #090d16;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      z-index: 100;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      flex-shrink: 0;
+    }
+
+    .sim-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .sim-title-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 800;
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      padding: 3px 8px;
+      border-radius: 6px;
+      letter-spacing: 0.05em;
+    }
+
+    .sim-btn {
+      font-family: var(--font-body);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.05);
+      color: #e2e8f0;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .sim-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .sim-btn.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(2, 132, 199, 0.4);
+    }
+
+    .sim-btn.play {
+      background: #059669;
+      border-color: #10b981;
+      color: #ffffff;
+    }
+    .sim-btn.play:hover {
+      background: #047857;
+    }
+
+    /* -------------------------------------------------------------------------- */
+    /* 2. Studio Pro Layout & Styles (100% from StudioClip.css)                   */
+    /* -------------------------------------------------------------------------- */
+    .studio-pro {
+      --studio-bg: var(--bg, #f8fafc);
+      --studio-surface: var(--paper-solid, #ffffff);
+      --studio-surface-subtle: #f1f5f9;
+      --studio-text: var(--ink, #0f172a);
+      --studio-muted: var(--muted, #64748b);
+      --studio-line: var(--line, rgba(15, 23, 42, 0.08));
+      --studio-accent: var(--green, #0284c7);
+      --studio-soft: rgba(2, 132, 199, 0.08);
+      background: var(--studio-bg);
+      color: var(--studio-text);
+      flex: 1;
+      height: calc(100vh - 46px);
+      overflow: auto;
+      font-size: 12px;
+      isolation: isolate;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .studio-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 22px;
+      border-bottom: 1px solid var(--studio-line);
+      background: var(--studio-surface);
+      flex-shrink: 0;
+    }
+
+    .studio-heading {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .studio-heading h1 {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.4px;
+      color: var(--studio-text);
+    }
+
+    .studio-heading p {
+      font-size: 11px;
+      color: var(--studio-muted);
+      margin-top: 2px;
+    }
+
+    .studio-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .studio-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid var(--studio-line);
+      border-radius: 7px;
+      padding: 7px 12px;
+      background: var(--studio-surface);
+      color: var(--studio-text);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .studio-button:hover {
+      border-color: var(--studio-accent);
+      color: var(--studio-accent);
+    }
+
+    .studio-primary {
+      background: var(--studio-accent);
+      border-color: var(--studio-accent);
+      color: #ffffff;
+    }
+
+    .studio-primary:hover {
+      background: #0369a1;
+      border-color: #0369a1;
+      color: #ffffff;
+    }
+
+    /* 3-Column Layout */
+    .studio-layout {
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr) 260px;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .studio-source {
+      padding: 18px 16px;
+      border-right: 1px solid var(--studio-line);
+      background: var(--studio-surface);
+      overflow-y: auto;
+    }
+
+    .studio-section-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .studio-section-title h2 {
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .studio-source-cover {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--studio-line);
+      background: #0f172a;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    }
+
+    .studio-source-thumbnail {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .studio-source-badge {
+      position: absolute;
+      bottom: 6px;
+      right: 6px;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(4px);
+      color: #f8fafc;
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .studio-source-name {
+      overflow-wrap: anywhere;
+      line-height: 1.5;
+      margin: 12px 0 6px !important;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .studio-muted {
+      color: var(--studio-muted);
+      font-size: 11px;
+      line-height: 1.6;
+    }
+
+    .studio-mono {
+      font-family: var(--font-mono);
+      font-size: 10px;
+    }
+
+    .studio-divider {
+      height: 1px;
+      background: var(--studio-line);
+      margin: 16px 0;
+    }
+
+    .studio-settings {
+      margin: 12px 0;
+    }
+
+    .studio-settings > div {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 8px 0;
+      font-size: 11px;
+    }
+
+    .studio-settings dt {
+      color: var(--studio-muted);
+    }
+
+    .studio-settings dd {
+      font-weight: 600;
+      color: var(--studio-text);
+      text-align: right;
+    }
+
+    /* Main Content Area */
+    .studio-main {
+      padding: 18px 22px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* -------------------------------------------------------------------------- */
+    /* 3. The Command Pro Progress Component (.studio-progress-pro)               */
+    /* -------------------------------------------------------------------------- */
+    .studio-progress-pro {
+      position: relative;
+      border-radius: var(--radius-card, 16px);
+      border: 1px solid #26364b;
+      background:
+        radial-gradient(circle at 92% 10%, rgba(41, 169, 255, 0.18), transparent 28rem),
+        linear-gradient(145deg, #0b111c, #101a29 74%);
+      box-shadow: 0 14px 38px rgba(16, 27, 43, 0.22);
+      color: #f3f8ff;
+      margin-bottom: 8px;
+      flex-shrink: 0; /* CRITICAL: Never let flexbox squish the progress card */
+      min-height: 220px;
+    }
+
+    .studio-progress-pro::before {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 24px 24px;
+      content: "";
+      mask-image: linear-gradient(to right, black, transparent 90%);
+      pointer-events: none;
+    }
+
+    .studio-progress-pro .concept-shell {
+      position: relative;
+      z-index: 2;
+      padding: 24px 24px 24px; /* Balanced padding without header */
+    }
+
+    .studio-progress-pro .concept-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-end; /* Align clip counter to the right */
+      gap: 20px;
+      margin-bottom: 16px;
+    }
+
+    .studio-progress-pro .concept-header-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .studio-progress-pro .concept-index {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 32px;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      background: rgba(50, 181, 255, 0.12);
+      color: #62c9ff;
+      border: 1px solid rgba(98, 201, 255, 0.24);
+    }
+
+    .studio-progress-pro .live-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #72d4ff;
+      background: rgba(50, 181, 255, 0.1);
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(98, 201, 255, 0.2);
+    }
+
+    .studio-progress-pro .live-light {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #62c9ff;
+      box-shadow: 0 0 0 4px rgba(50, 181, 255, 0.18);
+      animation: live-pulse 1.4s linear infinite;
+    }
+
+    .studio-progress-pro h2 {
+      margin: 10px 0 4px !important;
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      color: #f3f8ff;
+    }
+
+    .studio-progress-pro .concept-description {
+      margin: 0;
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: #8da0b8;
+      max-width: 640px;
+    }
+
+    .studio-progress-pro .clip-count {
+      flex: 0 0 auto;
+      text-align: right;
+    }
+
+    .studio-progress-pro .clip-count strong {
+      display: block;
+      font-size: 26px;
+      line-height: 1;
+      letter-spacing: -0.04em;
+      color: #76d3ff;
+      font-family: var(--font-body);
+    }
+
+    .studio-progress-pro .clip-count span {
+      display: block;
+      margin-top: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #7e91a9;
+      font-family: var(--font-mono);
+    }
+
+    /* -------------------------------------------------------------------------- */
+    /* 4. The 6-Stage Branched Tracker (Main Rail + Vertical Satellite Wings)     */
+    /* -------------------------------------------------------------------------- */
+    .studio-progress-pro .tracker {
+      position: relative;
+      margin-top: 6px;
+      min-height: 165px;
+    }
+
+    /* Central Main Rail (centered at Y=64px through all main dots) */
+    .studio-progress-pro .rail,
+    .studio-progress-pro .rail-fill {
+      position: absolute;
+      top: 64px;
+      right: 8%;
+      left: 8%;
+      height: 3px;
+      transform-origin: left center;
+      border-radius: 999px;
+      z-index: 1;
+    }
+
+    .studio-progress-pro .rail {
+      background: #27364a;
+    }
+
+    .studio-progress-pro .rail-fill {
+      transform: scaleX(var(--progress, 0.65));
+      transition: transform 760ms var(--ease-move);
+      background: linear-gradient(90deg, #28a9ff, #64dcff);
+      box-shadow: 0 0 18px rgba(40, 169, 255, 0.65);
+    }
+
+
+
+    /* 6 Stage Columns */
+    .studio-progress-pro .stages {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      z-index: 2;
+    }
+
+    .studio-progress-pro .stage {
+      min-width: 0;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* Height container for aligning the central dot at Y=64px */
+    .stage-node-container {
+      position: relative;
+      width: 100%;
+      height: 128px; /* Height gives ample breathing room for top & bottom wings */
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Compact height for trunk & convergence stages (Post 1, 2, 3, 6) to keep labels close to the circle */
+    #post-1 .stage-node-container,
+    #post-2 .stage-node-container,
+    #post-3 .stage-node-container,
+    #post-6 .stage-node-container {
+      height: 86px;
+    }
+
+    #post-1 .stage-label,
+    #post-2 .stage-label,
+    #post-3 .stage-label,
+    #post-6 .stage-label {
+      margin-top: 6px;
+    }
+
+    /* Standard Trunk Main Dot (Stages 1, 2, 3, 4, 5, 6) */
+    .studio-progress-pro .dot {
+      position: absolute;
+      top: 46px; /* Centered at Y=64px (46 + 18 = 64) */
+      display: inline-grid;
+      width: 36px;
+      height: 36px;
+      place-items: center;
+      border-radius: 50%;
+      border: 1.5px solid #3a4d65;
+      background: #111d2d;
+      color: #94a3b8;
+      transition: transform 220ms var(--ease-out), background-color 220ms ease, border-color 220ms ease, color 220ms ease;
+      z-index: 5;
+    }
+
+    .studio-progress-pro .dot::before {
+      position: absolute;
+      inset: -7px;
+      border: 1px solid currentColor;
+      border-radius: inherit;
+      content: "";
+      opacity: 0;
+      transform: scale(0.88);
+    }
+
+    .studio-progress-pro .dot-text {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      display: inline-block;
+      user-select: none;
+    }
+
+    .studio-progress-pro .stage.pending .dot .dot-text {
+      color: #64748b;
+      font-size: 11px;
+    }
+
+    .studio-progress-pro .stage.current .dot {
+      border-color: #6bd7ff;
+      background: #0f2740;
+      color: #38bdf8;
+      transform: scale(1.15);
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.55);
+    }
+
+    .studio-progress-pro .stage.current .dot::before {
+      animation: dot-ring 1.45s var(--ease-out) infinite;
+    }
+
+    .studio-progress-pro .stage.current .dot .dot-text {
+      font-size: 10px;
+      color: #7dd3fc;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+    }
+
+    /* Done (blue) for trunk stages */
+    .studio-progress-pro .stage.done .dot {
+      border-color: #2aafe8;
+      background: #178cc1;
+      color: #ffffff;
+      box-shadow: 0 0 14px rgba(42, 175, 232, 0.35);
+    }
+
+    /* GREEN DOT WHEN POST / BRANCH FINISHES */
+    .studio-progress-pro .stage.done-green .dot {
+      border-color: #10b981;
+      background: #059669;
+      color: #ffffff;
+      box-shadow: 0 0 16px rgba(16, 185, 129, 0.45);
+    }
+
+    .studio-progress-pro .dot svg.dot-check {
+      width: 16px;
+      height: 16px;
+      display: none;
+      stroke-width: 2.8;
+      position: absolute;
+    }
+
+    .studio-progress-pro .stage.done .dot svg.dot-check,
+    .studio-progress-pro .stage.done-green .dot svg.dot-check {
+      display: block;
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .studio-progress-pro .stage.done .dot .dot-text,
+    .studio-progress-pro .stage.done-green .dot .dot-text {
+      display: none;
+    }
+
+    /* -------------------------------------------------------------------------- */
+    /* 5. Post 4 & Post 5 Vertical Satellite Branches (Top & Bottom of Bulatan 4) */
+    /* -------------------------------------------------------------------------- */
+    /* Direct Branch Connectors SVG linking central dot to satellite dots */
+    .stage-branch-svg {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      height: 128px;
+      pointer-events: none;
+      z-index: 2;
+      max-width: none;
+    }
+
+    .branch-wing-top {
+      position: absolute;
+      top: 2px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      z-index: 4;
+    }
+
+    .branch-wing-bottom {
+      position: absolute;
+      bottom: 2px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      z-index: 4;
+    }
+
+    .branch-satellite-group {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    /* Satellite item: small dot + mini label */
+    .satellite-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      position: relative;
+      width: 20px;
+      flex-shrink: 0;
+    }
+
+    /* Bulatan kecil cabang (satellite dot) */
+    .satellite-dot {
+      position: relative;
+      display: inline-grid;
+      width: 20px;
+      height: 20px;
+      place-items: center;
+      border-radius: 50%;
+      border: 1.5px solid #3a4d65;
+      background: #111d2d;
+      color: #47c2ff;
+      transition: all 0.22s ease;
+    }
+
+    .satellite-dot::before {
+      position: absolute;
+      inset: -4px;
+      border: 1px solid currentColor;
+      border-radius: inherit;
+      content: "";
+      opacity: 0;
+      transform: scale(0.85);
+    }
+
+    /* Current active satellite */
+    .satellite-item.current .satellite-dot {
+      border-color: #6bd7ff;
+      background: #153149;
+      color: #62c9ff;
+      transform: scale(1.15);
+      box-shadow: 0 0 12px rgba(98, 201, 255, 0.55);
+    }
+
+    .satellite-item.current .satellite-dot::before {
+      animation: dot-ring 1.45s var(--ease-out) infinite;
+    }
+
+    /* GREEN SATELLITE DOT WHEN FINISHED (Per user request) */
+    .satellite-item.done-green .satellite-dot {
+      border-color: #10b981;
+      background: #059669;
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.5);
+    }
+
+    .satellite-dot svg {
+      width: 10px;
+      height: 10px;
+      stroke-width: 2.8;
+      opacity: 0;
+      transform: scale(0.8);
+      transition: opacity 160ms ease, transform 160ms ease;
+    }
+
+    .satellite-item.done-green .satellite-dot svg {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .satellite-name {
+      font-family: var(--font-mono);
+      font-size: 8px;
+      font-weight: 700;
+      color: #64748b;
+      letter-spacing: 0.02em;
+    }
+
+    .satellite-item.current .satellite-name {
+      color: #38bdf8;
+      font-weight: 800;
+    }
+
+    .satellite-item.done-green .satellite-name {
+      color: #34d399;
+      font-weight: 800;
+    }
+
+    /* Stage Labels & Meta (Positioned cleanly below stage-node-container) */
+    .studio-progress-pro .stage-label {
+      display: block;
+      margin-top: 10px;
+      overflow: hidden;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.25;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      transition: color 220ms ease, opacity 220ms ease;
+      color: #aec1d5;
+    }
+
+    .studio-progress-pro .stage.pending .stage-label {
+      color: #62738a;
+    }
+
+    .studio-progress-pro .stage.current .stage-label {
+      color: #ffffff;
+      font-weight: 800;
+    }
+
+    .studio-progress-pro .stage-meta {
+      display: block;
+      min-height: 15px;
+      margin-top: 3px;
+      font-size: 9.5px;
+      font-family: var(--font-mono);
+      line-height: 1.4;
+      color: #8498ae;
+    }
+
+    .studio-progress-pro .stage.current .stage-meta {
+      color: #69cfff;
+      font-weight: 700;
+    }
+
+    .studio-progress-pro .stage.done-green .stage-meta {
+      color: #34d399;
+      font-weight: 700;
+    }
+
+    @keyframes dot-ring {
+      0% { opacity: 0.6; transform: scale(0.85); }
+      70%, 100% { opacity: 0; transform: scale(1.4); }
+    }
+
+    @keyframes live-pulse {
+      50% { opacity: 0.45; }
+    }
+
+    /* -------------------------------------------------------------------------- */
+    /* 6. Tabs, Player & Results (Exact StudioClip mockup)                        */
+    /* -------------------------------------------------------------------------- */
+    .studio-tabs {
+      display: flex;
+      gap: 7px;
+      margin-bottom: 4px;
+    }
+
+    .studio-tabs button {
+      padding: 7px 12px;
+      background: var(--studio-surface);
+      border: 1px solid var(--studio-line);
+      border-radius: 6px;
+      color: var(--studio-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .studio-tabs [aria-pressed="true"] {
+      color: var(--studio-accent);
+      background: var(--studio-soft);
+      border-color: var(--studio-accent);
+    }
+
+    .studio-source-player {
+      aspect-ratio: 16 / 9;
+      background: #020617;
+      border: 1px solid var(--studio-line);
+      border-radius: 10px;
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+    }
+
+    .mock-player-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.75;
+    }
+
+    .studio-scan-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .studio-reframe-box {
+      position: absolute;
+      left: 35%;
+      top: 0;
+      width: 30%;
+      height: 100%;
+      border: 1.5px dashed rgba(56, 189, 248, 0.85);
+      background: rgba(56, 189, 248, 0.06);
+      box-shadow: 0 0 25px rgba(56, 189, 248, 0.25);
+    }
+
+    .studio-reframe-badge {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(15, 23, 42, 0.8);
+      color: #38bdf8;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 4px;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .studio-scan-badge {
+      position: absolute;
+      bottom: 12px;
+      right: 12px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #f8fafc;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* Right Sidebar Results */
+    .studio-results {
+      padding: 18px 16px;
+      border-left: 1px solid var(--studio-line);
+      background: var(--studio-surface);
+      overflow-y: auto;
+    }
+
+    .studio-count {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 800;
+      background: var(--studio-surface-subtle);
+      border: 1px solid var(--studio-line);
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+
+    .studio-clip-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-top: 10px;
+    }
+
+    .studio-clip-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px;
+      border: 1px solid var(--studio-line);
+      border-radius: 8px;
+      background: var(--studio-surface);
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s ease;
+    }
+
+    .studio-clip-item:hover {
+      border-color: var(--studio-accent);
+      background: var(--studio-surface-subtle);
+    }
+
+    .studio-clip-item[aria-pressed="true"] {
+      border-color: var(--studio-accent);
+      background: var(--studio-soft);
+    }
+
+    .clip-thumb-mock {
+      width: 44px;
+      height: 60px;
+      border-radius: 4px;
+      background: #0f172a;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #38bdf8;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .clip-thumb-mock::after {
+      content: "9:16";
+      position: absolute;
+      bottom: 2px;
+      right: 2px;
+      font-size: 7px;
+      font-family: var(--font-mono);
+      color: #94a3b8;
+    }
+
+    .studio-clip-item strong {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--studio-text);
+      line-height: 1.3;
+    }
+
+    .studio-clip-item small {
+      display: block;
+      font-size: 10px;
+      color: var(--studio-muted);
+      margin-top: 2px;
+    }
+
+    .studio-clip-item small em {
+      color: #0284c7;
+      font-style: normal;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Simulation Control Toolbar -->
+  <div class="sim-bar">
+    <div class="sim-bar-left">
+      <span class="sim-title-tag">SIMULATOR</span>
+      <button class="sim-btn play" onclick="runAutoPlay()">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+        <span>Play Full Pipeline</span>
+      </button>
+      <button class="sim-btn" id="sim-btn-1" onclick="jumpStage(1)">Post 1: Preparing</button>
+      <button class="sim-btn" id="sim-btn-2" onclick="jumpStage(2)">Post 2: Transcribing</button>
+      <button class="sim-btn" id="sim-btn-3" onclick="jumpStage(3)">Post 3: AI Analysis</button>
+      <button class="sim-btn active" id="sim-btn-4" onclick="jumpStage(4)">Post 4: Worker Clips (Branch)</button>
+      <button class="sim-btn" id="sim-btn-5" onclick="jumpStage(5)">Post 5: Remotion Subs (Branch)</button>
+      <button class="sim-btn" id="sim-btn-6" onclick="jumpStage(6)">Post 6: Completed</button>
+    </div>
+
+    <div class="sim-bar-left">
+      <span style="font-size: 11px; color: #94a3b8; font-weight: 600;">Clip Count:</span>
+      <button class="sim-btn" id="clip-toggle-3" onclick="setClipCount(3)">3 Clips</button>
+      <button class="sim-btn active" id="clip-toggle-4" onclick="setClipCount(4)">4 Clips</button>
+      <button class="sim-btn" id="clip-toggle-6" onclick="setClipCount(6)">6 Clips</button>
+      <button class="sim-btn" id="clip-toggle-8" onclick="setClipCount(8)">8 Clips</button>
+    </div>
+  </div>
+
+  <!-- Real ShortsCraft Studio Shell (.studio-pro) -->
+  <div class="studio-pro">
+
+    <!-- Top Studio Header -->
+    <header class="studio-header">
+      <div class="studio-heading">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2.2"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect><line x1="7" y1="2" x2="7" y2="22"></line><line x1="17" y1="2" x2="17" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line><line x1="2" y1="7" x2="7" y2="7"></line><line x1="2" y1="17" x2="7" y2="17"></line><line x1="17" y1="17" x2="22" y2="17"></line><line x1="17" y1="7" x2="22" y2="7"></line></svg>
+        <div>
+          <h1>ShortsCraft Studio</h1>
+          <p>AI Highlight Clipper & 9:16 Kinetic Subtitle Engine</p>
+        </div>
+      </div>
+      <div class="studio-actions">
+        <button class="studio-button">New video</button>
+        <button class="studio-button studio-primary">Export all clips</button>
+      </div>
+    </header>
+
+    <!-- 3-Column Studio Layout -->
+    <div class="studio-layout">
+
+      <!-- Left Sidebar: Source Media & Settings -->
+      <aside class="studio-source">
+        <div class="studio-section-title">
+          <h2>Source media</h2>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect><line x1="7" y1="2" x2="7" y2="22"></line><line x1="17" y1="2" x2="17" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line></svg>
+        </div>
+
+        <div class="studio-source-cover">
+          <img src="https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?w=500&auto=format&fit=crop&q=80" alt="Source Media" class="studio-source-thumbnail">
+          <span class="studio-source-badge">UPLOAD · 1080p</span>
+        </div>
+
+        <h3 class="studio-source-name">Lex_Fridman_Podcast_418_AI_Future.mp4</h3>
+        <p class="studio-muted studio-mono">38:42 · 1920 × 1080 · 60 fps</p>
+
+        <div class="studio-divider"></div>
+
+        <div class="studio-section-title"><h2>Clip settings</h2></div>
+        <dl class="studio-settings">
+          <div><dt>Aspect ratio</dt><dd>9:16 Vertical</dd></div>
+          <div><dt>Target clips</dt><dd id="settings-clip-count">4 Clips</dd></div>
+          <div><dt>Subtitles</dt><dd>Neon Scribble</dd></div>
+          <div><dt>Face tracking</dt><dd>YOLO + MediaPipe</dd></div>
+          <div><dt>Hardware Accel</dt><dd>Intel QSV (Auto)</dd></div>
+        </dl>
+
+        <div class="studio-divider"></div>
+        <div class="studio-section-title"><h2>Workspace</h2></div>
+        <p class="studio-muted">Local Workspace · Job: job-7281c</p>
+      </aside>
+
+      <!-- Center Main: Stepper Progress + Video Workspace -->
+      <main class="studio-main">
+
+        <!-- Command Pro Progress Component (.studio-progress-pro) -->
+        <article class="studio-progress-pro" id="progress-container" role="status" aria-live="polite" style="--progress: 0.68;">
+          <div class="concept-shell">
+
+            <!-- Tracker Stepper (Posts 1 to 6) -->
+            <div class="tracker">
+              <!-- Central horizontal rail -->
+              <div class="rail"></div>
+              <div class="rail-fill" id="rail-fill"></div>
+
+              <ol class="stages">
+
+                <!-- Post 1: Preparing Uploaded -->
+                <li class="stage done" id="post-1">
+                  <div class="stage-node-container">
+                    <span class="dot">
+                      <svg class="dot-check" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      <span class="dot-text" id="dot-text-1">1</span>
+                    </span>
+                  </div>
+                  <span class="stage-label">1. Preparing</span>
+                  <span class="stage-meta" id="meta-1">100%</span>
+                </li>
+
+                <!-- Post 2: Transcribing -->
+                <li class="stage done" id="post-2">
+                  <div class="stage-node-container">
+                    <span class="dot">
+                      <svg class="dot-check" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      <span class="dot-text" id="dot-text-2">2</span>
+                    </span>
+                  </div>
+                  <span class="stage-label">2. Transcribing</span>
+                  <span class="stage-meta" id="meta-2">100%</span>
+                </li>
+
+                <!-- Post 3: AI Analysis Transcript -->
+                <li class="stage done" id="post-3">
+                  <div class="stage-node-container">
+                    <span class="dot">
+                      <svg class="dot-check" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      <span class="dot-text" id="dot-text-3">3</span>
+                    </span>
+                  </div>
+                  <span class="stage-label">3. AI Analysis</span>
+                  <span class="stage-meta" id="meta-3">100%</span>
+                </li>
+
+                <!-- Post 4: Worker Clips (Bulatan 4 in Center + Direct Branch Connectors) -->
+                <li class="stage current" id="post-4">
+                  <div class="stage-node-container">
+                    <!-- Branch Connector SVG (Direct links from central dot to satellites) -->
+                    <svg class="stage-branch-svg" id="p4-branch-svg" viewBox="0 0 70 128" width="70" height="128"></svg>
+
+                    <!-- Top Satellite Wing (Above Bulatan 4) -->
+                    <div class="branch-wing-top">
+                      <div class="branch-satellite-group" id="post4-satellites-top"></div>
+                    </div>
+
+                    <!-- Main Center Bulatan 4 (Centered on rail at Y=64px) -->
+                    <span class="dot" id="post4-main-dot">
+                      <svg class="dot-check" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      <span class="dot-text" id="dot-text-4">75%</span>
+                    </span>
+
+                    <!-- Bottom Satellite Wing (Below Bulatan 4) -->
+                    <div class="branch-wing-bottom">
+                      <div class="branch-satellite-group" id="post4-satellites-bottom"></div>
+                    </div>
+                  </div>
+
+                  <span class="stage-label">4. Worker Clips</span>
+                  <span class="stage-meta" id="meta-4">2 of 4 Done</span>
+                </li>
+
+                <!-- Post 5: Remotion Subtitles (Bulatan 5 in Center + Direct Branch Connectors) -->
+                <li class="stage pending" id="post-5">
+                  <div class="stage-node-container">
+                    <!-- Branch Connector SVG (Direct links from central dot to satellites) -->
+                    <svg class="stage-branch-svg" id="p5-branch-svg" viewBox="0 0 70 128" width="70" height="128"></svg>
+
+                    <!-- Top Satellite Wing (Above Bulatan 5) -->
+                    <div class="branch-wing-top">
+                      <div class="branch-satellite-group" id="post5-satellites-top"></div>
+                    </div>
+
+                    <!-- Main Center Bulatan 5 (Centered on rail at Y=64px) -->
+                    <span class="dot" id="post5-main-dot">
+                      <svg class="dot-check" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      <span class="dot-text" id="dot-text-5">5</span>
+                    </span>
+
+                    <!-- Bottom Satellite Wing (Below Bulatan 5) -->
+                    <div class="branch-wing-bottom">
+                      <div class="branch-satellite-group" id="post5-satellites-bottom"></div>
+                    </div>
+                  </div>
+
+                  <span class="stage-label">5. Remotion Subs</span>
+                  <span class="stage-meta" id="meta-5">0 of 4 Done</span>
+                </li>
+
+                <!-- Post 6: Completed -->
+                <li class="stage pending" id="post-6">
+                  <div class="stage-node-container">
+                    <span class="dot">
+                      <svg class="dot-check" viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      <span class="dot-text" id="dot-text-6">6</span>
+                    </span>
+                  </div>
+                  <span class="stage-label">6. Completed</span>
+                  <span class="stage-meta" id="meta-6">Ready</span>
+                </li>
+
+              </ol>
+            </div>
+
+          </div>
+        </article>
+
+        <!-- Preview Tabs & Video Area (Actual ShortsCraft UI) -->
+        <div class="studio-tabs">
+          <button aria-pressed="true">Source preview</button>
+          <button aria-pressed="false">Clip 1</button>
+          <button aria-pressed="false">Clip 2</button>
+          <button aria-pressed="false">Clip 3</button>
+          <button aria-pressed="false">Clip 4</button>
+        </div>
+
+        <div class="studio-source-player">
+          <img src="https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?w=1200&auto=format&fit=crop&q=80" alt="Video frame" class="mock-player-img">
+          
+          <div class="studio-scan-overlay">
+            <div class="studio-reframe-box">
+              <span class="studio-reframe-badge">SMART CROP · 9:16</span>
+            </div>
+            <div class="studio-scan-badge">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1 4-10z"></path></svg>
+              <span>FACE TRACKING LIVE</span>
+            </div>
+          </div>
+        </div>
+
+      </main>
+
+      <!-- Right Sidebar: Generated Clips List -->
+      <aside class="studio-results">
+        <div class="studio-section-title">
+          <h2>Selected clips</h2>
+          <span class="studio-count" id="results-count">4</span>
+        </div>
+        <p class="studio-muted">Sorted by virality score</p>
+
+        <div class="studio-clip-list">
+          <div class="studio-clip-item" aria-pressed="true">
+            <div class="clip-thumb-mock">#1</div>
+            <div>
+              <strong>The Singularity Horizon</strong>
+              <small>0:48 · <em>Score 96/100</em></small>
+            </div>
+          </div>
+
+          <div class="studio-clip-item" aria-pressed="false">
+            <div class="clip-thumb-mock">#2</div>
+            <div>
+              <strong>Neural Networks Explained</strong>
+              <small>0:55 · <em>Score 92/100</em></small>
+            </div>
+          </div>
+
+          <div class="studio-clip-item" aria-pressed="false">
+            <div class="clip-thumb-mock">#3</div>
+            <div>
+              <strong>Robotics in 2026</strong>
+              <small>0:39 · <em>Score 88/100</em></small>
+            </div>
+          </div>
+
+          <div class="studio-clip-item" aria-pressed="false">
+            <div class="clip-thumb-mock">#4</div>
+            <div>
+              <strong>Consciousness Dilemma</strong>
+              <small>0:44 · <em>Score 85/100</em></small>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+  </div>
+
+  <!-- ------------------------------------------------------------------------ -->
+  <!-- 7. Simulation Engine Javascript                                          -->
+  <!-- ------------------------------------------------------------------------ -->
+  <script>
+    let clipCount = 4;
+    let currentStep = 4;
+    let autoPlayTimer = null;
+
+    // State per clip: 0: pending, 1: current, 2: done-green
+    let workerStates = [2, 2, 1, 0];
+    let subsStates   = [0, 0, 0, 0];
+
+    const checkSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+
+    function getWingLayout(totalInWing) {
+      const itemWidth = 20;
+      if (!totalInWing || totalInWing <= 0) {
+        return { itemWidth, gap: 0, groupWidth: 0, offsets: [] };
+      }
+      if (totalInWing === 1) {
+        return { itemWidth, gap: 0, groupWidth: itemWidth, offsets: [0] };
+      }
+      let gap = 14;
+      if (totalInWing === 3) gap = 10;
+      else if (totalInWing === 4) gap = 8;
+      else if (totalInWing >= 5) gap = 6;
+
+      const groupWidth = totalInWing * itemWidth + (totalInWing - 1) * gap;
+      const offsets = Array.from({ length: totalInWing }, (_, i) => {
+        return (i - (totalInWing - 1) / 2) * (itemWidth + gap);
+      });
+
+      return { itemWidth, gap, groupWidth, offsets };
+    }
+
+    function renderSatellites() {
+      // Split into Top wing (first half) and Bottom wing (second half)
+      const topCount = Math.ceil(clipCount / 2);
+      const bottomCount = clipCount - topCount;
+
+      const topLayout = getWingLayout(topCount);
+      const bottomLayout = getWingLayout(bottomCount);
+
+      const maxGroupWidth = Math.max(topLayout.groupWidth, bottomLayout.groupWidth, 70);
+      const svgWidth = Math.max(140, Math.ceil(maxGroupWidth + 24));
+      const xCenter = svgWidth / 2;
+
+      // Containers
+      const p4Top = document.getElementById('post4-satellites-top');
+      const p4Bottom = document.getElementById('post4-satellites-bottom');
+      const p5Top = document.getElementById('post5-satellites-top');
+      const p5Bottom = document.getElementById('post5-satellites-bottom');
+      const p4Svg = document.getElementById('p4-branch-svg');
+      const p5Svg = document.getElementById('p5-branch-svg');
+
+      if (p4Top) {
+        p4Top.style.gap = `${topLayout.gap}px`;
+        p4Top.style.width = `${topLayout.groupWidth}px`;
+      }
+      if (p5Top) {
+        p5Top.style.gap = `${topLayout.gap}px`;
+        p5Top.style.width = `${topLayout.groupWidth}px`;
+      }
+      if (p4Bottom) {
+        p4Bottom.style.gap = `${bottomLayout.gap}px`;
+        p4Bottom.style.width = `${bottomLayout.groupWidth}px`;
+      }
+      if (p5Bottom) {
+        p5Bottom.style.gap = `${bottomLayout.gap}px`;
+        p5Bottom.style.width = `${bottomLayout.groupWidth}px`;
+      }
+
+      if (p4Svg) {
+        p4Svg.setAttribute('viewBox', `0 0 ${svgWidth} 128`);
+        p4Svg.setAttribute('width', svgWidth);
+        p4Svg.style.width = `${svgWidth}px`;
+      }
+      if (p5Svg) {
+        p5Svg.setAttribute('viewBox', `0 0 ${svgWidth} 128`);
+        p5Svg.setAttribute('width', svgWidth);
+        p5Svg.style.width = `${svgWidth}px`;
+      }
+
+      let p4TopHtml = '', p4BottomHtml = '';
+      let p5TopHtml = '', p5BottomHtml = '';
+      let p4PathsHtml = '', p5PathsHtml = '';
+
+      for (let i = 0; i < clipCount; i++) {
+        const isTop = i < topCount;
+        const clipNum = i + 1;
+        const subIndex = isTop ? i : (i - topCount);
+        const layout = isTop ? topLayout : bottomLayout;
+        const offset = layout.offsets[subIndex] || 0;
+
+        const satX = xCenter + offset;
+        const satY = isTop ? 35 : 93;
+        const mainY = isTop ? 46 : 82;
+
+        let pathD = '';
+        if (Math.abs(satX - xCenter) < 0.5) {
+          pathD = `M ${xCenter},${mainY} L ${satX},${satY}`;
+        } else {
+          const ctrl1Y = isTop ? 41 : 87;
+          const ctrl2Y = isTop ? 40 : 88;
+          pathD = `M ${xCenter},${mainY} C ${xCenter},${ctrl1Y} ${satX},${ctrl2Y} ${satX},${satY}`;
+        }
+
+        // Worker Satellite (Post 4)
+        const wState = workerStates[i];
+        const wClass = wState === 2 ? 'done-green' : (wState === 1 ? 'current' : 'pending');
+        const wIcon  = wState === 2 ? checkSvg : '';
+        const wStroke = wState === 2 ? '#10b981' : (wState === 1 ? '#38bdf8' : '#27364a');
+        const wFilter = wState === 2 ? 'drop-shadow(0 0 3px rgba(16,185,129,0.6))' : (wState === 1 ? 'drop-shadow(0 0 4px rgba(56,189,248,0.8))' : 'none');
+
+        p4PathsHtml += `<path d="${pathD}" fill="none" stroke="${wStroke}" stroke-width="2.2" stroke-linecap="round" style="filter: ${wFilter}; transition: stroke 0.3s ease, filter 0.3s ease;" />`;
+
+        const wItem = isTop ? `
+          <div class="satellite-item ${wClass}">
+            <span class="satellite-name">C${clipNum}</span>
+            <span class="satellite-dot">${wIcon}</span>
+          </div>
+        ` : `
+          <div class="satellite-item ${wClass}">
+            <span class="satellite-dot">${wIcon}</span>
+            <span class="satellite-name">C${clipNum}</span>
+          </div>
+        `;
+
+        if (isTop) p4TopHtml += wItem;
+        else p4BottomHtml += wItem;
+
+        // Subs Satellite (Post 5)
+        const sState = subsStates[i];
+        const sClass = sState === 2 ? 'done-green' : (sState === 1 ? 'current' : 'pending');
+        const sIcon  = sState === 2 ? checkSvg : '';
+        const sStroke = sState === 2 ? '#10b981' : (sState === 1 ? '#38bdf8' : '#27364a');
+        const sFilter = sState === 2 ? 'drop-shadow(0 0 3px rgba(16,185,129,0.6))' : (sState === 1 ? 'drop-shadow(0 0 4px rgba(56,189,248,0.8))' : 'none');
+
+        p5PathsHtml += `<path d="${pathD}" fill="none" stroke="${sStroke}" stroke-width="2.2" stroke-linecap="round" style="filter: ${sFilter}; transition: stroke 0.3s ease, filter 0.3s ease;" />`;
+
+        const sItem = isTop ? `
+          <div class="satellite-item ${sClass}">
+            <span class="satellite-name">C${clipNum}</span>
+            <span class="satellite-dot">${sIcon}</span>
+          </div>
+        ` : `
+          <div class="satellite-item ${sClass}">
+            <span class="satellite-dot">${sIcon}</span>
+            <span class="satellite-name">C${clipNum}</span>
+          </div>
+        `;
+
+        if (isTop) p5TopHtml += sItem;
+        else p5BottomHtml += sItem;
+      }
+
+      p4Top.innerHTML = p4TopHtml;
+      p4Bottom.innerHTML = p4BottomHtml;
+      p5Top.innerHTML = p5TopHtml;
+      p5Bottom.innerHTML = p5BottomHtml;
+      if (p4Svg) p4Svg.innerHTML = p4PathsHtml;
+      if (p5Svg) p5Svg.innerHTML = p5PathsHtml;
+    }
+
+    function setClipCount(count) {
+      clipCount = count;
+      document.querySelectorAll('[id^="clip-toggle-"]').forEach(btn => {
+        btn.classList.remove('active');
+      });
+      const activeBtn = document.getElementById(`clip-toggle-${count}`);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      document.getElementById('settings-clip-count').textContent = `${count} Clips`;
+      document.getElementById('results-count').textContent = count;
+      
+      workerStates = new Array(count).fill(0);
+      subsStates   = new Array(count).fill(0);
+      
+      jumpStage(currentStep);
+    }
+
+    function jumpStage(step) {
+      currentStep = step;
+
+      // Update simulation buttons
+      for (let s = 1; s <= 6; s++) {
+        const btn = document.getElementById(`sim-btn-${s}`);
+        if (btn) btn.classList.toggle('active', s === step);
+      }
+
+      const pContainer = document.getElementById('progress-container');
+      const indexBadge = document.getElementById('concept-index-badge');
+      const titleEl    = document.getElementById('concept-title');
+      const descEl     = document.getElementById('concept-desc');
+      const pctEl      = document.getElementById('counter-pct');
+      const subtextEl  = document.getElementById('counter-subtext');
+      const setSafe    = (el, txt) => { if (el) el.textContent = txt; };
+
+      // Reset single stage classes & default dot numbers
+      ['post-1', 'post-2', 'post-3', 'post-4', 'post-5', 'post-6'].forEach((id, idx) => {
+        document.getElementById(id).className = 'stage pending';
+        setSafe(document.getElementById(`dot-text-${idx + 1}`), (idx + 1).toString());
+      });
+
+      if (step === 1) {
+        pContainer.style.setProperty('--progress', '0.08');
+        setSafe(indexBadge, '01');
+        setSafe(titleEl, '1. Preparing Uploaded Video');
+        setSafe(descEl, 'Probing media streams, extracting audio tracks, and verifying keyframe indices for parallel segment cutting.');
+        setSafe(pctEl, '15%');
+        setSafe(subtextEl, 'QUEUED');
+
+        document.getElementById('post-1').className = 'stage current';
+        setSafe(document.getElementById('dot-text-1'), '15%');
+        document.getElementById('meta-1').textContent = '15%';
+        document.getElementById('meta-2').textContent = '0%';
+        document.getElementById('meta-3').textContent = '0%';
+        document.getElementById('meta-4').textContent = '0 of ' + clipCount + ' Done';
+        document.getElementById('meta-5').textContent = '0 of ' + clipCount + ' Done';
+
+        workerStates.fill(0);
+        subsStates.fill(0);
+      } 
+      else if (step === 2) {
+        pContainer.style.setProperty('--progress', '0.28');
+        setSafe(indexBadge, '02');
+        setSafe(titleEl, '2. Transcribing Audio (Whisper)');
+        setSafe(descEl, 'Faster-Whisper is streaming token probabilities and word-level timestamps to segment conversational beats.');
+        setSafe(pctEl, '40%');
+        setSafe(subtextEl, 'TRANSCRIBING');
+
+        document.getElementById('post-1').className = 'stage done';
+        setSafe(document.getElementById('dot-text-1'), '100%');
+        document.getElementById('meta-1').textContent = '100%';
+
+        document.getElementById('post-2').className = 'stage current';
+        setSafe(document.getElementById('dot-text-2'), '65%');
+        document.getElementById('meta-2').textContent = '65%';
+
+        workerStates.fill(0);
+        subsStates.fill(0);
+      }
+      else if (step === 3) {
+        pContainer.style.setProperty('--progress', '0.48');
+        setSafe(indexBadge, '03');
+        setSafe(titleEl, '3. AI Analysis & Transcript Curation');
+        setSafe(descEl, 'Gemini / Claude reasoning engine is shortlisting viral hooks, emotional peaks, and optimal 9:16 vertical crop windows.');
+        setSafe(pctEl, '60%');
+        setSafe(subtextEl, 'AI ANALYSIS');
+
+        document.getElementById('post-1').className = 'stage done';
+        document.getElementById('post-2').className = 'stage done';
+        setSafe(document.getElementById('dot-text-1'), '100%');
+        setSafe(document.getElementById('dot-text-2'), '100%');
+        document.getElementById('meta-1').textContent = '100%';
+        document.getElementById('meta-2').textContent = '100%';
+
+        document.getElementById('post-3').className = 'stage current';
+        setSafe(document.getElementById('dot-text-3'), '60%');
+        document.getElementById('meta-3').textContent = 'Analyzing';
+
+        workerStates.fill(0);
+        subsStates.fill(0);
+      }
+      else if (step === 4) {
+        pContainer.style.setProperty('--progress', '0.68');
+        setSafe(indexBadge, '04');
+        setSafe(titleEl, `4. Worker Clips (${clipCount} Parallel Branches)`);
+        setSafe(descEl, 'Post 4 main dot remains on the central rail. From it, top and bottom branches connect to small satellite dots. Finished clips turn green.');
+        setSafe(pctEl, '75%');
+        setSafe(subtextEl, 'CUTTING CLIPS');
+
+        document.getElementById('post-1').className = 'stage done';
+        document.getElementById('post-2').className = 'stage done';
+        document.getElementById('post-3').className = 'stage done';
+        setSafe(document.getElementById('dot-text-1'), '100%');
+        setSafe(document.getElementById('dot-text-2'), '100%');
+        setSafe(document.getElementById('dot-text-3'), '100%');
+        document.getElementById('meta-1').textContent = '100%';
+        document.getElementById('meta-2').textContent = '100%';
+        document.getElementById('meta-3').textContent = '100%';
+
+        document.getElementById('post-4').className = 'stage current';
+        setSafe(document.getElementById('dot-text-4'), '75%');
+
+        // 2 done (green), 1 active, remainder pending
+        workerStates = workerStates.map((_, i) => i < 2 ? 2 : (i === 2 ? 1 : 0));
+        subsStates.fill(0);
+
+        document.getElementById('meta-4').textContent = '2 of ' + clipCount + ' Done';
+        document.getElementById('meta-5').textContent = 'Queued';
+      }
+      else if (step === 5) {
+        pContainer.style.setProperty('--progress', '0.88');
+        setSafe(indexBadge, '05');
+        setSafe(titleEl, `5. Remotion Subtitles (${clipCount} Branches)`);
+        setSafe(descEl, 'Post 4 workers 100% complete (Main bulatan 4 turned green!). Post 5 subtitle branches are now rendering kinetic captions per clip.');
+        setSafe(pctEl, '90%');
+        setSafe(subtextEl, 'KINETIC SUBS');
+
+        document.getElementById('post-1').className = 'stage done';
+        document.getElementById('post-2').className = 'stage done';
+        document.getElementById('post-3').className = 'stage done';
+        document.getElementById('post-4').className = 'stage done-green'; // Main bulatan 4 turned GREEN!
+        setSafe(document.getElementById('dot-text-1'), '100%');
+        setSafe(document.getElementById('dot-text-2'), '100%');
+        setSafe(document.getElementById('dot-text-3'), '100%');
+        setSafe(document.getElementById('dot-text-4'), '100%');
+        document.getElementById('meta-4').textContent = clipCount + ' of ' + clipCount + ' Done';
+
+        document.getElementById('post-5').className = 'stage current';
+        setSafe(document.getElementById('dot-text-5'), '90%');
+
+        workerStates.fill(2); // all green
+        subsStates = subsStates.map((_, i) => i < 2 ? 2 : (i === 2 ? 1 : 0)); // 2 green, 1 rendering, 1 pending
+
+        document.getElementById('meta-5').textContent = '2 of ' + clipCount + ' Done';
+      }
+      else if (step === 6) {
+        pContainer.style.setProperty('--progress', '1.0');
+        setSafe(indexBadge, 'DONE');
+        setSafe(titleEl, '6. Process Completed - All Clips Ready!');
+        setSafe(descEl, `All ${clipCount} vertical clips and Remotion subtitle tracks have been assembled successfully and are ready for preview or export.`);
+        setSafe(pctEl, '100%');
+        setSafe(subtextEl, `${clipCount} CLIPS READY`);
+
+        document.getElementById('post-1').className = 'stage done';
+        document.getElementById('post-2').className = 'stage done';
+        document.getElementById('post-3').className = 'stage done';
+        document.getElementById('post-4').className = 'stage done-green';
+        document.getElementById('post-5').className = 'stage done-green';
+        document.getElementById('post-6').className = 'stage done-green';
+        for (let i = 1; i <= 6; i++) {
+          setSafe(document.getElementById(`dot-text-${i}`), '100%');
+        }
+
+        document.getElementById('meta-4').textContent = clipCount + ' of ' + clipCount + ' Done';
+        document.getElementById('meta-5').textContent = clipCount + ' of ' + clipCount + ' Done';
+        document.getElementById('meta-6').textContent = '100%';
+
+        workerStates.fill(2); // all green
+        subsStates.fill(2);   // all green
+      }
+
+      renderSatellites();
+    }
+
+    function runAutoPlay() {
+      if (autoPlayTimer) clearInterval(autoPlayTimer);
+      let s = 1;
+      jumpStage(s);
+      autoPlayTimer = setInterval(() => {
+        s++;
+        if (s > 6) {
+          clearInterval(autoPlayTimer);
+          autoPlayTimer = null;
+        } else {
+          jumpStage(s);
+        }
+      }, 1600);
+    }
+
+    // Initialize with Stage 4 (Worker branching) to showcase top & bottom satellite branches immediately
+    jumpStage(4);
+  </script>
+</body>
+</html>

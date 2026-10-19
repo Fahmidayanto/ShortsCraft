@@ -62,7 +62,9 @@ const cleanStageMessage = (rawLogs = [], stageIndex = 0, status = 'idle') => {
     'Preparing media and audio extraction...',
     'Transcribing spoken audio...',
     'Analyzing visuals & detecting key moments...',
-    'Rendering and cutting video clips...',
+    'Cutting highlight clips in worker branches...',
+    'Generating kinetic Remotion subtitles...',
+    'Finalizing and ready for export...',
   ];
   return stageFallbacks[stageIndex] || 'Processing video...';
 };
@@ -185,6 +187,94 @@ function StudioClipThumbnail({ clip, index }) {
   );
 }
 
+export function getWingLayout(totalInWing) {
+  const itemWidth = 20;
+  if (!totalInWing || totalInWing <= 0) {
+    return { itemWidth, gap: 0, groupWidth: 0, offsets: [] };
+  }
+  if (totalInWing === 1) {
+    return { itemWidth, gap: 0, groupWidth: itemWidth, offsets: [0] };
+  }
+  let gap = 14;
+  if (totalInWing === 3) gap = 10;
+  else if (totalInWing === 4) gap = 8;
+  else if (totalInWing >= 5) gap = 6;
+
+  const groupWidth = totalInWing * itemWidth + (totalInWing - 1) * gap;
+  const offsets = Array.from({ length: totalInWing }, (_, i) => {
+    return (i - (totalInWing - 1) / 2) * (itemWidth + gap);
+  });
+
+  return { itemWidth, gap, groupWidth, offsets };
+}
+
+function StageBranchSvg({ clipCount, clipStates }) {
+  const topCount = Math.ceil(clipCount / 2);
+  const bottomCount = clipCount - topCount;
+
+  const topLayout = getWingLayout(topCount);
+  const bottomLayout = getWingLayout(bottomCount);
+
+  const maxGroupWidth = Math.max(topLayout.groupWidth, bottomLayout.groupWidth, 70);
+  const svgWidth = Math.max(140, Math.ceil(maxGroupWidth + 24));
+  const xCenter = svgWidth / 2;
+
+  const paths = [];
+
+  for (let i = 0; i < clipCount; i++) {
+    const isTop = i < topCount;
+    const subIndex = isTop ? i : (i - topCount);
+    const layout = isTop ? topLayout : bottomLayout;
+    const offset = layout.offsets[subIndex] || 0;
+
+    const satX = xCenter + offset;
+    const satY = isTop ? 35 : 93;
+    const mainY = isTop ? 46 : 82;
+
+    let pathD = '';
+    if (Math.abs(satX - xCenter) < 0.5) {
+      pathD = `M ${xCenter},${mainY} L ${satX},${satY}`;
+    } else {
+      const ctrl1Y = isTop ? 41 : 87;
+      const ctrl2Y = isTop ? 40 : 88;
+      pathD = `M ${xCenter},${mainY} C ${xCenter},${ctrl1Y} ${satX},${ctrl2Y} ${satX},${satY}`;
+    }
+
+    const state = clipStates?.[i] || 0;
+    const stroke = state === 2 ? '#10b981' : (state === 1 ? '#38bdf8' : '#27364a');
+    const filter = state === 2
+      ? 'drop-shadow(0 0 3px rgba(16,185,129,0.6))'
+      : (state === 1 ? 'drop-shadow(0 0 4px rgba(56,189,248,0.8))' : 'none');
+
+    paths.push(
+      <path
+        key={i}
+        d={pathD}
+        fill="none"
+        stroke={stroke}
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        style={{
+          filter,
+          transition: 'stroke 0.3s ease, filter 0.3s ease'
+        }}
+      />
+    );
+  }
+
+  return (
+    <svg
+      className="stage-branch-svg"
+      viewBox={`0 0 ${svgWidth} 128`}
+      width={svgWidth}
+      height="128"
+      style={{ width: `${svgWidth}px` }}
+    >
+      {paths}
+    </svg>
+  );
+}
+
 export default function StudioClip({
   jobId,
   status,
@@ -289,131 +379,173 @@ export default function StudioClip({
 
   }, [status]);
 
+  const targetClipCount = useMemo(() => {
+    const detectedFromLogs = logs.reduce((max, log) => {
+      const match = String(log).match(/_clip_(\d+)\.mp4|clip\s+(\d+)/i);
+      return match ? Math.max(max, Number(match[1] || match[2])) : max;
+    }, 0);
+    const val = Number(
+      media?.targetClips ||
+      media?.clipCount ||
+      media?.payload?.clipCount ||
+      media?.payload?.targetClips ||
+      rankedClips.length ||
+      detectedFromLogs ||
+      4
+    );
+    const resolved = Math.max(detectedFromLogs, rankedClips.length, Number.isFinite(val) && val > 0 ? val : 4);
+    return Math.max(3, Math.min(12, resolved));
+  }, [media, rankedClips, logs]);
+
   const stageData = useMemo(() => {
     const stageDefs = [
-
-      { id: 'setup', label: 'Preparing', idle: '0%' },
-      { id: 'transcribe', label: 'Transcribing', idle: '0%' },
-      { id: 'analyze', label: 'Finding highlights', idle: '0%' },
-      { id: 'render', label: 'Generating clips', idle: '0%' },
-      { id: 'done', label: 'Completed', idle: '0%' },
+      { id: 'setup', label: '1. Preparing', idle: '0%' },
+      { id: 'transcribe', label: '2. Transcribing', idle: '0%' },
+      { id: 'analyze', label: '3. AI Analysis', idle: '0%' },
+      { id: 'worker', label: '4. Worker Clips', idle: `0 of ${targetClipCount} Done` },
+      { id: 'subs', label: '5. Remotion Subs', idle: `0 of ${targetClipCount} Done` },
+      { id: 'done', label: '6. Completed', idle: 'Ready' },
     ];
-
-    if (status === 'complete') {
-      return {
-        stageIndex: 4,
-        progress: 1.0,
-        title: 'Process completed',
-        message: `${rankedClips.length} clip(s) ready to review and export`,
-        stages: stageDefs.map((s) => ({
-          ...s,
-          state: 'done',
-          meta: '100%',
-        })),
-
-      };
-
-    }
 
     const allLogs = logs.join(' ').toLowerCase();
 
     const transcriptionPercent = logs.reduce((latest, log) => {
-
       const match = String(log).match(/transcrib[^%]*?(\d{1,3})%/i);
-
       return match ? Math.min(100, Number(match[1])) : latest;
-
     }, 0);
 
-    const readyFromLogs = new Set(
+    const workerActiveSet = new Set(
+      logs.flatMap(log => [
+        ...String(log).matchAll(/(?:processing clip\s+(\d+)|cutting clip\s+(\d+)|render_clip.*?_clip_(\d+))/gi)
+      ]).map(m => m[1] || m[2] || m[3]).filter(Boolean)
+    );
 
-      logs.flatMap(log => [...String(log).matchAll(/clip\s+(\d+)\s+ready/gi)].map(match => match[1])),
+    const workerReadySet = new Set(
+      logs.flatMap(log => [
+        ...String(log).matchAll(/(?:clip\s+(\d+)\s+(?:ready|cut|rendered|saved)|rendered clip\s+(\d+)|clip saved to.*?[\\/].*?_clip_(\d+)\.mp4)/gi)
+      ]).map(m => m[1] || m[2] || m[3]).filter(Boolean)
+    );
+    const workerReadyCount = Math.min(targetClipCount, Math.max(rankedClips.length, workerReadySet.size));
 
-    ).size;
+    const subsActiveSet = new Set(
+      logs.flatMap(log => [
+        ...String(log).matchAll(/(?:rendering clip\s+(\d+)\s+with remotion|remotion.*?clip\s+(\d+)|subtitles?\s+for\s+clip\s+(\d+)|generating subtitles for clip\s+(\d+))/gi)
+      ]).map(m => m[1] || m[2] || m[3] || m[4]).filter(Boolean)
+    );
 
-    const readyCount = Math.max(rankedClips.length, readyFromLogs);
+    const subsReadySet = new Set(
+      logs.flatMap(log => [
+        ...String(log).matchAll(/(?:captions?\s+rendered.*?_clip_(\d+)\.mp4|subtitled_.*?_clip_(\d+)\.mp4|subtitles?\s+for\s+clip\s+(\d+)\s+(?:ready|done|saved)|subtitle\s+(\d+)\s+ready)/gi)
+      ]).map(m => m[1] || m[2] || m[3] || m[4]).filter(Boolean)
+    );
+    const subsReadyCount = Math.min(targetClipCount, Math.max(status === 'complete' ? targetClipCount : 0, subsReadySet.size));
+
+    // Transcription & Analysis lifecycle flags
+    const hasTranscribeStarted = /transcrib|whisper|parakeet|extracting audio/i.test(allLogs);
+    const hasTranscribeCompleted = transcriptionPercent >= 100 || /transcription (?:complete|done|finished)|reusing (?:precomputed|the) transcript/i.test(allLogs);
+    const hasAnalysisStarted = /scoring window|auto-summary pass|analyzing.*?(?:viral|highlight|scenes)|candidate clips|finding viral|found \d+ clips|shortlisted|mencari momen/i.test(allLogs) || (hasTranscribeCompleted && /viral|clip selection/i.test(allLogs));
 
     let currentStage = 0;
-
-    let progress = 0.12;
-
+    let progress = 0.08;
     let title = 'Preparing video';
 
-    let activeMeta = 'Queued';
-
-    if (readyCount > 0 || /processing clip|creating clip|render_clip|membuat klip|cutting/.test(allLogs)) {
-
+    if (status === 'complete') {
+      currentStage = 5;
+      progress = 1.0;
+      title = 'Process completed';
+    } else if (subsReadyCount >= targetClipCount || (workerReadyCount >= targetClipCount && (subsReadyCount > 0 || /remotion|subtitle|subtitles|burning captions/.test(allLogs)))) {
+      currentStage = 4;
+      progress = Math.min(0.96, 0.75 + (subsReadyCount / targetClipCount) * 0.2);
+      title = 'Generating subtitles';
+    } else if (workerReadyCount > 0 || workerActiveSet.size > 0 || /processing clip|creating clip|render_clip|membuat klip|cutting|reframe v2|analyzing scenes|neon_scribble|acquired remotion/.test(allLogs)) {
       currentStage = 3;
-
-      progress = Math.min(0.96, 0.78 + (readyCount * 0.05));
-
-      title = 'Generating clips';
-
-      activeMeta = readyCount > 0 ? `${readyCount} ready` : 'Rendering';
-
-    } else if (transcriptionPercent >= 100 || ((allLogs.includes('found') && allLogs.includes('clips')) || allLogs.includes('gemini') || allLogs.includes('mencari momen') || allLogs.includes('shortlisted') || allLogs.includes('pass 2') || allLogs.includes('vision'))) {
-
+      progress = Math.min(0.74, 0.50 + (workerReadyCount / targetClipCount) * 0.24);
+      title = 'Cutting highlight clips';
+    } else if (hasAnalysisStarted || (hasTranscribeCompleted && !hasTranscribeStarted)) {
       currentStage = 2;
-
-      progress = 0.65;
-
-      title = 'Finding best highlights';
-
-      activeMeta = 'Analyzing';
-
-    } else if (allLogs.includes('transcrib') || allLogs.includes('whisper') || allLogs.includes('audio') || allLogs.includes('speech')) {
-
+      progress = 0.45;
+      title = 'Analyzing highlights';
+    } else if (hasTranscribeStarted) {
       currentStage = 1;
-
-      progress = transcriptionPercent > 0 ? 0.25 + (transcriptionPercent / 100 * 0.25) : 0.3;
-
+      progress = transcriptionPercent > 0 ? 0.15 + (transcriptionPercent / 100 * 0.25) : 0.2;
       title = 'Transcribing audio';
-
-      activeMeta = transcriptionPercent > 0 ? `${transcriptionPercent}%` : 'Transcribing';
-
     }
 
-    activeMeta = `${Math.round(progress * 100)}%`;
     const message = cleanStageMessage(logs, currentStage, status);
 
+    const workerStates = Array.from({ length: targetClipCount }, (_, i) => {
+      const clipNum = String(i + 1);
+      if (currentStage > 3 || status === 'complete') return 2;
+      if (currentStage < 3) return 0;
+      const isReady = workerReadySet.has(clipNum) || (workerReadySet.size === 0 && i < workerReadyCount);
+      if (isReady) return 2;
+      if (workerActiveSet.has(clipNum)) return 1;
+      if (workerActiveSet.size === 0 && i === workerReadyCount) return 1;
+      return 0;
+    });
+
+    const subsStates = Array.from({ length: targetClipCount }, (_, i) => {
+      const clipNum = String(i + 1);
+      if (status === 'complete' || currentStage > 4) return 2;
+      const isReady = subsReadySet.has(clipNum) || (subsReadySet.size === 0 && subsReadyCount > 0 && i < subsReadyCount);
+      if (isReady) return 2;
+      if (subsActiveSet.has(clipNum)) return 1;
+      if (currentStage === 4 && i === subsReadyCount) return 1;
+      if (currentStage === 3 && subsReadyCount > 0 && i === subsReadyCount) return 1;
+      return 0;
+    });
+
+    const topCount = Math.ceil(targetClipCount / 2);
+    const topSatellites = Array.from({ length: topCount }, (_, i) => ({ index: i, num: i + 1 }));
+    const bottomSatellites = Array.from({ length: targetClipCount - topCount }, (_, i) => ({ index: topCount + i, num: topCount + i + 1 }));
+
     const stages = stageDefs.map((s, idx) => {
-
       let state = 'pending';
+      let meta = s.idle;
 
-      let stageMeta = s.idle;
-
-      if (idx < currentStage) {
-
-        state = 'done';
-
-        stageMeta = '100%';
-
+      if (idx < currentStage || status === 'complete') {
+        state = 'done-green';
+        meta = (idx === 3 || idx === 4) ? `${targetClipCount} of ${targetClipCount} Done` : (idx === 5 ? 'Ready' : '100%');
       } else if (idx === currentStage) {
-
         state = status === 'error' ? 'error' : 'current';
-
-        stageMeta = status === 'error' ? 'Stopped' : activeMeta;
-
+        if (idx === 3) {
+          meta = `${workerReadyCount} of ${targetClipCount} Done`;
+        } else if (idx === 4) {
+          meta = `${subsReadyCount} of ${targetClipCount} Done`;
+        } else if (idx === 5) {
+          meta = 'Ready';
+        } else {
+          meta = `${Math.round(progress * 100)}%`;
+        }
+      } else {
+        if (idx === 3) {
+          meta = `${workerReadyCount} of ${targetClipCount} Done`;
+        } else if (idx === 4) {
+          meta = `${subsReadyCount} of ${targetClipCount} Done`;
+        }
       }
 
-      return { ...s, state, meta: stageMeta };
-
+      return {
+        ...s,
+        state,
+        meta,
+        index: idx + 1,
+      };
     });
 
     return {
-
       stageIndex: currentStage,
-
       progress,
-
       title: status === 'error' ? 'Process stopped' : title,
-
       message,
       stages,
-
+      targetClipCount,
+      workerStates,
+      subsStates,
+      topSatellites,
+      bottomSatellites,
     };
-
-  }, [status, logs, rankedClips.length]);
+  }, [status, logs, rankedClips.length, targetClipCount]);
 
   const trackingPlaneStyle = useMemo(() => {
 
@@ -496,12 +628,35 @@ export default function StudioClip({
     }
   };
 
-  useEffect(() => {
+  const isSourceReadyInLogs = useMemo(() => {
+    if (!logs || !logs.length) return false;
+    const all = logs.join(' ').toLowerCase();
+    return (
+      all.includes('download succeeded') ||
+      all.includes('video downloaded') ||
+      all.includes('saved source video metadata') ||
+      all.includes('transcrib') ||
+      all.includes('whisper') ||
+      all.includes('detecting faces') ||
+      all.includes('mencari momen') ||
+      all.includes('shortlisted') ||
+      all.includes('pass 2') ||
+      /\bclip\s+\d+\b/i.test(all) ||
+      /_clip_\d+\.mp4/i.test(all)
+    );
+  }, [logs]);
 
-    setSourceUrl('');
-    setSourceError('');
+  useEffect(() => {
+    if (isSourceReadyInLogs && !sourceUrl && jobId && busy) {
+      setRetrySource(v => v + 1);
+    }
+  }, [isSourceReadyInLogs, sourceUrl, jobId, busy]);
+
+  useEffect(() => {
+    let timer = null;
 
     if (media?.type === 'file' && media.payload instanceof Blob) {
+      setSourceError('');
       const url = URL.createObjectURL(media.payload);
       setSourceUrl(url);
       return () => URL.revokeObjectURL(url);
@@ -513,15 +668,43 @@ export default function StudioClip({
 
     apiJson(`/api/source-url/${encodeURIComponent(jobId)}`, { signal: controller.signal })
       .then(data => {
-        if (!data.url) throw new Error('Source video is not yet available.');
-        if (!controller.signal.aborted) setSourceUrl(getApiUrl(data.url));
+        if (!data?.url || data?.ready === false) {
+          if (busy) {
+            if (!controller.signal.aborted) {
+              setSourceUrl('');
+              setSourceError('');
+              timer = setTimeout(() => {
+                if (!controller.signal.aborted) setRetrySource(v => v + 1);
+              }, 2500);
+            }
+            return;
+          }
+          throw new Error('Source video is not yet available.');
+        }
+        if (!controller.signal.aborted) {
+          setSourceUrl(getApiUrl(data.url));
+          setSourceError('');
+        }
       })
       .catch(error => {
-        if (!controller.signal.aborted) setSourceError(error.message || 'Source video could not be loaded.');
+        if (!controller.signal.aborted) {
+          if (busy) {
+            setSourceUrl('');
+            setSourceError('');
+            timer = setTimeout(() => {
+              if (!controller.signal.aborted) setRetrySource(v => v + 1);
+            }, 2500);
+          } else {
+            setSourceError(error.message || 'Source video could not be loaded.');
+          }
+        }
       });
 
-    return () => controller.abort();
-  }, [jobId, media, retrySource, status]);
+    return () => {
+      controller.abort();
+      if (timer) clearTimeout(timer);
+    };
+  }, [jobId, media, retrySource, status, busy]);
 
   useEffect(() => {
 
@@ -773,100 +956,125 @@ export default function StudioClip({
           {progressVisible && (
             <article className={`studio-progress-pro ${status === 'error' ? 'is-error' : ''}`} role="status" aria-live="polite" style={{ '--progress': stageData.progress }}>
               <div className="concept-shell">
-
-                <div className="concept-top">
-
-                  <div>
-
-                    <div className="concept-header-badge">
-
-                      <span className="concept-index">
-
-                        {status === 'complete' ? 'DONE' : status === 'error' ? 'ERR' : busy ? 'LIVE' : `0${Math.max(1, stageData.stageIndex + 1)}`}
-
-                      </span>
-
-                      {busy && (
-
-                        <span className="live-status-pill">
-
-                          <span className="live-light" aria-hidden="true" />
-
-                          <span>PROCESSING</span>
-
-                        </span>
-
-                      )}
-
-                    </div>
-
-                    {stageData.title && <h2>{stageData.title}</h2>}
-
-                    {stageData.message && <p className="concept-description">{stageData.message}</p>}
-                    {status === 'error' && (
-                      <div className="flex items-center gap-2.5 mt-3 pt-1 flex-wrap">
-                        {onRetry && (
-                          <button
-                            type="button"
-                            onClick={onRetry}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-bold shadow-sm transition-all cursor-pointer"
-                          >
-                            <RefreshCw size={13} />
-                            <span>Retry Now</span>
-                          </button>
-                        )}
+                {status === 'error' && (
+                  <div className="flex items-center justify-between gap-3 mb-4 p-3 rounded-lg bg-red-950/40 border border-red-500/30">
+                    <span className="text-xs text-red-200 font-semibold">{stageData.message || 'Process encountered an error.'}</span>
+                    <div className="flex items-center gap-2">
+                      {onRetry && (
                         <button
                           type="button"
-                          onClick={onReset}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition-all cursor-pointer"
+                          onClick={onRetry}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-bold shadow-sm transition-all cursor-pointer"
                         >
-                          <span>Change Settings</span>
+                          <RefreshCw size={12} />
+                          <span>Retry</span>
                         </button>
-                      </div>
-                    )}
-
+                      )}
+                      <button
+                        type="button"
+                        onClick={onReset}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-all cursor-pointer"
+                      >
+                        <span>Change Settings</span>
+                      </button>
+                    </div>
                   </div>
-
-                  <div className="clip-count">
-                    <strong data-count>{Math.round(stageData.progress * 100)}%</strong>
-                    <span>{rankedClips.length} clips available</span>
-                  </div>
-                </div>
+                )}
 
                 <div className="tracker">
-
                   <div className="rail" />
-
                   <div className="rail-fill" />
 
                   <ol className="stages">
+                    {stageData.stages.map((stage, idx) => {
+                      const isBranchStage = idx === 3 || idx === 4;
+                      const clipStates = idx === 3 ? stageData.workerStates : stageData.subsStates;
+                      const topLayout = isBranchStage ? getWingLayout(stageData.topSatellites.length) : null;
+                      const bottomLayout = isBranchStage ? getWingLayout(stageData.bottomSatellites.length) : null;
+                      const isDone = stage.state === 'done-green' || stage.state === 'done';
+                      const isCurrent = stage.state === 'current';
+                      const percentText = Math.round(stageData.progress * 100);
 
-                    {stageData.stages.map((stage, index) => (
+                      return (
+                        <li key={stage.id} id={`post-${idx + 1}`} className={`stage ${stage.state}`} data-stage={idx}>
+                          <div className="stage-node-container">
+                            {isBranchStage && (
+                              <StageBranchSvg
+                                clipCount={stageData.targetClipCount}
+                                clipStates={clipStates}
+                              />
+                            )}
 
-                      <li key={stage.id} className={`stage ${stage.state}`} data-stage={index}>
+                            {isBranchStage && (
+                              <div className="branch-wing-top">
+                                <div
+                                  className="branch-satellite-group"
+                                  style={{
+                                    gap: `${topLayout.gap}px`,
+                                    width: `${topLayout.groupWidth}px`
+                                  }}
+                                >
+                                  {stageData.topSatellites.map((sat) => {
+                                    const satState = clipStates[sat.index];
+                                    const satClass = satState === 2 ? 'done-green' : (satState === 1 ? 'current' : 'pending');
+                                    return (
+                                      <div key={sat.num} className={`satellite-item ${satClass}`}>
+                                        <span className="satellite-name">C{sat.num}</span>
+                                        <span className="satellite-dot">
+                                          {satState === 2 && <Check className="w-2.5 h-2.5 stroke-[2.8]" />}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
 
-                        <span className="dot">
+                            <span className="dot">
+                              {isDone ? (
+                                <Check className="dot-check" aria-hidden="true" />
+                              ) : (
+                                <span className="dot-text">
+                                  {isCurrent ? `${percentText}%` : stage.index}
+                                </span>
+                              )}
+                            </span>
 
-                          <Check className="dot-check" aria-hidden="true" />
+                            {isBranchStage && (
+                              <div className="branch-wing-bottom">
+                                <div
+                                  className="branch-satellite-group"
+                                  style={{
+                                    gap: `${bottomLayout.gap}px`,
+                                    width: `${bottomLayout.groupWidth}px`
+                                  }}
+                                >
+                                  {stageData.bottomSatellites.map((sat) => {
+                                    const satState = clipStates[sat.index];
+                                    const satClass = satState === 2 ? 'done-green' : (satState === 1 ? 'current' : 'pending');
+                                    return (
+                                      <div key={sat.num} className={`satellite-item ${satClass}`}>
+                                        <span className="satellite-dot">
+                                          {satState === 2 && <Check className="w-2.5 h-2.5 stroke-[2.8]" />}
+                                        </span>
+                                        <span className="satellite-name">C{sat.num}</span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </div>
 
-                        </span>
-
-                        <span className="stage-label">{stage.label}</span>
-
-                        <span className="stage-meta">{stage.meta}</span>
-
-                      </li>
-
-                    ))}
-
+                          <span className="stage-label">{stage.label}</span>
+                          <span className="stage-meta">{stage.meta}</span>
+                        </li>
+                      );
+                    })}
                   </ol>
-
                 </div>
-
               </div>
-
             </article>
-
           )}
 
           {actionError && <p className="studio-error" role="alert">{actionError}</p>}
@@ -920,13 +1128,28 @@ export default function StudioClip({
 
               {sourceUrl && !sourceError ? <video ref={sourceRef} src={sourceUrl} controls playsInline preload="metadata" aria-label="Source video"
 
-                onLoadedMetadata={e => { const video = e.currentTarget; setMetadata({ duration: Number.isFinite(video.duration) ? video.duration : null, width: video.videoWidth, height: video.videoHeight }); }}
+                onLoadedMetadata={e => {
+                  const video = e.currentTarget;
+                  setMetadata({ duration: Number.isFinite(video.duration) ? video.duration : null, width: video.videoWidth, height: video.videoHeight });
+                  if (busy) {
+                    video.muted = true;
+                    video.play().catch(() => {});
+                  }
+                }}
 
                 onTimeUpdate={e => setCurrentTime(e.currentTarget.currentTime)}
                 onSeeked={e => updatePlaybackTime(e.currentTarget)}
                 onPlay={() => setPlaying(true)}
                 onPause={e => { updatePlaybackTime(e.currentTarget); setPlaying(false); }}
-                onError={() => setSourceError('Source video is not available or expired. Please reload.')}
+                onError={() => {
+                  if (busy) {
+                    setSourceUrl('');
+                    setSourceError('');
+                    setTimeout(() => setRetrySource(v => v + 1), 2500);
+                  } else {
+                    setSourceError('Source video is not available or expired. Please reload.');
+                  }
+                }}
               /> : <div className="studio-empty"><Film size={32} />
                 <h3>{noSource ? 'Source video not stored' : 'Source video preview'}</h3>
                 <p>{sourceError || (noSource ? 'Raw source files are pruned after clip generation to save storage. All generated clips are fully preserved and available.' : (busy ? 'Source will be available once download is complete.' : 'No source video available for playback.'))}</p>
