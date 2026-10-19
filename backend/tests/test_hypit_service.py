@@ -1,5 +1,5 @@
 import pytest
-import hypit_service
+import services.hypit_service as hypit_service
 
 
 def test_parse_svml_valid():

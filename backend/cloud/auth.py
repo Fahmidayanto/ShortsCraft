@@ -17,8 +17,10 @@ from fastapi import APIRouter, Request, HTTPException
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import select, func
 
-from .config import settings
-from . import config, database, metering, email_policy
+from .config import settings, is_enabled, BILLING_ATTENTION_STATES
+from .database import session as db_session
+from .metering import _active_subscription, _topups_fifo, free_plan_eligible, _balance
+from .email_policy import is_disposable, normalize_email, mx_verdict, MX_DISPOSABLE, MX_NONE
 from .models import User, MagicLinkToken, UploadPostProfile, SignupAttribution
 
 router = APIRouter()
@@ -79,17 +81,17 @@ async def _load_current_user(session, user_id) -> Optional["CurrentUser"]:
     user = await session.get(User, user_id)
     if user is None:
         return None
-    if not config.is_enabled():
+    if not is_enabled():
         return CurrentUser(id=user.id, email=user.email)
-    sub = await metering._active_subscription(session, user_id)
-    topups = await metering._topups_fifo(session, user_id)
+    sub = await _active_subscription(session, user_id)
+    topups = await _topups_fifo(session, user_id)
     topup_remaining = sum(
         (float(t.minutes_total) - float(t.minutes_consumed) for t in topups), 0.0
     )
     profile = await session.get(UploadPostProfile, user_id)
     # Entitled to managed keys with an active plan, any top-up credit, or the
     # free monthly allowance (Google-authenticated accounts only).
-    free = sub is None and metering.free_plan_eligible(user)
+    free = sub is None and free_plan_eligible(user)
     entitled = bool(sub is not None or topup_remaining > 0 or free)
     return CurrentUser(
         id=user.id,
@@ -108,17 +110,17 @@ async def get_current_user_optional(request: Request) -> Optional[CurrentUser]:
     quota, entitlement and job ownership apply to agents exactly as to the
     dashboard — no parallel auth path to keep in sync.
     """
-    from . import api_keys
+    from .api_keys import looks_like_key, user_id_for_key
 
     auth = request.headers.get("Authorization", "")
     token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
-    api_token = token if api_keys.looks_like_key(token) else request.headers.get("X-API-Key", "")
+    api_token = token if looks_like_key(token) else request.headers.get("X-API-Key", "")
 
-    if api_keys.looks_like_key(api_token):
-        user_id = await api_keys.user_id_for_key(api_token)
+    if looks_like_key(api_token):
+        user_id = await user_id_for_key(api_token)
         if user_id is None:
             return None
-        async with database.session() as session:
+        async with db_session() as session:
             return await _load_current_user(session, user_id)
 
     if not token:
@@ -126,7 +128,7 @@ async def get_current_user_optional(request: Request) -> Optional[CurrentUser]:
         user_id = await session_user_id(request)
         if user_id is None:
             return None
-        async with database.session() as session:
+        async with db_session() as session:
             return await _load_current_user(session, user_id)
 
     payload = _decode_jwt(token)
@@ -134,7 +136,7 @@ async def get_current_user_optional(request: Request) -> Optional[CurrentUser]:
         from .password_auth import session_user_id
         user_id = await session_user_id(request, explicit_token=token)
         if user_id is not None:
-            async with database.session() as session:
+            async with db_session() as session:
                 return await _load_current_user(session, user_id)
         return None
     try:
@@ -142,7 +144,7 @@ async def get_current_user_optional(request: Request) -> Optional[CurrentUser]:
         user_id = uuid.UUID(payload["sub"])
     except Exception:
         return None
-    async with database.session() as session:
+    async with db_session() as session:
         return await _load_current_user(session, user_id)
 
 
@@ -151,6 +153,16 @@ async def get_current_user_required(request: Request) -> CurrentUser:
     if user is None:
         raise HTTPException(status_code=401, detail="Authentication required")
     return user
+
+
+async def get_session_user_required(request: Request, forbid_detail: str = "API keys cannot perform this action. Sign in to the dashboard.") -> CurrentUser:
+    """The signed-in user via browser/JWT session, refusing API-key auth."""
+    from .api_keys import looks_like_key
+
+    auth = request.headers.get("Authorization", "")
+    if looks_like_key(auth[7:].strip()) or looks_like_key(request.headers.get("X-API-Key", "")):
+        raise HTTPException(status_code=403, detail=forbid_detail)
+    return await get_current_user_required(request)
 
 
 # --------------------------------------------------------------------------- #
@@ -175,11 +187,11 @@ async def request_magic_link(payload: MagicLinkRequest, request: Request):
 
     # Block temp-mail before doing anything else — the free plan is open to
     # email accounts now, so disposable domains would be a free-minute farm.
-    if email_policy.is_disposable(payload.email):
+    if is_disposable(payload.email):
         raise HTTPException(status_code=400, detail=disposable_msg)
 
     # Normalize (strip +tags / Gmail dots) so aliases can't mint extra accounts.
-    email = email_policy.normalize_email(payload.email)
+    email = normalize_email(payload.email)
 
     # Best-effort: uvicorn resolves this from X-Forwarded-For (trusted "*" in
     # the Dockerfile), which a client can forge — good enough against the bots
@@ -188,7 +200,7 @@ async def request_magic_link(payload: MagicLinkRequest, request: Request):
 
     raw_token = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
-    async with database.session() as session:
+    async with db_session() as session:
         async with session.begin():
             window_start = _now() - timedelta(minutes=MAGIC_RATE_WINDOW_MIN)
             recent, recent_ip = (await session.execute(
@@ -222,10 +234,10 @@ async def request_magic_link(payload: MagicLinkRequest, request: Request):
     # gate protects sign-UP only: an existing account must keep working even
     # if its domain's MX later matches the disposable list or resolves badly.
     if not account_exists:
-        verdict = await email_policy.mx_verdict(email)
-        if verdict == email_policy.MX_DISPOSABLE:
+        verdict = await mx_verdict(email)
+        if verdict == MX_DISPOSABLE:
             raise HTTPException(status_code=400, detail=disposable_msg)
-        if verdict == email_policy.MX_NONE:
+        if verdict == MX_NONE:
             raise HTTPException(status_code=400, detail=(
                 "That email domain can't receive mail. Please double-check the address."))
 
@@ -243,7 +255,7 @@ async def purge_stale_magic_tokens():
     from sqlalchemy import delete
 
     cutoff = _now() - timedelta(days=30)
-    async with database.session() as session:
+    async with db_session() as session:
         async with session.begin():
             await session.execute(
                 delete(MagicLinkToken).where(MagicLinkToken.created_at < cutoff))
@@ -252,7 +264,7 @@ async def purge_stale_magic_tokens():
 @router.post("/api/auth/magic-link/verify")
 async def verify_magic_link(payload: MagicVerifyRequest):
     token_hash = hashlib.sha256(payload.token.encode()).hexdigest()
-    async with database.session() as session:
+    async with db_session() as session:
         async with session.begin():
             row = (await session.execute(
                 select(MagicLinkToken).where(MagicLinkToken.token_hash == token_hash)
@@ -320,7 +332,7 @@ async def record_attribution(payload: AttributionPayload, request: Request):
     from sqlalchemy.dialects.postgresql import insert as pg_insert
 
     user = await get_current_user_required(request)
-    async with database.session() as session:
+    async with db_session() as session:
         async with session.begin():
             row = await session.get(User, user.id)
             if row is None or row.created_at is None:
@@ -351,14 +363,14 @@ async def record_attribution(payload: AttributionPayload, request: Request):
 async def get_me(request: Request):
     user = await get_current_user_required(request)
     from .models import PasswordCredential
-    async with database.session() as session:
+    async with db_session() as session:
         credential = await session.get(PasswordCredential, user.id)
         name = credential.name if credential else None
-    if not config.is_enabled():
+    if not is_enabled():
         return {"user": {"id": str(user.id), "email": user.email, "name": name},
                 "entitled": False, "plan": None, "minutes": None}
-    async with database.session() as session:
-        bal = await metering._balance(session, user.id)
+    async with db_session() as session:
+        bal = await _balance(session, user.id)
         sub = bal["_sub"]
     # Report the entitling subscription when there is one; otherwise fall back to
     # a row that needs the customer's attention (card declined, payment never
@@ -366,7 +378,7 @@ async def get_me(request: Request):
     # never learns their card failed. `plan` stays as computed — the entitlement
     # really is free — so the UI shows "free plan" plus the warning badge.
     attention = bal["_sub_row"]
-    if attention is not None and attention.status not in config.BILLING_ATTENTION_STATES:
+    if attention is not None and attention.status not in BILLING_ATTENTION_STATES:
         attention = None
     shown = sub or attention
     return {

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-import social_scheduler
+import services.social_scheduler as social_scheduler
 
 
 class SocialSchedulerTimeTest(unittest.TestCase):

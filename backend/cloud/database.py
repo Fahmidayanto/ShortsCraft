@@ -1,11 +1,8 @@
 """Async SQLAlchemy engine + session management for cloud mode."""
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
-from sqlalchemy.orm import declarative_base
-
 from .config import settings, is_enabled
-
-Base = declarative_base()
+from .models import Base
 
 _engine = None
 _sessionmaker = None
@@ -21,7 +18,11 @@ async def init_engine():
     if _engine is not None:
         return
     # Import models so their tables register on Base.metadata before create_all.
-    from . import models  # noqa: F401
+    from .models import (
+        User, PasswordCredential, BrowserSession, PasswordAttempt,
+        MagicLinkToken, SignupAttribution, Project, UserVideo,
+        UserPreference, UserApiKey, Job, Clip, JobLog,
+    )
 
     from sqlalchemy.engine import make_url
     url = make_url(settings.database_url)
@@ -40,12 +41,12 @@ async def init_engine():
         # Case-insensitive email uniqueness.
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS citext"))
         tables = None if is_enabled() else [
-            models.User.__table__, models.PasswordCredential.__table__,
-            models.BrowserSession.__table__, models.PasswordAttempt.__table__,
-            models.MagicLinkToken.__table__, models.SignupAttribution.__table__,
-            models.Project.__table__, models.UserVideo.__table__,
-            models.UserPreference.__table__, models.UserApiKey.__table__,
-            models.Job.__table__, models.Clip.__table__, models.JobLog.__table__,
+            User.__table__, PasswordCredential.__table__,
+            BrowserSession.__table__, PasswordAttempt.__table__,
+            MagicLinkToken.__table__, SignupAttribution.__table__,
+            Project.__table__, UserVideo.__table__,
+            UserPreference.__table__, UserApiKey.__table__,
+            Job.__table__, Clip.__table__, JobLog.__table__,
         ]
         await conn.run_sync(lambda sync_conn: Base.metadata.create_all(sync_conn, tables=tables))
 

@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-import social_oauth
+import services.social_oauth as social_oauth
 
 
 class _Response:

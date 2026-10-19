@@ -1,0 +1,397 @@
+import os
+import sys
+import time
+import json
+
+backend_dir = os.path.dirname(os.path.abspath(__file__))
+if backend_dir not in sys.path:
+    sys.path.insert(0, backend_dir)
+
+import services.marketing_campaign as marketing_campaign
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+if hasattr(sys.stderr, "reconfigure"):
+    try:
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+HOOK_PATHS = [
+    os.path.join("output", "latest_agent_hook.json"),
+    os.path.join("backend", "output", "latest_agent_hook.json"),
+    os.path.join(os.path.dirname(__file__), "output", "latest_agent_hook.json"),
+    os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "output", "latest_agent_hook.json"))
+]
+
+
+def auto_curate_hypit_clip(output_dir: str):
+    bp_path = os.path.join(output_dir, "hypit_blueprint.json")
+    tr_path = os.path.join(output_dir, "agent_transcript_ready.json")
+    ov_path = os.path.join(output_dir, "agent_clips_override.json")
+    if os.path.exists(ov_path) or not os.path.exists(tr_path):
+        return
+    
+    try:
+        with open(tr_path, "r", encoding="utf-8") as trf:
+            tr_data = json.load(trf)
+    except Exception:
+        return
+    segments = tr_data.get("segments", [])
+    if not segments:
+        return
+
+    # 1. Read studio parameters prioritizing tr_data
+    target_clips = int(tr_data.get("target_clips") or os.environ.get("CLIP_TARGET_MIN") or os.environ.get("CLIP_TARGET_MAX") or 3)
+    min_secs = float(tr_data.get("min_seconds") or os.environ.get("CLIP_MIN_SECONDS") or 60.0)
+    max_secs = float(tr_data.get("max_seconds") or os.environ.get("CLIP_MAX_SECONDS") or 90.0)
+    topic_focus = tr_data.get("topic_focus") if tr_data.get("topic_focus") is not None else os.environ.get("TOPIC_FOCUS", "").strip()
+    curation_focus = tr_data.get("curation_focus") if tr_data.get("curation_focus") is not None else os.environ.get("CURATION_FOCUS", "").strip()
+    lang = tr_data.get("language") or "id"
+
+    blueprint_title = ""
+    bp_data = {}
+    if os.path.exists(bp_path):
+        try:
+            with open(bp_path, "r", encoding="utf-8") as bpf:
+                bp_data = json.load(bpf)
+            blueprint_title = bp_data.get("meta", {}).get("title", "")
+        except Exception:
+            pass
+
+    if not blueprint_title and topic_focus:
+        blueprint_title = topic_focus
+
+    # Check blueprint meta duration
+    bp_meta = bp_data.get("meta", {}) if isinstance(bp_data, dict) else {}
+    bp_duration = None
+    if "duration" in bp_meta:
+        try:
+            bp_duration = float(bp_meta["duration"])
+        except (ValueError, TypeError):
+            pass
+
+    # Detect if blueprint is Problem & Solution
+    bp_script_text = " ".join(
+        line.get("text", "") for line in bp_data.get("script", []) if isinstance(line, dict)
+    )
+    bp_text_check = " ".join([
+        blueprint_title,
+        str(bp_data.get("id", "")),
+        str(bp_data.get("template_id", "")),
+        str(bp_meta.get("title", "")),
+        bp_script_text,
+        topic_focus,
+        curation_focus
+    ]).lower()
+    is_problem_solution = any(k in bp_text_check for k in ["problem", "solution", "solusi", "masalah"])
+
+    # Target duration adjustment:
+    # Durasi yang dipilih user di Studio (min_secs & max_secs) selalu dipatuhi.
+    # Hanya jika bp_duration <= 35 dan user tidak menentukan min_seconds eksplisit, gunakan target durasi kompak (25-35 detik).
+    if bp_duration is not None and bp_duration <= 35 and not tr_data.get("min_seconds"):
+        min_secs = 25.0
+        max_secs = 35.0
+
+    # Helper to find a continuous segment window that fulfills [min_secs, max_secs]
+    def extract_window(start_idx, title_label, default_hook_emoji="🔥"):
+        if start_idx >= len(segments):
+            return None
+        start_time = round(segments[start_idx].get("start", 0.0), 2)
+        end_time = start_time
+        
+        for i in range(start_idx, len(segments)):
+            seg = segments[i]
+            s_end = round(seg.get("end", start_time + min_secs), 2)
+            dur = s_end - start_time
+            if dur >= min_secs:
+                end_time = s_end
+                text = (seg.get("text") or "").strip()
+                if text.endswith((".", "!", "?")) or dur >= (min_secs + max_secs) / 2:
+                    break
+            if dur >= max_secs:
+                end_time = s_end
+                break
+
+        # If video is shorter than min_secs, take all available
+        if end_time - start_time < min_secs:
+            end_time = round(segments[-1].get("end", start_time + min_secs), 2)
+
+        hook_text = (segments[start_idx].get("text") or "").strip()
+        if len(segments) > start_idx + 1 and len(hook_text.split()) < 7:
+            hook_text += " " + (segments[start_idx + 1].get("text") or "").strip()
+
+        # DO NOT CHOP first_sentence
+        clean_title = title_label or tr_data.get("video_title") or "Viral Highlight"
+
+        # Collect full spoken transcript text for this clip window
+        window_segs = [
+            s.get("text", "").strip()
+            for s in segments[start_idx:]
+            if s.get("end", 0.0) <= end_time + 1.5
+        ]
+        window_transcript_text = " ".join(window_segs)
+
+        captions = marketing_campaign.generate_platform_captions_llm(
+            clean_title, hook_text, transcript_text=window_transcript_text, blueprint_desc=topic_focus or blueprint_title, language=lang
+        )
+
+        viral_hook = captions.get("viral_hook_text")
+        if not viral_hook:
+            viral_hook = f"Trik Penting Seputar {clean_title[:25]} 💡"
+
+        yt_title = captions.get("video_title_for_youtube_short")
+        if not yt_title or yt_title == f"{clean_title} #Shorts":
+            yt_title = f"{viral_hook} #Shorts" if viral_hook else f"{clean_title} #Shorts"
+
+        return {
+            "start": start_time,
+            "end": end_time,
+            "title": clean_title,
+            "hook": hook_text,
+            "viral_hook_text": viral_hook,
+            "video_title_for_youtube_short": yt_title,
+            "video_description_for_youtube": captions.get("video_description_for_youtube", ""),
+            "video_description_for_tiktok": captions.get("video_description_for_tiktok", ""),
+            "video_description_for_instagram": captions.get("video_description_for_instagram", ""),
+            "reasoning": f"Curated {round(end_time - start_time, 1)}s window ({start_time}s-{end_time}s) matching Studio target [{int(min_secs)}-{int(max_secs)}s].",
+            "virality_score": 98
+        }
+
+    strong_transition_phrases = [
+        "caranya gini", "caranya adalah", "solusinya gini", "solusinya adalah",
+        "jadi solusinya", "kuncinya adalah", "tipsnya adalah", "ini caranya",
+        "here is how", "here's how", "the solution is", "how to solve",
+        "yang harus lu", "yang harus kamu", "yang perlu lu", "yang bisa lu",
+        "kontrol hal kecil", "kontrol hal-hal kecil", "pasang timer", "set timer",
+        "breakdown tugas", "pecah tugas", "langkah pertama", "step pertama",
+        "cara ngatasin", "cara mengatasi", "jalan keluarnya", "jalan keluar",
+        "mulai dari hal kecil", "fokus pada aksi", "aksi nyata"
+    ]
+
+    solution_keywords = [
+        "solusi", "solusinya", "solution", "solve", "caranya", "cara", "tips", "trik", "trick",
+        "aksi", "action", "actionable", "timer", "breakdown", "kontrol", "control",
+        "hal kecil", "kunci", "kuncinya", "langkah", "step", "steps", "metode",
+        "strategi", "teknik", "formula", "resep", "tahapan", "tahap", "lakukan", "lakuin",
+        "praktek", "praktik", "coba", "mulai"
+    ]
+
+    hook_openers = [
+        "kalo lu", "kalau lu", "ingat", "pernah", "kenapa", "gimana", "jangan",
+        "tahukah kamu", "tau gak", "stop", "berhenti", "rahasia"
+    ]
+
+    scored_starts = []
+    video_end_time = round(segments[-1].get("end", 0.0), 2)
+
+    for idx, seg in enumerate(segments):
+        s_time = round(seg.get("start", 0.0), 2)
+        if video_end_time - s_time < min_secs * 0.6:
+            continue
+
+        # Window text covering the potential clip duration
+        window_words = []
+        w_dur = 0.0
+        for w_i in range(idx, len(segments)):
+            w_seg = segments[w_i]
+            window_words.append(w_seg.get("text") or "")
+            w_dur = round(w_seg.get("end", s_time) - s_time, 2)
+            if w_dur >= max_secs:
+                break
+        window_text = " ".join(window_words).lower()
+        seg_text = (seg.get("text") or "").lower()
+
+        if is_problem_solution:
+            score = 0
+            has_direct_transition = any(p in seg_text for p in strong_transition_phrases)
+            if has_direct_transition:
+                score += 25
+
+            for p in strong_transition_phrases:
+                if p in window_text:
+                    score += 10
+
+            if "kontrol hal kecil" in window_text or "kontrol hal-hal kecil" in window_text:
+                score += 15
+            if "timer" in window_text:
+                score += 10
+            if "breakdown" in window_text:
+                score += 10
+            if "aksi" in window_text or "action" in window_text:
+                score += 8
+            if "tips" in window_text or "cara" in window_text:
+                score += 6
+            if "solusi" in window_text or "solution" in window_text:
+                score += 8
+
+            distinct_sol = sum(1 for kw in solution_keywords if kw in window_text)
+            score += min(distinct_sol * 3, 20)
+
+            # Mid-video solution bonus (minute 1-5 / 60s-360s)
+            # Prioritizes deep solution segments over introductory complaints
+            if 60.0 <= s_time <= 360.0 and distinct_sol >= 2:
+                score += 25
+
+            if any(h in seg_text for h in hook_openers) and distinct_sol >= 1:
+                score += 5
+
+            # Deprecate early intro (detik 0-60) if it lacks a concrete solution
+            if s_time < 60.0:
+                if distinct_sol < 2 and not has_direct_transition:
+                    score = 0
+                else:
+                    score = max(0, score - 10)
+        else:
+            keywords = [w.lower() for w in topic_focus.split() if len(w) > 2]
+            keywords.extend(["kunci", "fokus", "tips", "rahasia", "sukses", "penting", "menarik"])
+            score = 0
+            for kw in keywords:
+                if kw in seg_text:
+                    score += 4
+                elif kw in window_text:
+                    score += 2
+            if any(h in seg_text for h in hook_openers):
+                score += 4
+            if len(seg_text.split()) >= 6:
+                score += 2
+
+        if score > 0:
+            scored_starts.append((score, idx))
+
+    scored_starts.sort(key=lambda x: x[0], reverse=True)
+
+    def is_overlapping(start: float, end: float, ranges: list) -> bool:
+        for r_start, r_end in ranges:
+            if max(start, r_start) < min(end, r_end):
+                return True
+            if abs(start - r_start) < min_secs:
+                return True
+        return False
+
+    base_title = blueprint_title or ("Solusi & Kunci Utama" if is_problem_solution else "Viral Hook Highlight")
+    clips_to_submit = []
+    used_ranges = []
+
+    # 1. Primary extraction from scored starts
+    for score, s_idx in scored_starts:
+        if len(clips_to_submit) >= target_clips:
+            break
+        s_time = round(segments[s_idx].get("start", 0.0), 2)
+        if is_overlapping(s_time, s_time + min_secs, used_ranges):
+            continue
+
+        title_label = f"{base_title} - Part {len(clips_to_submit) + 1}" if target_clips > 1 else base_title
+        clip = extract_window(s_idx, title_label, "💡" if is_problem_solution else "🔥")
+        if clip:
+            if not is_overlapping(clip["start"], clip["end"], used_ranges):
+                clips_to_submit.append(clip)
+                used_ranges.append((clip["start"], clip["end"]))
+
+    # 2. If len(clips_to_submit) < target_clips, search subsequent non-overlapping segments throughout the video
+    if len(clips_to_submit) < target_clips:
+        for idx, seg in enumerate(segments):
+            if len(clips_to_submit) >= target_clips:
+                break
+            s_time = round(seg.get("start", 0.0), 2)
+            if video_end_time - s_time < min_secs * 0.5:
+                continue
+            if is_overlapping(s_time, s_time + min_secs, used_ranges):
+                continue
+
+            seg_text = (seg.get("text") or "").strip()
+            if len(seg_text.split()) < 4 and idx + 1 < len(segments):
+                continue
+
+            title_label = f"{base_title} - Part {len(clips_to_submit) + 1}" if target_clips > 1 else base_title
+            clip = extract_window(idx, title_label, "💡" if is_problem_solution else "🔥")
+            if clip:
+                if not is_overlapping(clip["start"], clip["end"], used_ranges):
+                    clips_to_submit.append(clip)
+                    used_ranges.append((clip["start"], clip["end"]))
+
+    # 3. Final relaxation if still under target_clips
+    if len(clips_to_submit) < target_clips:
+        for idx, seg in enumerate(segments):
+            if len(clips_to_submit) >= target_clips:
+                break
+            s_time = round(seg.get("start", 0.0), 2)
+            if is_overlapping(s_time, s_time + min_secs, used_ranges):
+                continue
+
+            title_label = f"{base_title} - Part {len(clips_to_submit) + 1}" if target_clips > 1 else base_title
+            clip = extract_window(idx, title_label, "💡" if is_problem_solution else "🔥")
+            if clip:
+                if not is_overlapping(clip["start"], clip["end"], used_ranges):
+                    clips_to_submit.append(clip)
+                    used_ranges.append((clip["start"], clip["end"]))
+
+    # 4. Ultimate fallback if no clip was found at all
+    if not clips_to_submit:
+        title_label = f"{base_title} - Part 1" if target_clips > 1 else base_title
+        clip_fallback = extract_window(0, title_label, "💡" if is_problem_solution else "🔥")
+        if clip_fallback:
+            clips_to_submit.append(clip_fallback)
+
+    # Strictly enforce user target_clips count
+    clips_to_submit = clips_to_submit[:target_clips]
+
+    # Ensure dynamic numbering if target_clips > 1
+    if target_clips > 1:
+        for i, c in enumerate(clips_to_submit):
+            if " - Part " not in c.get("title", ""):
+                c["title"] = f"{c.get('title', base_title)} - Part {i + 1}"
+
+    try:
+        try:
+            from . import agent_hook
+        except (ImportError, ValueError):
+            import hooks.agent_hook as agent_hook
+        agent_hook.submit_agent_clips(output_dir, clips_to_submit)
+        print(f"✨ [AUTO-CURATOR] Successfully injected {len(clips_to_submit)} studio-aligned clip(s) for {os.path.basename(output_dir)} (Target: {target_clips}, Duration: {min_secs}-{max_secs}s)", flush=True)
+    except Exception as e:
+        print(f"⚠️ [AUTO-CURATOR] Injection error: {e}", flush=True)
+
+
+def main():
+    continuous = "--continuous" in sys.argv or "--continous" in sys.argv or "-c" in sys.argv
+    start_time = time.time()
+    last_seen_ts = start_time - 1.0
+    timeout = 1200
+    start_loop = time.time()
+
+    mode_str = "CONTINUOUS" if continuous else "ONE-SHOT"
+    print(f"[WATCHER] Watching for transcript hooks ({mode_str}) updated after {start_time:.2f}...", flush=True)
+
+    while continuous or (time.time() - start_loop < timeout):
+        for hook_path in HOOK_PATHS:
+            if os.path.exists(hook_path):
+                try:
+                    mtime = os.path.getmtime(hook_path)
+                    if mtime >= last_seen_ts:
+                        with open(hook_path, "r", encoding="utf-8") as f:
+                            data = json.load(f)
+                        ts = data.get("timestamp", 0)
+                        if ts > last_seen_ts:
+                            last_seen_ts = ts
+                            print(f"TRIGGER_HOOK_DETECTED: {json.dumps(data)}", flush=True)
+                            out_dir = data.get("output_dir")
+                            if out_dir and os.path.exists(out_dir):
+                                auto_curate_hypit_clip(out_dir)
+                            if not continuous:
+                                sys.exit(0)
+                except Exception:
+                    pass
+        time.sleep(1.0)
+
+    if not continuous:
+        print("Watcher timed out.")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
+

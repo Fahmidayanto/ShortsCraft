@@ -16,15 +16,17 @@ from .config import is_enabled, settings, validate_required  # noqa: F401
 
 def setup_auth(app):
     """Account access for BYOK installations without activating paid services."""
-    from . import auth, password_auth, user_routes
+    from .auth import router as auth_router
+    from .password_auth import router as password_auth_router, COOKIE as SESSION_COOKIE, validate_origin
+    from .user_routes import router as user_routes_router
     from fastapi import HTTPException
     from fastapi.exceptions import RequestValidationError
     from fastapi.exception_handlers import request_validation_exception_handler
     from fastapi.responses import JSONResponse
     validate_required()
-    app.include_router(auth.router)
-    app.include_router(password_auth.router)
-    app.include_router(user_routes.router)
+    app.include_router(auth_router)
+    app.include_router(password_auth_router)
+    app.include_router(user_routes_router)
 
     @app.exception_handler(RequestValidationError)
     async def safe_auth_validation(request, error):
@@ -35,9 +37,9 @@ def setup_auth(app):
 
     @app.middleware("http")
     async def protect_browser_session(request, call_next):
-        if request.method not in ("GET", "HEAD", "OPTIONS") and request.cookies.get(password_auth.COOKIE):
+        if request.method not in ("GET", "HEAD", "OPTIONS") and request.cookies.get(SESSION_COOKIE):
             try:
-                password_auth.validate_origin(request)
+                validate_origin(request)
             except HTTPException:
                 return JSONResponse({"detail": "Request origin is not allowed."}, status_code=403)
         response = await call_next(request)
@@ -58,18 +60,26 @@ def setup_sync(app):
     from starlette.middleware.sessions import SessionMiddleware
     app.add_middleware(SessionMiddleware, secret_key=settings.jwt_secret)
 
-    from . import auth, oauth, billing, social_profiles, videos, api_keys, account, mcp_oauth, user_routes
-    oauth.register()
-    billing._init_stripe()
-    app.include_router(auth.router)
-    app.include_router(oauth.router)
-    app.include_router(billing.router)
-    app.include_router(social_profiles.router)
-    app.include_router(videos.router)
-    app.include_router(api_keys.router)
-    app.include_router(mcp_oauth.router)
-    app.include_router(account.router)
-    app.include_router(user_routes.router)
+    from .auth import router as auth_router
+    from .oauth import router as oauth_router, register as oauth_register
+    from .billing import router as billing_router, _init_stripe
+    from .social_profiles import router as social_profiles_router
+    from .videos import router as videos_router
+    from .api_keys import router as api_keys_router
+    from .account import router as account_router
+    from .mcp_oauth import router as mcp_oauth_router
+    from .user_routes import router as user_routes_router
+    oauth_register()
+    _init_stripe()
+    app.include_router(auth_router)
+    app.include_router(oauth_router)
+    app.include_router(billing_router)
+    app.include_router(social_profiles_router)
+    app.include_router(videos_router)
+    app.include_router(api_keys_router)
+    app.include_router(mcp_oauth_router)
+    app.include_router(account_router)
+    app.include_router(user_routes_router)
 
 
 async def setup_async(app, keep_reservation_ids=None):
@@ -79,10 +89,13 @@ async def setup_async(app, keep_reservation_ids=None):
     ``keep_reservation_ids`` belong to jobs being resumed after a restart and
     must not be refunded (see app._resume_interrupted_jobs).
     """
-    from . import database, digest, metering, videos
-    await database.init_engine()
-    await metering.release_orphaned_reservations(keep_ids=keep_reservation_ids)
-    metering.start_sweeper()
-    videos.start_sweeper()
-    digest.start_digest()
+    from .database import init_engine
+    from .digest import start_digest
+    from .metering import release_orphaned_reservations, start_sweeper as start_metering_sweeper
+    from .videos import start_sweeper as start_videos_sweeper
+    await init_engine()
+    await release_orphaned_reservations(keep_ids=keep_reservation_ids)
+    start_metering_sweeper()
+    start_videos_sweeper()
+    start_digest()
     print("☁️  Cloud billing mode ENABLED (DB ready, metering active).")

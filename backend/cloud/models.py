@@ -7,10 +7,10 @@ import uuid
 from sqlalchemy import (
     Column, String, Integer, BigInteger, Numeric, Boolean, DateTime, ForeignKey, Text, func, Index, UniqueConstraint,
 )
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, declarative_base
 from sqlalchemy.dialects.postgresql import UUID, CITEXT, JSONB
 
-from .database import Base
+Base = declarative_base()
 
 
 def _uuid():

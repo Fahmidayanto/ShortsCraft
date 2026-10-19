@@ -1,7 +1,7 @@
 """Tests for spatial layout calculations."""
 
 import unittest
-from spatial_layout import calculate_spatial_position, compute_clip_spatial_zones
+from pipeline.spatial_layout import calculate_spatial_position, compute_clip_spatial_zones
 
 
 class TestSpatialLayout(unittest.TestCase):

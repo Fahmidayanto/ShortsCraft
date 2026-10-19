@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import distinct, func, select
 
-from . import database
+from .database import session as db_session
 from .models import StripeEvent, UsageLedger, User, UserVideo
 
 _SEND_HOUR_UTC = 6  # 08:00 Madrid in summer — with the first coffee
@@ -33,7 +33,7 @@ _STRIPE_LABELS = {
 
 
 async def _window_stats(start, end):
-    async with database.session() as s:
+    async with db_session() as s:
         signups = (await s.execute(
             select(func.count(User.id))
             .where(User.created_at >= start, User.created_at < end)

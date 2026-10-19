@@ -11,10 +11,16 @@ from fastapi import APIRouter, Request, HTTPException, Depends
 from pydantic import BaseModel
 
 from .auth import get_current_user_optional, CurrentUser
-from . import persistence
-
+from .persistence import (
+    get_user_preferences,
+    upsert_user_preferences,
+    get_user_byok_keys,
+    save_user_byok_key,
+    delete_user_byok_key,
+    list_user_jobs,
+)
 from .models import User
-from . import database
+from .database import session as db_session
 from sqlalchemy import select
 
 router = APIRouter(prefix="/api/user", tags=["User State & BYOK"])
@@ -24,7 +30,7 @@ DEFAULT_USER_EMAIL = "creator@shortscraft.local"
 
 async def get_or_create_default_user() -> CurrentUser:
     """Ensure a persistent default user exists in Neon DB for unauthenticated / guest usage."""
-    async with database.session() as session:
+    async with db_session() as session:
         # Check if default user exists
         stmt = select(User).where(User.email == DEFAULT_USER_EMAIL)
         res = await session.execute(stmt)
@@ -64,7 +70,7 @@ class PreferencesPayload(BaseModel):
 
 @router.get("/preferences")
 async def get_preferences(user: CurrentUser = Depends(require_auth)):
-    return await persistence.get_user_preferences(user.id)
+    return await get_user_preferences(user.id)
 
 
 @router.put("/preferences")
@@ -73,7 +79,7 @@ async def update_preferences(
     user: CurrentUser = Depends(require_auth)
 ):
     updates = payload.dict(exclude_unset=True)
-    return await persistence.upsert_user_preferences(user.id, updates)
+    return await upsert_user_preferences(user.id, updates)
 
 
 # ------------------------------------------------------------------------------
@@ -90,7 +96,7 @@ class SaveKeyPayload(BaseModel):
 
 @router.get("/keys")
 async def list_keys(user: CurrentUser = Depends(require_auth)):
-    keys = await persistence.get_user_byok_keys(user.id)
+    keys = await get_user_byok_keys(user.id)
     return {"keys": keys}
 
 
@@ -102,7 +108,7 @@ async def save_key(
     if not payload.provider or not payload.api_key:
         raise HTTPException(status_code=400, detail="provider and api_key are required")
     
-    await persistence.save_user_byok_key(
+    await save_user_byok_key(
         user_id=user.id,
         provider=payload.provider,
         api_key=payload.api_key,
@@ -118,7 +124,7 @@ async def delete_key(
     provider: str,
     user: CurrentUser = Depends(require_auth)
 ):
-    deleted = await persistence.delete_user_byok_key(user.id, provider)
+    deleted = await delete_user_byok_key(user.id, provider)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"No key found for provider {provider}")
     return {"status": "deleted", "provider": provider.lower()}
@@ -133,5 +139,5 @@ async def list_jobs(
     limit: int = 30,
     user: CurrentUser = Depends(require_auth)
 ):
-    jobs = await persistence.list_user_jobs(user.id, limit=limit)
+    jobs = await list_user_jobs(user.id, limit=limit)
     return {"jobs": jobs}

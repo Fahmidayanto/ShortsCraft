@@ -6,8 +6,8 @@ backend_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__
 if backend_dir not in sys.path:
     sys.path.insert(0, backend_dir)
 
-from hooks import detect_head_safe_boundary
-from dynamic_captions import _format_remotion_hook
+from engine.hooks import detect_head_safe_boundary
+from pipeline.dynamic_captions import _format_remotion_hook
 
 
 def main():

@@ -3,7 +3,7 @@
 import os
 import tempfile
 import unittest
-from depth_segmentation import generate_behind_subject_ass, format_ass_time
+from pipeline.depth_segmentation import generate_behind_subject_ass, format_ass_time
 
 
 class TestDepthSegmentation(unittest.TestCase):

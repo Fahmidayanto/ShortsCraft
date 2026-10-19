@@ -28,7 +28,9 @@ from decimal import Decimal
 
 from sqlalchemy import select, update, func, and_
 
-from . import config, database
+from .config import FREE_PLAN_MINUTES, TRIAL_MINUTE_CAP
+from .database import session as db_session
+from .email_policy import is_disposable
 from .models import User, Subscription, CreditTopup, UsageLedger
 
 
@@ -349,13 +351,12 @@ def free_plan_eligible(user) -> bool:
     an old disposable account can't slip through. FREE_PLAN_MINUTES = 0 disables
     the free plan entirely.
     """
-    if user is None or config.FREE_PLAN_MINUTES <= 0:
+    if user is None or FREE_PLAN_MINUTES <= 0:
         return False
     if user.google_sub:
         return True
     # Email account: eligible unless the domain is disposable.
-    from . import email_policy
-    return not email_policy.is_disposable(user.email or "")
+    return not is_disposable(user.email or "")
 
 
 def free_period_end(now: datetime | None = None) -> datetime:
@@ -413,7 +414,7 @@ async def _balance(session, user_id, user=None):
         # can't burn a whole plan's worth of managed minutes. Kept for
         # grandfathered 'trialing' subscriptions.
         if sub.status == "trialing":
-            plan_allowance = min(plan_allowance, _D(config.TRIAL_MINUTE_CAP))
+            plan_allowance = min(plan_allowance, _D(TRIAL_MINUTE_CAP))
         period_end = sub.current_period_end
         plan_used = await _plan_used_this_period(session, user_id, period_end)
     else:
@@ -421,7 +422,7 @@ async def _balance(session, user_id, user=None):
             user = await session.get(User, user_id)
         if free_plan_eligible(user):
             plan_name = "free"
-            plan_allowance = _D(config.FREE_PLAN_MINUTES)
+            plan_allowance = _D(FREE_PLAN_MINUTES)
             period_end = free_period_end()
             plan_used = await _plan_used_this_period(session, user_id, period_end)
         else:
@@ -451,7 +452,7 @@ async def _balance(session, user_id, user=None):
 
 async def get_balance(user_id) -> dict:
     """Public read-only balance for /api/me."""
-    async with database.session() as session:
+    async with db_session() as session:
         b = await _balance(session, user_id)
     return {k: v for k, v in b.items() if not k.startswith("_")}
 
@@ -470,7 +471,7 @@ async def reserve_minutes(user_id, minutes: float, job_id: str, job_type: str = 
     then top-ups FIFO, all under the per-user lock.
     """
     minutes = _D(minutes)
-    async with database.session() as session:
+    async with db_session() as session:
         async with session.begin():
             # Serialize all of this user's reservations. Selecting the full row
             # (same lock semantics) lets _balance skip a second User lookup.
@@ -518,7 +519,7 @@ async def reserve_minutes(user_id, minutes: float, job_id: str, job_type: str = 
 
 async def commit_reservation(ledger_id: str):
     """Flip a reservation to committed. Consumption already happened at reserve."""
-    async with database.session() as session:
+    async with db_session() as session:
         async with session.begin():
             row = await session.get(UsageLedger, ledger_id)
             if row and row.status == "reserved":
@@ -527,7 +528,7 @@ async def commit_reservation(ledger_id: str):
 
 async def release_reservation(ledger_id: str):
     """Release a reservation and refund its exact top-up allocation."""
-    async with database.session() as session:
+    async with db_session() as session:
         async with session.begin():
             row = await session.get(UsageLedger, ledger_id)
             if not row or row.status != "reserved":
@@ -552,7 +553,7 @@ async def release_orphaned_reservations(keep_ids=None):
     those keep running and will settle themselves, so they must not be refunded.
     """
     keep = {str(k) for k in (keep_ids or ())}
-    async with database.session() as session:
+    async with db_session() as session:
         ids = list((await session.execute(
             select(UsageLedger.id).where(UsageLedger.status == "reserved")
         )).scalars())
@@ -568,7 +569,7 @@ async def release_orphaned_reservations(keep_ids=None):
 
 async def _sweep_once():
     cutoff = _now() - timedelta(hours=STUCK_RESERVATION_HOURS)
-    async with database.session() as session:
+    async with db_session() as session:
         ids = list((await session.execute(
             select(UsageLedger.id).where(and_(
                 UsageLedger.status == "reserved",

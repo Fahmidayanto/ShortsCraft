@@ -17,7 +17,7 @@ from cryptography.fernet import Fernet
 from sqlalchemy import select, update, delete, desc, asc
 from sqlalchemy.dialects.postgresql import insert
 
-from . import database
+from .database import session as db_session
 from .config import settings
 from .models import UserPreference, UserApiKey, Job, Clip, JobLog
 
@@ -59,7 +59,7 @@ def mask_key(raw_key: str) -> str:
 
 async def get_user_preferences(user_id: UUID) -> Dict[str, Any]:
     """Retrieve UI preferences for a given user, or return default values."""
-    async with database.session() as s:
+    async with db_session() as s:
         stmt = select(UserPreference).where(UserPreference.user_id == user_id)
         result = await s.execute(stmt)
         pref = result.scalar_one_or_none()
@@ -91,7 +91,7 @@ async def upsert_user_preferences(user_id: UUID, updates: Dict[str, Any]) -> Dic
     }
     filtered = {k: v for k, v in updates.items() if k in allowed_fields}
 
-    async with database.session() as s:
+    async with db_session() as s:
         insert_stmt = insert(UserPreference).values(
             user_id=user_id,
             **filtered,
@@ -113,7 +113,7 @@ async def upsert_user_preferences(user_id: UUID, updates: Dict[str, Any]) -> Dic
 
 async def get_user_byok_keys(user_id: UUID) -> List[Dict[str, Any]]:
     """Return all configured BYOK keys for the user with masked values for UI."""
-    async with database.session() as s:
+    async with db_session() as s:
         stmt = select(UserApiKey).where(UserApiKey.user_id == user_id)
         result = await s.execute(stmt)
         keys = result.scalars().all()
@@ -135,7 +135,7 @@ async def get_user_byok_keys(user_id: UUID) -> List[Dict[str, Any]]:
 
 async def get_user_byok_key_plain(user_id: UUID, provider: str) -> Optional[Dict[str, Any]]:
     """Return plain decrypted BYOK key for worker execution."""
-    async with database.session() as s:
+    async with db_session() as s:
         stmt = select(UserApiKey).where(
             UserApiKey.user_id == user_id,
             UserApiKey.provider == provider
@@ -163,7 +163,7 @@ async def save_user_byok_key(
 ) -> None:
     """Save or update an encrypted BYOK key."""
     enc_key = encrypt_secret(api_key)
-    async with database.session() as s:
+    async with db_session() as s:
         insert_stmt = insert(UserApiKey).values(
             user_id=user_id,
             provider=provider.strip().lower(),
@@ -189,7 +189,7 @@ async def save_user_byok_key(
 
 async def delete_user_byok_key(user_id: UUID, provider: str) -> bool:
     """Delete a configured BYOK key."""
-    async with database.session() as s:
+    async with db_session() as s:
         stmt = delete(UserApiKey).where(
             UserApiKey.user_id == user_id,
             UserApiKey.provider == provider.strip().lower()
@@ -212,7 +212,7 @@ async def create_job(
     minio_bucket: str = "shortscraft",
 ) -> None:
     """Insert a new Job in the queued status."""
-    async with database.session() as s:
+    async with db_session() as s:
         job = Job(
             id=job_id,
             user_id=user_id,
@@ -254,7 +254,7 @@ async def update_job_status(
     if status in ("completed", "failed", "cancelled"):
         values["finished_at"] = datetime.now(timezone.utc)
 
-    async with database.session() as s:
+    async with db_session() as s:
         stmt = update(Job).where(Job.id == job_id).values(**values)
         await s.execute(stmt)
         await s.commit()
@@ -262,7 +262,7 @@ async def update_job_status(
 
 async def append_job_log(job_id: str, message: str, level: str = "info") -> None:
     """Append a console log line to the job_logs table."""
-    async with database.session() as s:
+    async with db_session() as s:
         log_entry = JobLog(
             job_id=job_id,
             level=level,
@@ -275,7 +275,7 @@ async def append_job_log(job_id: str, message: str, level: str = "info") -> None
 
 async def get_job_logs(job_id: str, since_id: int = 0) -> List[Dict[str, Any]]:
     """Fetch logs for a job in chronological order."""
-    async with database.session() as s:
+    async with db_session() as s:
         stmt = select(JobLog).where(
             JobLog.job_id == job_id,
             JobLog.id > since_id
@@ -295,7 +295,7 @@ async def get_job_logs(job_id: str, since_id: int = 0) -> List[Dict[str, Any]]:
 
 async def save_job_clips(job_id: str, clips: List[Dict[str, Any]]) -> None:
     """Batch insert or replace clips produced by a job."""
-    async with database.session() as s:
+    async with db_session() as s:
         # Clear existing clips for this job if updating
         await s.execute(delete(Clip).where(Clip.job_id == job_id))
 
@@ -325,7 +325,7 @@ async def save_job_clips(job_id: str, clips: List[Dict[str, Any]]) -> None:
 
 async def get_job_record(job_id: str) -> Optional[Dict[str, Any]]:
     """Retrieve full Job details with its clips, formatted for frontend compatibility."""
-    async with database.session() as s:
+    async with db_session() as s:
         stmt = select(Job).where(Job.id == job_id)
         res = await s.execute(stmt)
         job = res.scalar_one_or_none()
@@ -379,7 +379,7 @@ async def get_job_record(job_id: str) -> Optional[Dict[str, Any]]:
 
 async def list_user_jobs(user_id: UUID, limit: int = 30) -> List[Dict[str, Any]]:
     """List recent completed or processing jobs for a user."""
-    async with database.session() as s:
+    async with db_session() as s:
         stmt = select(Job).where(Job.user_id == user_id).order_by(desc(Job.created_at)).limit(limit)
         result = await s.execute(stmt)
         jobs = result.scalars().all()

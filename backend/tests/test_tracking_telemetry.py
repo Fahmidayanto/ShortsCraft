@@ -4,7 +4,7 @@ from contextlib import redirect_stdout
 
 import pytest
 
-from reframe_v2 import advance_preview_crop, emit_tracking_telemetry
+from pipeline.reframe_v2 import advance_preview_crop, emit_tracking_telemetry
 
 
 def test_emitter_uses_real_normalized_geometry():

@@ -21,14 +21,14 @@ import mediapipe as mp
 from google import genai
 from google.genai import types as genai_types
 
-import gemini_worker
-import hook_grounding
-import layout_picker
-import llm_backend
-from clip_selection import (build_transcript_windows, clip_count_targets,
+import services.gemini_worker as gemini_worker
+from hooks import hook_grounding
+import pipeline.layout_picker as layout_picker
+import services.llm_backend as llm_backend
+from pipeline.clip_selection import (build_transcript_windows, clip_count_targets,
                             clip_duration_bounds, resolve_short_candidates,
                             trim_to_best)
-from ffmpeg_utils import (video_encode_args, audio_encode_args, QUALITY,
+from pipeline.ffmpeg_utils import (video_encode_args, audio_encode_args, QUALITY,
                           QUALITY_FAST, METADATA_SCRUB)
 from dotenv import load_dotenv
 import json
@@ -653,7 +653,7 @@ def analyze_scenes_strategy(video_path, scenes):
     return strategies
 
 def detect_scenes(video_path):
-    import scene_detection
+    import pipeline.scene_detection as scene_detection
     return scene_detection.detect_scenes(video_path)
 
 def get_video_resolution(video_path):
@@ -776,11 +776,11 @@ def download_youtube_video(url, output_dir="."):
     """
     # SSRF guard: block non-http(s) schemes and private/loopback/metadata hosts
     # before handing the URL to yt-dlp.
-    from security_utils import assert_public_url
+    from services.security_utils import assert_public_url
     assert_public_url(url)
     # Throwaway hosts agents fall back to (tmpfiles.org) hand out short-lived
     # signed links; refresh through the host's page so yt-dlp gets the file.
-    import file_hosts
+    import services.file_hosts as file_hosts
     url = file_hosts.resolve(url)
 
     print(f"🔍 Debug: yt-dlp version: {yt_dlp.version.__version__}")
@@ -834,7 +834,7 @@ def download_youtube_video(url, output_dir="."):
     # explicit `default,mweb` because the authed defaults alone return
     # "Video unavailable" on a share of videos, from every IP, and that was
     # what fed the per-GB proxy (6-sep-2026, verified in the prod container).
-    from yt_clients import hd_extractor_args, fallback_extractor_args
+    from services.yt_clients import hd_extractor_args, fallback_extractor_args
     hd_args = hd_extractor_args(_bgutil_http, _bgutil_script)
     fallback_args = fallback_extractor_args(_bgutil_http, _bgutil_script)
 
@@ -1077,7 +1077,7 @@ def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=
     if not transcript or not transcript.get('segments'):
         return None  # silent video: nothing to caption
     try:
-        import subtitles as _subs
+        import engine.subtitles as _subs
         style = _subs.get_caption_style(os.environ.get("CAPTION_PRESET"))
         output_dir = os.path.dirname(clip_path)
         stem = os.path.basename(clip_path)
@@ -1109,7 +1109,7 @@ def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=
         out_path = os.path.join(output_dir, f"subtitled_{generation_id}_{stem}")
 
         if split_ranges is None:
-            import layout_ranges as _layouts
+            import pipeline.layout_ranges as _layouts
             recorded = _layouts.read(clip_path)
             split_ranges = _layouts.split_ranges(recorded)
             if side_punch_ranges is None:
@@ -1173,7 +1173,7 @@ def auto_hook_clip(clip_path, clip):
     except ValueError:
         seconds = 5.0
     try:
-        from hooks import add_hook_to_video, HOOK_STYLES, normalize_hook_headline
+        from engine.hooks import add_hook_to_video, HOOK_STYLES, normalize_hook_headline
         text = normalize_hook_headline(raw_text)
         if not text:
             return None
@@ -1292,7 +1292,7 @@ def process_video_to_vertical(input_video, final_output_video, aspect_ratio=ASPE
     # falls back to the v1 frame loop below so a v2 edge case can't kill jobs.
     if os.environ.get("REFRAME_ENGINE", "v2").strip().lower() != "v1":
         try:
-            import reframe_v2
+            import pipeline.reframe_v2 as reframe_v2
             t0 = time.time()
             result = reframe_v2.render(input_video, final_output_video, aspect_ratio,
                                        force_strategy=force_strategy,
@@ -1344,7 +1344,7 @@ def process_video_to_vertical(input_video, final_output_video, aspect_ratio=ASPE
     # Same delivery floor as the v2 engine — a fallback render is still the clip
     # the user posts, so it must not ship sub-HD. The frame loop below already
     # resizes every cropped frame to these dims, so nothing else changes.
-    from reframe_v2 import delivery_size, emit_tracking_telemetry
+    from pipeline.reframe_v2 import delivery_size, emit_tracking_telemetry
     OUTPUT_WIDTH, OUTPUT_HEIGHT = delivery_size(original_width, original_height,
                                                 aspect_ratio)
 
@@ -1574,7 +1574,7 @@ def clear_transcript_checkpoint(output_dir):
 
 def transcribe_video(video_path):
     print("🎙️  Transcribing video...")
-    from transcribe_backends import transcribe_media
+    from services.transcribe_backends import transcribe_media
 
     transcript = transcribe_media(video_path)
 
@@ -1735,7 +1735,7 @@ def get_viral_clips(transcript_result, video_duration, output_dir="."):
 
     # 0. Agent Hook: Publish transcript ready for Agent/Watcher & check override
     try:
-        import agent_hook
+        from hooks import agent_hook
         video_title_src = os.environ.get("SOURCE_VIDEO_TITLE", "").strip() or "Source Video"
 
         # Detect blueprint BEFORE publishing hook so the external watcher cannot
@@ -2017,8 +2017,8 @@ def get_viral_clips(transcript_result, video_duration, output_dir="."):
         if not shorts:
             print("⚠️ 2-pass returned no clips. Attempting fallback curation...")
             try:
-                import agent_hook
-                import watch_hook
+                from hooks import agent_hook
+                from hooks import watch_hook
                 watch_hook.auto_curate_hypit_clip(output_dir)
                 override = agent_hook.check_agent_override(output_dir, wait_secs=1)
                 if override and "shorts" in override and len(override["shorts"]) > 0:
@@ -2045,13 +2045,13 @@ def get_viral_clips(transcript_result, video_duration, output_dir="."):
         print(f"❌ [{vendor}] ({model_name}) Error: {e}")
         # Fallback: check if agent override is available or trigger watch_hook auto-curation
         try:
-            import agent_hook
+            from hooks import agent_hook
             override = agent_hook.check_agent_override(output_dir, wait_secs=1)
             if override and "shorts" in override and len(override["shorts"]) > 0:
                 print(f"🛡️ [AGENT HOOK] Recovered via Agent override after LLM error!")
                 return override
 
-            import watch_hook
+            from hooks import watch_hook
             watch_hook.auto_curate_hypit_clip(output_dir)
             override = agent_hook.check_agent_override(output_dir, wait_secs=1)
             if override and "shorts" in override and len(override["shorts"]) > 0:
@@ -2244,7 +2244,7 @@ if __name__ == '__main__':
             _w = int(_cap.get(cv2.CAP_PROP_FRAME_WIDTH))
             _h = int(_cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
             _cap.release()
-            from reframe_v2 import source_already_fits  # imports main back
+            from pipeline.reframe_v2 import source_already_fits  # imports main back
             # A source already shot vertical has no width to reorganise, and
             # the render passes it through whatever the model says. Asking
             # anyway costs a Gemini call per upload to be ignored.
@@ -2276,7 +2276,7 @@ if __name__ == '__main__':
 
         # 3. Transcribe — unless the video has no audio, in which case fall back
         # to Gemini vision (picks clips from the imagery instead of the speech).
-        from transcribe_backends import NoAudioError
+        from services.transcribe_backends import NoAudioError
         transcript = None
         # Module handover (issue #68): another module already transcribed this
         # exact source with the same backend, so reuse its output. Any problem
@@ -2298,7 +2298,7 @@ if __name__ == '__main__':
                 print(f"♻️ Reusing the transcript from the interrupted run "
                       f"({len(transcript['segments'])} segments) — skipping transcription.")
                 try:
-                    import agent_hook
+                    from hooks import agent_hook
                     agent_hook.publish_transcript_hook(output_dir, transcript, duration, video_title)
                 except Exception as _e:
                     print(f"⚠️ [AGENT HOOK] Publish skipped: {_e}", flush=True)
@@ -2307,7 +2307,7 @@ if __name__ == '__main__':
                 transcript = transcribe_video(input_video)
                 save_transcript_checkpoint(output_dir, transcript, input_video, duration)
                 try:
-                    import agent_hook
+                    from hooks import agent_hook
                     agent_hook.publish_transcript_hook(output_dir, transcript, duration, video_title)
                 except Exception as _e:
                     print(f"⚠️ [AGENT HOOK] Publish skipped: {_e}", flush=True)
@@ -2330,8 +2330,8 @@ if __name__ == '__main__':
 
         if not clips_data or 'shorts' not in clips_data or len(clips_data.get('shorts', [])) == 0:
             try:
-                import agent_hook
-                import watch_hook
+                from hooks import agent_hook
+                from hooks import watch_hook
                 watch_hook.auto_curate_hypit_clip(output_dir)
                 override = agent_hook.check_agent_override(output_dir, wait_secs=1)
                 if override and "shorts" in override and len(override["shorts"]) > 0:
@@ -2403,7 +2403,7 @@ if __name__ == '__main__':
                     deliver_path = clip_final_path
                     # Which stretches were stacked (SPLIT): captions go on the
                     # seam there, and /api/subtitle needs it again later.
-                    import layout_ranges as _layouts
+                    import pipeline.layout_ranges as _layouts
                     clip['layout_ranges'] = _layouts.read(clip_final_path)
                     # The hook was written from the transcript alone. When the
                     # render put this clip's meaning on the screen, rewrite hook
@@ -2411,7 +2411,7 @@ if __name__ == '__main__':
                     if success and hook_grounding.wanted(clip['layout_ranges'], end - start):
                         hook_grounding.reground(clip_final_path, clip, transcript, start, end)
 
-                    import subtitles as _subs
+                    import engine.subtitles as _subs
                     caption_style = _subs.get_caption_style(os.environ.get("CAPTION_PRESET"))
                     is_remotion_preset = (
                         os.environ.get("AUTO_CAPTIONS", "1").strip() != "0"
@@ -2424,7 +2424,7 @@ if __name__ == '__main__':
                     if success and os.environ.get("AUTO_HOOK") == "1":
                         raw_text = (clip.get('viral_hook_text') or '').strip()
                         if raw_text:
-                            from hooks import normalize_hook_headline, HOOK_STYLES
+                            from engine.hooks import normalize_hook_headline, HOOK_STYLES
                             norm_text = normalize_hook_headline(raw_text)
                             if norm_text:
                                 clip['viral_hook_text'] = norm_text

@@ -17,8 +17,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import select, func, and_
 
-from . import database
-from .models import ApiKey
+from .database import session as db_session
+from .models import ApiKey, User
 
 router = APIRouter()
 
@@ -56,7 +56,7 @@ async def user_id_for_key(raw: str) -> Optional[object]:
     if not looks_like_key(raw):
         return None
     token_hash = hash_key(raw)
-    async with database.session() as session:
+    async with db_session() as session:
         async with session.begin():
             row = (await session.execute(
                 select(ApiKey).where(ApiKey.key_hash == token_hash)
@@ -69,17 +69,38 @@ async def user_id_for_key(raw: str) -> Optional[object]:
 
 
 # --------------------------------------------------------------------------- #
-# Management endpoints (session JWT only)
+# Management endpoints (session JWT / cookie only)
 # --------------------------------------------------------------------------- #
 async def _session_user(request: Request):
     """The signed-in user, refusing API-key auth for key management."""
-    from .auth import get_current_user_required
+    import jwt
+    import uuid
+    from .config import settings
+    from .password_auth import session_user_id
 
     auth = request.headers.get("Authorization", "")
-    if looks_like_key(auth[7:].strip()) or looks_like_key(request.headers.get("X-API-Key", "")):
+    token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if looks_like_key(token) or looks_like_key(request.headers.get("X-API-Key", "")):
         raise HTTPException(status_code=403,
                             detail="API keys cannot manage API keys. Sign in to the dashboard.")
-    return await get_current_user_required(request)
+
+    user_id = None
+    if token:
+        try:
+            payload = jwt.decode(token, settings.jwt_secret, algorithms=["HS256"])
+            user_id = uuid.UUID(payload["sub"])
+        except Exception:
+            user_id = await session_user_id(request, explicit_token=token)
+    else:
+        user_id = await session_user_id(request)
+
+    if user_id is None:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    async with db_session() as session:
+        user = await session.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    return user
 
 
 class CreateKeyRequest(BaseModel):
@@ -91,7 +112,7 @@ async def create_key(payload: CreateKeyRequest, request: Request):
     user = await _session_user(request)
     raw, token_hash, prefix = generate_key()
     name = (payload.name or "").strip()[:60] or "API key"
-    async with database.session() as session:
+    async with db_session() as session:
         async with session.begin():
             active = (await session.execute(
                 select(func.count(ApiKey.id)).where(and_(
@@ -112,7 +133,7 @@ async def create_key(payload: CreateKeyRequest, request: Request):
 @router.get("/api/keys")
 async def list_keys(request: Request):
     user = await _session_user(request)
-    async with database.session() as session:
+    async with db_session() as session:
         rows = list((await session.execute(
             select(ApiKey).where(ApiKey.user_id == user.id)
             .order_by(ApiKey.created_at.desc()).limit(100)
@@ -135,7 +156,7 @@ async def revoke_key(key_id: str, request: Request):
         key_uuid = uuid.UUID(key_id)
     except ValueError:
         raise HTTPException(status_code=404, detail="Key not found")
-    async with database.session() as session:
+    async with db_session() as session:
         async with session.begin():
             row = (await session.execute(
                 select(ApiKey).where(ApiKey.id == key_uuid)

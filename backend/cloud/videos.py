@@ -11,7 +11,9 @@ from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import select, delete
 
 from .config import settings, VIDEO_RETENTION_GRACE_DAYS, FREE_CLIP_RETENTION_DAYS
-from . import database, storage, metering
+from .database import session as db_session
+from .storage import job_key, upload_file, delete_key, delete_prefix, user_prefix, list_keys, presigned_get
+from .metering import is_free_user
 from .models import UserVideo, Subscription, Project, User, ClipExpiryWarning
 from .auth import get_current_user_required
 
@@ -31,9 +33,9 @@ async def archive_job(user_id, job_id, clips, output_dir):
     metadata_r2_key = None
     meta_files = glob.glob(os.path.join(output_dir, "*_metadata.json"))
     if meta_files:
-        key = storage.job_key(user_id, job_id, os.path.basename(meta_files[0]))
+        key = job_key(user_id, job_id, os.path.basename(meta_files[0]))
         try:
-            await asyncio.to_thread(storage.upload_file, meta_files[0], key, "application/json")
+            await asyncio.to_thread(upload_file, meta_files[0], key, "application/json")
             metadata_r2_key = key
         except Exception as e:
             print(f"⚠️  R2 upload failed for {key}: {e}")
@@ -49,9 +51,9 @@ async def archive_job(user_id, job_id, clips, output_dir):
         local_path = os.path.join(output_dir, filename)
         if not os.path.exists(local_path):
             continue
-        key = storage.job_key(user_id, job_id, filename)
+        key = job_key(user_id, job_id, filename)
         try:
-            await asyncio.to_thread(storage.upload_file, local_path, key)
+            await asyncio.to_thread(upload_file, local_path, key)
         except Exception as e:
             print(f"⚠️  R2 upload failed for {key}: {e}")
             continue
@@ -67,9 +69,9 @@ async def archive_job(user_id, job_id, clips, output_dir):
             clean = f"{base_name}_clip_{i + 1}.mp4"
             clean_path = os.path.join(output_dir, clean)
             if clean != filename and os.path.exists(clean_path):
-                clean_key = storage.job_key(user_id, job_id, clean)
+                clean_key = job_key(user_id, job_id, clean)
                 try:
-                    await asyncio.to_thread(storage.upload_file, clean_path, clean_key)
+                    await asyncio.to_thread(upload_file, clean_path, clean_key)
                 except Exception as e:
                     print(f"⚠️  R2 upload failed for {clean_key}: {e}")
 
@@ -81,15 +83,15 @@ async def archive_job(user_id, job_id, clips, output_dir):
         if m:
             mid_path = os.path.join(output_dir, m.group(1))
             if os.path.exists(mid_path):
-                mid_key = storage.job_key(user_id, job_id, m.group(1))
+                mid_key = job_key(user_id, job_id, m.group(1))
                 try:
-                    await asyncio.to_thread(storage.upload_file, mid_path, mid_key)
+                    await asyncio.to_thread(upload_file, mid_path, mid_key)
                 except Exception as e:
                     print(f"⚠️  R2 upload failed for {mid_key}: {e}")
 
     if not uploaded:
         return
-    async with database.session() as s:
+    async with db_session() as s:
         async with s.begin():
             # Upsert per-clip history rows: re-archiving a job must repoint the
             # existing rows, never duplicate them.
@@ -140,8 +142,8 @@ async def archive_clip_edit(user_id, job_id, clip_index, output_dir, new_filenam
     local_path = os.path.join(output_dir, new_filename)
     if not os.path.exists(local_path):
         return
-    new_key = storage.job_key(user_id, job_id, new_filename)
-    await asyncio.to_thread(storage.upload_file, local_path, new_key)
+    new_key = job_key(user_id, job_id, new_filename)
+    await asyncio.to_thread(upload_file, local_path, new_key)
 
     # Same chain rule as archive_job: a captioned hook needs its hooked_
     # intermediate archived too, or the restored project cannot re-style.
@@ -151,17 +153,17 @@ async def archive_clip_edit(user_id, job_id, clip_index, output_dir, new_filenam
         if os.path.exists(mid_path):
             try:
                 await asyncio.to_thread(
-                    storage.upload_file, mid_path,
-                    storage.job_key(user_id, job_id, m.group(1)))
+                    upload_file, mid_path,
+                    job_key(user_id, job_id, m.group(1)))
             except Exception as e:
                 print(f"⚠️  R2 upload failed for hook intermediate of {job_id}: {e}")
 
     metadata_r2_key = None
     meta_files = glob.glob(os.path.join(output_dir, "*_metadata.json"))
     if meta_files:
-        metadata_r2_key = storage.job_key(user_id, job_id, os.path.basename(meta_files[0]))
+        metadata_r2_key = job_key(user_id, job_id, os.path.basename(meta_files[0]))
         try:
-            await asyncio.to_thread(storage.upload_file, meta_files[0], metadata_r2_key,
+            await asyncio.to_thread(upload_file, meta_files[0], metadata_r2_key,
                                     "application/json")
         except Exception as e:
             print(f"⚠️  R2 metadata refresh failed for {job_id}: {e}")
@@ -169,7 +171,7 @@ async def archive_clip_edit(user_id, job_id, clip_index, output_dir, new_filenam
 
     size = os.path.getsize(local_path)
     superseded_key = None
-    async with database.session() as s:
+    async with db_session() as s:
         async with s.begin():
             proj = (await s.execute(
                 select(Project).where(Project.job_id == job_id)
@@ -184,7 +186,7 @@ async def archive_clip_edit(user_id, job_id, clip_index, output_dir, new_filenam
                     clips_state.append(entry)
                 prev = entry.get("server_file")
                 if prev and prev not in (entry.get("original_file"), new_filename):
-                    superseded_key = storage.job_key(user_id, job_id, prev)
+                    superseded_key = job_key(user_id, job_id, prev)
                 entry["server_file"] = new_filename
                 state["clips"] = clips_state
                 proj.state = state
@@ -202,7 +204,7 @@ async def archive_clip_edit(user_id, job_id, clip_index, output_dir, new_filenam
                                 r2_key=new_key, size_bytes=size))
     if superseded_key and superseded_key != new_key:
         try:
-            await asyncio.to_thread(storage.delete_key, superseded_key)
+            await asyncio.to_thread(delete_key, superseded_key)
         except Exception as e:
             print(f"⚠️  Could not delete superseded R2 object {superseded_key}: {e}")
 
@@ -211,7 +213,7 @@ async def archive_clip_edit(user_id, job_id, clip_index, output_dir, new_filenam
 async def list_projects(request: Request):
     """List the signed-in user's re-openable projects."""
     user = await get_current_user_required(request)
-    async with database.session() as s:
+    async with db_session() as s:
         projs = list((await s.execute(
             select(Project).where(Project.user_id == user.id)
             .order_by(Project.created_at.desc()).limit(200)
@@ -238,7 +240,7 @@ async def save_project_state(job_id: str, request: Request):
         raise HTTPException(status_code=413, detail="State too large")
     body = await request.json()
     clips_in = body.get("clips") or []
-    async with database.session() as s:
+    async with db_session() as s:
         async with s.begin():
             proj = (await s.execute(
                 select(Project).where(Project.job_id == job_id)
@@ -270,7 +272,7 @@ async def save_project_state(job_id: str, request: Request):
 async def history(request: Request):
     """List the signed-in user's saved videos with private, time-limited links."""
     user = await get_current_user_required(request)
-    async with database.session() as s:
+    async with db_session() as s:
         vids = list((await s.execute(
             select(UserVideo).where(UserVideo.user_id == user.id)
             .order_by(UserVideo.created_at.desc()).limit(500)
@@ -291,15 +293,15 @@ async def history(request: Request):
             # (_archive_clip_edit_bg is fire-and-forget), and playing the durable
             # copy then would show the clip from BEFORE the edit.
             "filename": (v.r2_key or "").rsplit("/", 1)[-1],
-            "view_url": storage.presigned_get(v.r2_key, expires=3600),
-            "download_url": storage.presigned_get(v.r2_key, expires=3600, download_name=safe_name),
+            "view_url": presigned_get(v.r2_key, expires=3600),
+            "download_url": presigned_get(v.r2_key, expires=3600, download_name=safe_name),
         })
     return {"videos": items}
 
 
 async def purge_expired():
     """Delete R2 videos for users whose subscription ended > grace-period days ago."""
-    async with database.session() as s:
+    async with db_session() as s:
         # Users with a canceled subscription past the grace period, who still have videos.
         canceled = list((await s.execute(
             select(Subscription.user_id, Subscription.last_event_at)
@@ -315,11 +317,11 @@ async def purge_expired():
         # A canceled Google-authed user is now an entitled FREE user, not a
         # lapsed one — their library follows the free 7-day per-clip expiry
         # (purge_free_expired) instead of the full wipe.
-        async with database.session() as s:
-            if await metering.is_free_user(s, user_id):
+        async with db_session() as s:
+            if await is_free_user(s, user_id):
                 continue
         # Any videos or projects left?
-        async with database.session() as s:
+        async with db_session() as s:
             has = (await s.execute(
                 select(UserVideo.id).where(UserVideo.user_id == user_id).limit(1)
             )).first() or (await s.execute(
@@ -328,8 +330,8 @@ async def purge_expired():
         if not has:
             continue
         try:
-            n = await asyncio.to_thread(storage.delete_prefix, storage.user_prefix(user_id))
-            async with database.session() as s:
+            n = await asyncio.to_thread(delete_prefix, user_prefix(user_id))
+            async with db_session() as s:
                 async with s.begin():
                     await s.execute(delete(UserVideo).where(UserVideo.user_id == user_id))
                     await s.execute(delete(Project).where(Project.user_id == user_id))
@@ -347,7 +349,7 @@ async def purge_free_expired():
     """
     from datetime import datetime, timezone
     cutoff = datetime.now(timezone.utc) - timedelta(days=FREE_CLIP_RETENTION_DAYS)
-    async with database.session() as s:
+    async with db_session() as s:
         old_videos = list((await s.execute(
             select(UserVideo).where(UserVideo.created_at < cutoff)
         )).scalars())
@@ -362,25 +364,25 @@ async def purge_free_expired():
         by_user.setdefault(p.user_id, {"videos": [], "projects": []})["projects"].append(p)
 
     for user_id, items in by_user.items():
-        async with database.session() as s:
-            if not await metering.is_free_user(s, user_id):
+        async with db_session() as s:
+            if not await is_free_user(s, user_id):
                 continue
         try:
             for v in items["videos"]:
-                await asyncio.to_thread(storage.delete_key, v.r2_key)
+                await asyncio.to_thread(delete_key, v.r2_key)
             for p in items["projects"]:
                 # Delete everything under the job prefix, not just the metadata
                 # key: the archive also stores clean canonical clips (which have
                 # no DB row of their own) and superseded derivatives would
                 # otherwise leak as orphans.
                 try:
-                    prefix = storage.job_key(user_id, p.job_id, "")
-                    for key in await asyncio.to_thread(storage.list_keys, prefix):
-                        await asyncio.to_thread(storage.delete_key, key)
+                    prefix = job_key(user_id, p.job_id, "")
+                    for key in await asyncio.to_thread(list_keys, prefix):
+                        await asyncio.to_thread(delete_key, key)
                 except Exception:
                     if p.metadata_r2_key:
-                        await asyncio.to_thread(storage.delete_key, p.metadata_r2_key)
-            async with database.session() as s:
+                        await asyncio.to_thread(delete_key, p.metadata_r2_key)
+            async with db_session() as s:
                 async with s.begin():
                     if items["videos"]:
                         await s.execute(delete(UserVideo).where(
@@ -412,7 +414,7 @@ async def warn_free_expiring():
     doomed_after = now - timedelta(days=FREE_CLIP_RETENTION_DAYS)       # already purgeable
     warn_cutoff = now - timedelta(days=FREE_CLIP_RETENTION_DAYS - 1)   # < 1 day left
 
-    async with database.session() as s:
+    async with db_session() as s:
         expiring = list((await s.execute(
             select(UserVideo).where(UserVideo.created_at < warn_cutoff,
                                     UserVideo.created_at >= doomed_after)
@@ -426,8 +428,8 @@ async def warn_free_expiring():
         by_user.setdefault(v.user_id, []).append(v)
 
     for user_id, vids in by_user.items():
-        async with database.session() as s:
-            if not await metering.is_free_user(s, user_id):
+        async with db_session() as s:
+            if not await is_free_user(s, user_id):
                 continue
             user = await s.get(User, user_id)
         if not user or not user.email:
@@ -436,7 +438,7 @@ async def warn_free_expiring():
         # are fixing; a warning row for a mail that then failed to send only
         # costs that user one notice, which is the cheaper way to be wrong.
         try:
-            async with database.session() as s:
+            async with db_session() as s:
                 async with s.begin():
                     for v in vids:
                         s.add(ClipExpiryWarning(video_id=v.id, user_id=user_id))

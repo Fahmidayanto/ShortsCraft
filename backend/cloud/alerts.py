@@ -294,15 +294,24 @@ async def _watch_update(name, ok, detail):
         )
 
 
+_pre_tick_hooks = []
+
+
+def register_pre_tick_hook(fn):
+    """Allow higher-layer modules (like proxy_ledger) to flush pending alerts on watch ticks."""
+    if fn not in _pre_tick_hooks:
+        _pre_tick_hooks.append(fn)
+
+
 async def proxy_watch_tick():
     """One probe cycle over every configured route."""
     # Paid-proxy events held back by the ledger's cooldown go out with the
     # next tick at the latest (cloud/proxy_ledger.flush_alerts).
-    try:
-        from . import proxy_ledger
-        await proxy_ledger.flush_alerts()
-    except Exception:
-        pass
+    for hook in list(_pre_tick_hooks):
+        try:
+            await hook()
+        except Exception:
+            pass
     for name, urls in _watch_targets():
         ok, detail = False, "no urls"
         for u in urls:

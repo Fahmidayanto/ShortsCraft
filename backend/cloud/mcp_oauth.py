@@ -39,7 +39,8 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from . import database, api_keys
+from .database import session as db_session
+from .api_keys import generate_key
 from .config import settings
 from .models import OAuthClient, OAuthCode, ApiKey
 
@@ -191,7 +192,7 @@ async def register_client(request: Request):
 
     name = str(body.get("client_name") or "MCP client").strip()[:80] or "MCP client"
     client_id = secrets.token_urlsafe(24)
-    async with database.session() as session:
+    async with db_session() as session:
         session.add(OAuthClient(id=client_id, client_name=name, redirect_uris=json.dumps(uris)))
         await session.commit()
 
@@ -210,7 +211,7 @@ async def register_client(request: Request):
 async def _load_client(client_id: str) -> Optional[OAuthClient]:
     if not client_id:
         return None
-    async with database.session() as session:
+    async with db_session() as session:
         return (await session.execute(
             select(OAuthClient).where(OAuthClient.id == client_id))).scalar_one_or_none()
 
@@ -289,7 +290,7 @@ async def consent(payload: ConsentRequest, request: Request):
         return {"redirect": add_query(payload.redirect_uri, error=err[0],
                                       error_description=err[1], state=payload.state)}
     code = secrets.token_urlsafe(32)
-    async with database.session() as session:
+    async with db_session() as session:
         session.add(OAuthCode(
             code_hash=hash_code(code), client_id=client.id, user_id=user.id,
             redirect_uri=payload.redirect_uri, code_challenge=payload.code_challenge,
@@ -320,7 +321,7 @@ async def token(request: Request):
     client_id = str(form.get("client_id") or "")
     redirect_uri = str(form.get("redirect_uri") or "")
 
-    async with database.session() as session:
+    async with db_session() as session:
         row = (await session.execute(
             select(OAuthCode).where(OAuthCode.code_hash == hash_code(code)))).scalar_one_or_none()
         if row is None or row.used_at is not None or row.expires_at < _now():
@@ -333,7 +334,7 @@ async def token(request: Request):
             select(OAuthClient).where(OAuthClient.id == client_id))).scalar_one_or_none()
         row.used_at = _now()
 
-        raw, key_hash, prefix = api_keys.generate_key()
+        raw, key_hash, prefix = generate_key()
         session.add(ApiKey(user_id=row.user_id, key_hash=key_hash, prefix=prefix,
                            name=f"{(client.client_name if client else 'MCP client')[:50]} · connected via OAuth"))
         await session.commit()

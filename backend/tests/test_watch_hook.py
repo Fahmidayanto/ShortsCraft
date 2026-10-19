@@ -3,8 +3,8 @@ import json
 import shutil
 import tempfile
 import pytest
-import watch_hook
-import agent_hook
+from hooks import watch_hook
+from hooks import agent_hook
 
 
 def test_problem_solution_selects_solution_in_mid_video():

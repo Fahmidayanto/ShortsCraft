@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import layout_ranges
-import punch_in
+import pipeline.layout_ranges as layout_ranges
+import pipeline.punch_in as punch_in
 
 
 class SidePunchTest(unittest.TestCase):

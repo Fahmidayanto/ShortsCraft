@@ -24,7 +24,7 @@ load_dotenv("/app/.env")
 from cloud import database, persistence
 from cloud.user_routes import get_or_create_default_user
 from cloud.models import User
-from s3_uploader import ensure_bucket_exists, upload_file_to_s3, generate_presigned_url, get_s3_client
+from services.s3_uploader import ensure_bucket_exists, upload_file_to_s3, generate_presigned_url, get_s3_client
 
 
 class TestFullOnlineStack(unittest.IsolatedAsyncioTestCase):

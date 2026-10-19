@@ -12,8 +12,8 @@ from unittest.mock import AsyncMock, patch
 from PIL import ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from dynamic_captions import build_dynamic_plan, write_dynamic_ass
-from subtitles import generate_ass, get_caption_style
+from pipeline.dynamic_captions import build_dynamic_plan, write_dynamic_ass
+from engine.subtitles import generate_ass, get_caption_style
 
 
 def transcript():
@@ -256,7 +256,7 @@ class DynamicPreviewRouteTest(unittest.IsolatedAsyncioTestCase):
         ns = dict(_ensure_job_files=AsyncMock(), _assert_job_owner=owner,
                   jobs={"job": {}}, HTTPException=HTTPError, os=os, json=json,
                   glob=glob, asyncio=asyncio, _strip_burned_captions=lambda _d, f: f)
-        import layout_ranges
+        import pipeline.layout_ranges as layout_ranges
         ns["layout_ranges"] = layout_ranges
         exec(compile(ast.Module(body=nodes, type_ignores=[]), "app.py", "exec"), ns)
         req = SimpleNamespace(job_id="job", clip_index=0, input_filename="clip.mp4",

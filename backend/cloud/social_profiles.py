@@ -10,7 +10,7 @@ import httpx
 from fastapi import APIRouter, Request, HTTPException
 
 from .config import settings
-from . import database
+from .database import session as db_session
 from .models import UploadPostProfile
 
 router = APIRouter()
@@ -53,7 +53,7 @@ async def _create_remote_profile(username: str):
 
 async def ensure_profile(user) -> str:
     """Return the user's Upload-Post profile username, creating it if needed."""
-    async with database.session() as s:
+    async with db_session() as s:
         prof = await s.get(UploadPostProfile, user.id)
         if prof:
             return prof.profile_username
@@ -61,7 +61,7 @@ async def ensure_profile(user) -> str:
     username = profile_username_for(user.id)
     await _create_remote_profile(username)
 
-    async with database.session() as s:
+    async with db_session() as s:
         async with s.begin():
             prof = await s.get(UploadPostProfile, user.id)  # re-check under txn
             if prof:

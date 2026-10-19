@@ -10,7 +10,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 
-from . import database
+from .database import session as db_session
 from .config import settings
 from .models import BrowserSession, PasswordAttempt, PasswordCredential, User
 
@@ -79,7 +79,7 @@ def validate_origin(request):
 async def rate_limit(email, request):
     ip = request.client.host if request.client else "unknown"
     email_key, ip_key = digest(email), digest(ip)
-    async with database.session() as session:
+    async with db_session() as session:
         async with session.begin():
             # Transaction-scoped locks serialize counters across workers.
             for key in sorted([email_key, ip_key]):
@@ -112,7 +112,7 @@ async def session_user_id(request, explicit_token=None):
     token = explicit_token or request.cookies.get(COOKIE)
     if not token or len(token) > 128:
         return None
-    async with database.session() as session:
+    async with db_session() as session:
         session_row = (await session.execute(select(BrowserSession).where(
             BrowserSession.token_hash == digest(token), BrowserSession.expires_at > now(),
         ))).scalar_one_or_none()
@@ -138,7 +138,7 @@ async def sign_up(payload: SignUp, request: Request, response: Response):
     await rate_limit(email, request)
     encoded = await asyncio.to_thread(password_hash, payload.password)
     try:
-        async with database.session() as session:
+        async with db_session() as session:
             async with session.begin():
                 # Never attach a password to an existing Google/magic-link user
                 # without proving ownership of that account.
@@ -160,7 +160,7 @@ async def sign_in(payload: SignIn, request: Request, response: Response):
     validate_origin(request)
     email = str(payload.email).strip().lower()
     await rate_limit(email, request)
-    async with database.session() as session:
+    async with db_session() as session:
         async with session.begin():
             row = (await session.execute(select(User, PasswordCredential).join(
                 PasswordCredential, PasswordCredential.user_id == User.id,
@@ -182,7 +182,7 @@ async def logout(request: Request, response: Response):
     cookie_token = request.cookies.get(COOKIE)
     tokens_to_revoke = [t for t in (bearer_token, cookie_token) if t]
     if tokens_to_revoke:
-        async with database.session() as session:
+        async with db_session() as session:
             async with session.begin():
                 for t in tokens_to_revoke:
                     await session.execute(delete(BrowserSession).where(BrowserSession.token_hash == digest(t)))

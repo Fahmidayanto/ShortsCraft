@@ -9,7 +9,7 @@ backend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."
 if backend_dir not in sys.path:
     sys.path.insert(0, backend_dir)
 
-from dynamic_captions import build_slime_drip_plan, render_slime_drip
+from pipeline.dynamic_captions import build_slime_drip_plan, render_slime_drip
 
 def main():
     job_dir = r"B:\Project AI video\ShortsCraft\backend\output\aee7265f-ef91-4d91-a64f-03bc925f91a0"

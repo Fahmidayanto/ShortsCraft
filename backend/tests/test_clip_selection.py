@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from clip_selection import (
+from pipeline.clip_selection import (
     build_semantic_units,
     quote_is_grounded,
     resolve_clip_boundaries,

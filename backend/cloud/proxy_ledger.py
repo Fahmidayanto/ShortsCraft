@@ -90,9 +90,9 @@ def describe_failures(route: Optional[dict], limit: int = 3) -> str:
 async def _persist(source: str, job_id: Optional[str], url_host: Optional[str],
                    route_label: Optional[str], paid_bytes: int, detail: Optional[dict]):
     try:
-        from . import database as _db
+        from .database import session as _db_session
         from .models import ProxyUsage
-        async with _db.session() as s:
+        async with _db_session() as s:
             s.add(ProxyUsage(source=source, job_id=job_id, url_host=url_host,
                              route=route_label, paid_bytes=int(paid_bytes or 0),
                              detail=detail))
@@ -104,7 +104,7 @@ async def _persist(source: str, job_id: Optional[str], url_host: Optional[str],
 async def _alert(line: str, nbytes: int):
     """Page the admin, folding events inside the cooldown into one message."""
     try:
-        from . import alerts
+        from .alerts import send_telegram
     except Exception:
         return
     async with _lock:
@@ -121,23 +121,37 @@ async def _alert(line: str, nbytes: int):
     head = ("💸 Paid proxy (DataImpulse) used"
             + (f": {count} events, {total / 1e6:.1f} MB in the last {ALERT_COOLDOWN_SECONDS // 60} min"
                if count > 1 else ""))
-    await alerts.send_telegram(head + "\n" + "\n".join(lines))
+    await send_telegram(head + "\n" + "\n".join(lines))
+
+
+async def pop_pending_alert_message() -> Optional[str]:
+    """Return formatted pending alert message if cooldown elapsed, else None."""
+    async with _lock:
+        if not _pending["count"] or time.time() - _pending["last_sent"] < ALERT_COOLDOWN_SECONDS:
+            return None
+        count, total = _pending["count"], _pending["bytes"]
+        lines = list(_pending["lines"])
+        _pending.update(count=0, bytes=0, lines=[], last_sent=time.time())
+    return f"💸 Paid proxy (DataImpulse) used: {count} events, {total / 1e6:.1f} MB\n" + "\n".join(lines)
 
 
 async def flush_alerts():
     """Send whatever the cooldown is still holding (called by a periodic tick)."""
-    async with _lock:
-        if not _pending["count"] or time.time() - _pending["last_sent"] < ALERT_COOLDOWN_SECONDS:
-            return
-        count, total = _pending["count"], _pending["bytes"]
-        lines = list(_pending["lines"])
-        _pending.update(count=0, bytes=0, lines=[], last_sent=time.time())
+    msg = await pop_pending_alert_message()
+    if not msg:
+        return
     try:
-        from . import alerts
-        await alerts.send_telegram(
-            f"💸 Paid proxy (DataImpulse) used: {count} events, {total / 1e6:.1f} MB\n" + "\n".join(lines))
+        from .alerts import send_telegram
+        await send_telegram(msg)
     except Exception:
         pass
+
+
+try:
+    from .alerts import register_pre_tick_hook as _register_pre_tick_hook
+    _register_pre_tick_hook(flush_alerts)
+except Exception:
+    pass
 
 
 async def paid_bytes_today() -> int:
@@ -147,11 +161,11 @@ async def paid_bytes_today() -> int:
         return _budget_cache["bytes"]
     try:
         from sqlalchemy import func, select
-        from . import database as _db
+        from .database import session as _db_session
         from .models import ProxyUsage
         day_start = _dt.datetime.now(_dt.timezone.utc).replace(hour=0, minute=0,
                                                                second=0, microsecond=0)
-        async with _db.session() as sess:
+        async with _db_session() as sess:
             total = (await sess.execute(
                 select(func.coalesce(func.sum(ProxyUsage.paid_bytes), 0))
                 .where(ProxyUsage.created_at >= day_start))).scalar_one()
@@ -178,8 +192,8 @@ async def budget_exceeded() -> bool:
     if _budget_alerted["day"] != day:
         _budget_alerted["day"] = day
         try:
-            from . import alerts
-            await alerts.send_telegram(
+            from .alerts import send_telegram
+            await send_telegram(
                 f"⛔ Paid proxy daily budget hit: {used / 1e6:.0f} MB of "
                 f"{DAILY_BUDGET_MB:.0f} MB used today. DataImpulse is disabled "
                 "until UTC midnight; jobs that need it will fail with a clear error. "
@@ -228,8 +242,8 @@ async def record_probe(event: dict):
 async def drain_probe_events():
     """Record every paid probe the metering module queued since the last call."""
     try:
-        from . import metering
-        events = metering.pop_paid_probe_events()
+        from .metering import pop_paid_probe_events
+        events = pop_paid_probe_events()
     except Exception:
         return
     for ev in events:

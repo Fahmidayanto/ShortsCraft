@@ -7,8 +7,8 @@ from unittest.mock import patch
 import httpx
 from pydantic import ValidationError
 
-import gemini_worker
-import llm_backend
+import services.gemini_worker as gemini_worker
+import services.llm_backend as llm_backend
 
 
 class LLMResponseTest(unittest.TestCase):

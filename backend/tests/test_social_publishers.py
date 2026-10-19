@@ -2,8 +2,8 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
-import social_oauth
-import social_publishers
+import services.social_oauth as social_oauth
+import services.social_publishers as social_publishers
 
 
 class TikTokPublishStatusTest(unittest.TestCase):

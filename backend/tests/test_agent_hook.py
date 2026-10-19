@@ -3,7 +3,7 @@ import os
 import shutil
 import tempfile
 import pytest
-import agent_hook
+from hooks import agent_hook
 
 
 def test_publish_and_override():

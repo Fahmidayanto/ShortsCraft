@@ -37,7 +37,9 @@ from pydantic import BaseModel
 from sqlalchemy import select, delete, func
 
 from .config import settings, DELETION_LOG_RETENTION_DAYS
-from . import database, email_policy, storage
+from .database import session as db_session
+from .email_policy import normalize_email
+from .storage import delete_prefix as storage_delete_prefix, user_prefix as storage_user_prefix
 from .models import (
     User, Subscription, CreditTopup, UsageLedger, MagicLinkToken,
     SignupAttribution, ApiKey, UploadPostProfile, UserVideo, ClipExpiryWarning,
@@ -90,7 +92,7 @@ def _now():
 
 def email_fingerprint(email: str) -> str:
     """The only trace of an address that outlives the account."""
-    return hashlib.sha256(email_policy.normalize_email(email).encode()).hexdigest()
+    return hashlib.sha256(normalize_email(email).encode()).hexdigest()
 
 
 async def _session_user(request: Request):
@@ -99,15 +101,11 @@ async def _session_user(request: Request):
     Same reasoning as key management in cloud/api_keys.py: a leaked ``osk_``
     token must not be able to destroy the account it was issued from.
     """
-    from . import api_keys
-    from .auth import get_current_user_required
-
-    auth = request.headers.get("Authorization", "")
-    if api_keys.looks_like_key(auth[7:].strip()) or api_keys.looks_like_key(
-            request.headers.get("X-API-Key", "")):
-        raise HTTPException(status_code=403, detail=(
-            "API keys cannot delete an account. Sign in to the dashboard."))
-    return await get_current_user_required(request)
+    from .auth import get_session_user_required
+    return await get_session_user_required(
+        request,
+        error_detail="API keys cannot delete an account. Sign in to the dashboard.",
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -122,7 +120,7 @@ async def _cancel_subscriptions(user_id) -> Optional[str]:
     """
     import stripe
 
-    async with database.session() as session:
+    async with db_session() as session:
         rows = list((await session.execute(
             select(Subscription).where(Subscription.user_id == user_id)
         )).scalars())
@@ -156,7 +154,7 @@ async def _delete_upload_post_profile(user_id):
 
     if not settings.managed_upload_post_key:
         return
-    async with database.session() as session:
+    async with db_session() as session:
         prof = await session.get(UploadPostProfile, user_id)
         if prof is None:
             return
@@ -190,7 +188,7 @@ async def _erase_rows(user_id, email, stripe_customer_id, plan, r2_deleted, reas
     reason. Postgres serialises the two DELETEs, so the loser sees rowcount 0
     and writes nothing.
     """
-    async with database.session() as session:
+    async with db_session() as session:
         async with session.begin():
             for model in USER_OWNED_TABLES:
                 await session.execute(
@@ -226,12 +224,12 @@ class DeleteAccountRequest(BaseModel):
 async def delete_account(payload: DeleteAccountRequest, request: Request):
     user = await _session_user(request)
 
-    if email_policy.normalize_email(payload.confirm_email) != \
-            email_policy.normalize_email(user.email):
+    if normalize_email(payload.confirm_email) != \
+            normalize_email(user.email):
         raise HTTPException(status_code=400, detail=(
             "That doesn't match the email on this account."))
 
-    async with database.session() as session:
+    async with db_session() as session:
         row = await session.get(User, user.id)
         if row is None:
             raise HTTPException(status_code=404, detail="Account not found.")
@@ -269,7 +267,7 @@ async def delete_account(payload: DeleteAccountRequest, request: Request):
     if settings.r2_configured:
         try:
             r2_deleted = await asyncio.to_thread(
-                storage.delete_prefix, storage.user_prefix(user.id))
+                storage_delete_prefix, storage_user_prefix(user.id))
         except Exception as e:
             print(f"⚠️  Account deletion aborted, R2 purge failed for {user.id}: {e}")
             raise HTTPException(status_code=502, detail=(
@@ -316,8 +314,8 @@ async def delete_account(payload: DeleteAccountRequest, request: Request):
         # cloud/analytics.py), and it expires those identifiers on its own
         # 13-month schedule — so this event adds no identity, it just makes the
         # one churn signal we cannot otherwise see countable.
-        from . import analytics
-        analytics.track("AccountDeleted", user_id=user.id, plan=plan)
+        from .analytics import track as track_event
+        track_event("AccountDeleted", user_id=user.id, plan=plan)
     except Exception:
         pass
     try:
@@ -345,7 +343,7 @@ async def purge_stale_deletion_records():
     retention sweeper.
     """
     cutoff = _now() - timedelta(days=DELETION_LOG_RETENTION_DAYS)
-    async with database.session() as session:
+    async with db_session() as session:
         async with session.begin():
             await session.execute(
                 delete(AccountDeletion).where(AccountDeletion.deleted_at < cutoff))

@@ -5,8 +5,8 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from dynamic_captions import build_dynamic_plan, video_canvas, write_dynamic_ass
-from ffmpeg_utils import escape_filter_value
+from pipeline.dynamic_captions import build_dynamic_plan, video_canvas, write_dynamic_ass
+from pipeline.ffmpeg_utils import escape_filter_value
 from test_dynamic_captions import transcript
 
 root = Path(__file__).resolve().parents[2]

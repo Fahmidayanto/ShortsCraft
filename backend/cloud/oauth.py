@@ -16,7 +16,8 @@ from starlette.responses import RedirectResponse
 from sqlalchemy import select
 
 from .config import settings
-from . import database, email_policy
+from .database import session as db_session
+from .email_policy import normalize_email
 from .models import User
 from .auth import issue_jwt
 
@@ -79,12 +80,12 @@ async def google_callback(request: Request):
         userinfo = await oauth.google.userinfo(token=token)
     # Normalize (Gmail dots / +tags) so a Google login and a magic-link account
     # for the same real inbox key to one account.
-    email = email_policy.normalize_email(userinfo.get("email") or "")
+    email = normalize_email(userinfo.get("email") or "")
     google_sub = userinfo.get("sub")
     if not email:
         return RedirectResponse(f"{settings.frontend_url}/#/auth/callback?error=noemail")
 
-    async with database.session() as session:
+    async with db_session() as session:
         async with session.begin():
             user = (await session.execute(
                 select(User).where(User.google_sub == google_sub)

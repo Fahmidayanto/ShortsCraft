@@ -7,7 +7,7 @@ backend_dir = Path(__file__).resolve().parents[1]
 if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
-from dynamic_captions import build_neon_scribble_plan
+from pipeline.dynamic_captions import build_neon_scribble_plan
 
 
 def make_sample_transcript(num_phrases=5):

@@ -16,8 +16,12 @@ from fastapi import APIRouter, Request, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from .config import settings, PLAN_MINUTES, TRIAL_DAYS, SUBSCRIPTION_LOOKUP_KEYS, TOPUP_LOOKUP_KEYS
-from . import analytics, config, database
+from .config import (
+    settings, PLAN_MINUTES, TRIAL_DAYS, SUBSCRIPTION_LOOKUP_KEYS,
+    TOPUP_LOOKUP_KEYS, CHECKOUT_BLOCKING_STATES,
+)
+from .analytics import track_revenue, acquisition_properties as get_acquisition_properties
+from .database import session as db_session
 from .models import User, Subscription, CreditTopup, StripeEvent, SignupAttribution
 from .auth import get_current_user_required
 
@@ -91,7 +95,7 @@ def plan_info_for_price(price_id: str):
 # Customer helper
 # --------------------------------------------------------------------------- #
 async def ensure_stripe_customer(user_id, email) -> str:
-    async with database.session() as s:
+    async with db_session() as s:
         async with s.begin():
             u = await s.get(User, user_id)
             if u.stripe_customer_id:
@@ -105,7 +109,7 @@ async def ensure_stripe_customer(user_id, email) -> str:
 
 async def _blocking_sub_status(user_id):
     """Return the status of a subscription that must block a new checkout, else None."""
-    async with database.session() as s:
+    async with db_session() as s:
         sub = (await s.execute(
             select(Subscription).where(Subscription.user_id == user_id)
         )).scalar_one_or_none()
@@ -120,7 +124,7 @@ async def _blocking_sub_status(user_id):
     # it only stops the retry, exactly when the user is most willing to pay.
     # Terminal states (canceled, incomplete_expired) do NOT block. Free-plan
     # users have no Subscription row at all, so their upgrade checkout passes.
-    return sub.status if (sub and sub.status in config.CHECKOUT_BLOCKING_STATES) else None
+    return sub.status if (sub and sub.status in CHECKOUT_BLOCKING_STATES) else None
 
 
 # --------------------------------------------------------------------------- #
@@ -228,7 +232,7 @@ async def end_trial(request: Request):
     activate their plan right away. The subscription webhook flips status→active
     (and thus the full ``minutes_per_period`` allowance) once Stripe confirms."""
     user = await get_current_user_required(request)
-    async with database.session() as session:
+    async with db_session() as session:
         sub = (await session.execute(
             select(Subscription).where(Subscription.user_id == user.id)
         )).scalar_one_or_none()
@@ -311,7 +315,7 @@ async def list_invoices(request: Request):
     user = await get_current_user_required(request)
     if not settings.agentledger_api_key:
         raise HTTPException(status_code=503, detail="Billing backend not configured")
-    async with database.session() as session:
+    async with db_session() as session:
         u = await session.get(User, user.id)
         customer_id = u.stripe_customer_id if u else None
     if not customer_id:
@@ -348,13 +352,13 @@ async def stripe_webhook(request: Request):
         raise HTTPException(status_code=400, detail="Invalid signature")
 
     # Dedupe: if we've already recorded this event, ack and skip.
-    async with database.session() as s:
+    async with db_session() as s:
         if await s.get(StripeEvent, event["id"]):
             return {"ok": True, "dedup": True}
 
     await handle_event(event)
 
-    async with database.session() as s:
+    async with db_session() as s:
         async with s.begin():
             from sqlalchemy.dialects.postgresql import insert as pg_insert
             await s.execute(pg_insert(StripeEvent).values(
@@ -399,7 +403,7 @@ async def _apply_topup(session_obj: dict):
         return
     buyer_email = None
     acquisition = {}
-    async with database.session() as s:
+    async with db_session() as s:
         async with s.begin():
             existing = (await s.execute(
                 select(CreditTopup).where(CreditTopup.stripe_session_id == session_id)
@@ -443,7 +447,7 @@ async def _apply_topup(session_obj: dict):
         f"{buyer_email or 'A user'} bought +{minutes} minutes.",
     )
     # Mirror the sale into OpenPanel, on the same profile the browser identifies.
-    analytics.track_revenue(
+    track_revenue(
         user_id, total, session_obj.get("currency"),
         type="topup", source="shortscraft", minutes=minutes,
         stripe_session_id=session_id, email=buyer_email, **acquisition,
@@ -488,7 +492,7 @@ async def _upsert_subscription(sub_obj: dict, event_created: datetime):
     interval = info["interval"]
     minutes = PLAN_MINUTES[plan]
 
-    async with database.session() as s:
+    async with db_session() as s:
         async with s.begin():
             user_id = await _user_id_for_customer(s, sub_obj.get("customer"))
             if not user_id:
@@ -569,7 +573,7 @@ async def _upsert_subscription(sub_obj: dict, event_created: datetime):
 
 
 async def _set_subscription_status(sub_obj: dict, status: str, event_created: datetime):
-    async with database.session() as s:
+    async with db_session() as s:
         async with s.begin():
             row = (await s.execute(
                 select(Subscription).where(
@@ -606,7 +610,7 @@ async def _notify_invoice_paid(invoice_obj: dict):
     }.get(reason, reason or "payment")
 
     email = None
-    async with database.session() as s:
+    async with db_session() as s:
         cust = invoice_obj.get("customer")
         if cust:
             email = (await s.execute(
@@ -645,7 +649,7 @@ async def _acquisition_properties(session, user_id) -> dict:
         row = await session.get(SignupAttribution, user_id)
     except Exception:
         row = None
-    return analytics.acquisition_properties(row)
+    return get_acquisition_properties(row)
 
 
 async def _track_invoice_revenue(invoice_obj: dict):
@@ -658,7 +662,7 @@ async def _track_invoice_revenue(invoice_obj: dict):
     cust = invoice_obj.get("customer")
     if not cust:
         return
-    async with database.session() as s:
+    async with db_session() as s:
         user = (await s.execute(
             select(User.id, User.email).where(User.stripe_customer_id == cust)
         )).first()
@@ -677,7 +681,7 @@ async def _track_invoice_revenue(invoice_obj: dict):
                 plan, interval = sub
         acquisition = await _acquisition_properties(s, user_id)
     reason = invoice_obj.get("billing_reason") or ""
-    analytics.track_revenue(
+    track_revenue(
         user_id, amount, invoice_obj.get("currency"),
         type=_INVOICE_REVENUE_TYPE.get(reason, "other"), source="shortscraft",
         plan=plan, interval=interval, billing_reason=reason or None,
@@ -700,7 +704,7 @@ async def _track_refund(charge_obj: dict):
     cust = charge_obj.get("customer")
     if not cust:
         return
-    async with database.session() as s:
+    async with db_session() as s:
         user = (await s.execute(
             select(User.id, User.email).where(User.stripe_customer_id == cust)
         )).first()
@@ -708,7 +712,7 @@ async def _track_refund(charge_obj: dict):
             return
         user_id, email = user
         acquisition = await _acquisition_properties(s, user_id)
-    analytics.track_revenue(
+    track_revenue(
         user_id, -amount, charge_obj.get("currency"),
         type="refund", source="shortscraft",
         stripe_charge_id=charge_obj.get("id"), email=email, **acquisition,
