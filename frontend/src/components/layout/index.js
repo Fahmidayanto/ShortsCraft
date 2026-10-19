@@ -7,6 +7,7 @@ export { default as HistoryTab } from './HistoryTab';
 export { default as KeyInput } from './KeyInput';
 export { default as McpConnectCard } from './McpConnectCard';
 export { default as NordicDashboard } from './NordicDashboard';
+export { default as NotificationMenu } from './NotificationMenu';
 export { default as PricingPage } from './PricingPage';
 export { default as PricingSection } from './PricingSection';
 export { default as ProfileMenu } from './ProfileMenu';

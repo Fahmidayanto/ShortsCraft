@@ -15,11 +15,11 @@
  * `/alternatives/opus-clip` without any server config change.
  */
 
-import { SITE } from './seo/data.js'
-import { buildPages, relatedFor } from './seo/pages.js'
-import { legalPages } from './seo/legal.js'
-import { renderPage } from './seo/render.js'
-import { LANDING_FALLBACK } from './seo/landing-fallback.js'
+import { SITE } from './data.js'
+import { buildPages, relatedFor } from './pages.js'
+import { legalPages } from './legal.js'
+import { renderPage } from './render.js'
+import { LANDING_FALLBACK } from './landing-fallback.js'
 
 const sitemapXml = (pages) => {
   const url = (loc, priority, changefreq) =>

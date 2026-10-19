@@ -1,36 +1,37 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Upload, Sparkles, Youtube, Instagram, Share2, ChevronDown, Check, Activity, LayoutDashboard, Settings, Plus, History, X, Terminal, Shield, LayoutGrid, Image, Globe, Calendar, AlertTriangle, KeyRound, Bot, Users, Smartphone, ExternalLink, Copy, CheckCircle2, Mail, Loader2, Download, Menu, Lock, Scissors, Bell, CreditCard, ChevronRight, Folder, Zap, PanelLeft, PanelLeftClose, Square, RefreshCw, Home, BarChart3 } from 'lucide-react';
-import KeyInput from './components/KeyInput';
-import MediaInput from './components/MediaInput';
-import ClipGeneratorStudio from './components/ClipGeneratorStudio';
-import StudioClip from './components/StudioClip';
-import NordicDashboard from './components/NordicDashboard';
+import {
+  KeyInput,
+  MediaInput,
+  ClipGeneratorStudio,
+  StudioClip,
+  NordicDashboard,
+  McpConnectCard,
+  ResultCard,
+  ProcessingAnimation,
+  ThumbnailStudio,
+  SaaShortsTab,
+  UGCGallery,
+  ScheduleWeekModal,
+  ClipEditor,
+  ReframeEditor,
+  UsageMeter,
+  TopUpModal,
+  StarBanner,
+  PlanChoiceModal,
+  ClipTutorial,
+  TrialUpgradeModal,
+  LoginModal,
+  TrialGate,
+  AdvancedBanner,
+  HistoryTab,
+  CalendarView,
+  SocialAccountsView,
+  AnalyticsView,
+  ProfileMenu,
+  NotificationMenu,
+} from './components';
 import KineticGrid from './components/ui/KineticGrid';
-import McpConnectCard from './components/McpConnectCard';
-import ResultCard from './components/ResultCard';
-import ProcessingAnimation from './components/ProcessingAnimation';
-// import Gallery from './components/Gallery';
-import ThumbnailStudio from './components/ThumbnailStudio';
-import SaaShortsTab from './components/SaaShortsTab';
-import UGCGallery from './components/UGCGallery';
-import ScheduleWeekModal from './components/ScheduleWeekModal';
-import ClipEditor from './components/ClipEditor';
-import ReframeEditor from './components/ReframeEditor';
-import UsageMeter from './components/UsageMeter';
-import TopUpModal from './components/TopUpModal';
-import StarBanner from './components/StarBanner';
-import PlanChoiceModal from './components/PlanChoiceModal';
-import ClipTutorial from './components/ClipTutorial';
-import TrialUpgradeModal from './components/TrialUpgradeModal';
-import LoginModal from './components/LoginModal';
-import TrialGate from './components/TrialGate';
-import AdvancedBanner from './components/AdvancedBanner';
-import HistoryTab from './components/HistoryTab';
-import CalendarView from './components/CalendarView';
-import SocialAccountsView from './components/SocialAccountsView';
-import AnalyticsView from './components/AnalyticsView';
-import ProfileMenu from './components/ProfileMenu';
-import NotificationMenu from './components/NotificationMenu';
 import Modal from './components/ui/Modal';
 import CustomSelect from './components/ui/CustomSelect';
 import PageTransition from './components/ui/PageTransition';

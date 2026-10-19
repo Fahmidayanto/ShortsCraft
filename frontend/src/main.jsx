@@ -6,11 +6,13 @@ import Landing from './Landing.jsx'
 import Legal from './Legal.jsx'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { capture as captureAttribution } from './lib/attribution'
-import PricingPage from './components/PricingPage'
-import AccountPage from './components/AccountPage'
-import LoginModal from './components/LoginModal'
-import OAuthConsent from './components/OAuthConsent'
-import AuthPage from './components/AuthPage'
+import {
+  PricingPage,
+  AccountPage,
+  LoginModal,
+  OAuthConsent,
+  AuthPage,
+} from './components'
 import ErrorBoundary from './components/ui/ErrorBoundary'
 
 function PageShell({ title, children }) {

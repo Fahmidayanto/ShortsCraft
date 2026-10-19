@@ -1,6 +1,6 @@
 import React from 'react';
 import { Sparkles, Zap, Globe, FileVideo, Subtitles, Youtube, Instagram, Shield, Github, ArrowRight, Check, ChevronDown, Monitor, Cpu, Languages, Type, Upload, Scissors, Link2, Bot } from 'lucide-react';
-import PricingSection from './components/PricingSection';
+import { PricingSection } from './components';
 import { useAuth } from './contexts/AuthContext';
 import './landing.css';
 

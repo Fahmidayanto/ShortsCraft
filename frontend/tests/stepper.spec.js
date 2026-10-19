@@ -4,7 +4,7 @@ import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const protoUrl = `file:///${path.join(__dirname, 'public', 'pipeline_progress_prototype.html').replace(/\\/g, '/')}`;
+const protoUrl = `file:///${path.join(__dirname, '..', 'public', 'demo', 'pipeline_progress_prototype.html').replace(/\\/g, '/')}`;
 
 test.describe('6-Stage Branched Stepper Dynamic Verification', () => {
 
@@ -177,7 +177,7 @@ test.describe('6-Stage Branched Stepper Dynamic Verification', () => {
     }
 
     // 4. Capture screenshot of 8-clip branched pipeline
-    await page.screenshot({ path: path.join(__dirname, 'stepper_8clips_verified.png') });
+    await page.screenshot({ path: path.join(__dirname, '..', 'test-results', 'stepper_8clips_verified.png') });
   });
 
   test('Verify 6-clip dynamic layout', async ({ page }) => {
@@ -196,6 +196,6 @@ test.describe('6-Stage Branched Stepper Dynamic Verification', () => {
     const paths = page.locator('#p4-branch-svg path');
     await expect(paths).toHaveCount(6);
 
-    await page.screenshot({ path: path.join(__dirname, 'stepper_6clips_verified.png') });
+    await page.screenshot({ path: path.join(__dirname, '..', 'test-results', 'stepper_6clips_verified.png') });
   });
 });
