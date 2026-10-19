@@ -1,0 +1,11 @@
+# Default search ignore for ShortsCraft root to prevent query drift
+# Explicit file reads or targeted paths into postiz-app/ remain fully supported.
+postiz-app/
+output/
+uploads/
+Download/
+scratch/
+.pytest_cache/
+.cache/
+graphify-out/cache/
+

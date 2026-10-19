@@ -1,0 +1,10 @@
+# Ripgrep ignore for ShortsCraft root to prevent query drift
+postiz-app/
+output/
+uploads/
+Download/
+scratch/
+.pytest_cache/
+.cache/
+graphify-out/cache/
+
