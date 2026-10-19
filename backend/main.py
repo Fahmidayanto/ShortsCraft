@@ -1051,7 +1051,7 @@ def finalize_clip_passthrough(input_video, final_output_video):
 
 
 def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=None,
-                      side_punch_ranges=None):
+                      side_punch_ranges=None, hook_config=None):
     """Burn the default caption style onto a finished clip.
 
     ``split_ranges``: (start, end) stretches, in clip seconds, rendered with
@@ -1126,13 +1126,17 @@ def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=
                 highlight_color=style["highlight_color"], effect=style["effect"],
                 base_opacity=style["base_opacity"], uppercase=style["uppercase"],
                 video_path=clip_path,
-                video_output_path=remotion_out)
+                video_output_path=remotion_out,
+                hook_config=hook_config)
         if not success:
             print("   ℹ️ No words in range — clip ships without captions.")
             return None
 
         if success == "remotion":
-            print(f"   💬 Captions rendered via Remotion 3D: {os.path.basename(out_path)}")
+            if hook_config:
+                print(f"   💬 Captions & Hook rendered via Remotion 3D: {os.path.basename(out_path)}")
+            else:
+                print(f"   💬 Captions rendered via Remotion 3D: {os.path.basename(out_path)}")
             return out_path
 
         _subs.burn_subtitles(
@@ -2406,15 +2410,51 @@ if __name__ == '__main__':
                     # and title from three of its frames BEFORE burning them.
                     if success and hook_grounding.wanted(clip['layout_ranges'], end - start):
                         hook_grounding.reground(clip_final_path, clip, transcript, start, end)
+
+                    import subtitles as _subs
+                    caption_style = _subs.get_caption_style(os.environ.get("CAPTION_PRESET"))
+                    is_remotion_preset = (
+                        os.environ.get("AUTO_CAPTIONS", "1").strip() != "0"
+                        and caption_style.get("effect") in (
+                            "multi_style", "cinematic_split", "beveled_cutout", "slime_drip", "neon_scribble"
+                        )
+                    )
+
+                    hook_config = None
                     if success and os.environ.get("AUTO_HOOK") == "1":
-                        hooked = auto_hook_clip(clip_final_path, clip)
-                        if hooked:
-                            deliver_path, clip['auto_hook'] = hooked
+                        raw_text = (clip.get('viral_hook_text') or '').strip()
+                        if raw_text:
+                            from hooks import normalize_hook_headline, HOOK_STYLES
+                            norm_text = normalize_hook_headline(raw_text)
+                            if norm_text:
+                                clip['viral_hook_text'] = norm_text
+                                h_style = os.environ.get("AUTO_HOOK_STYLE", "classic")
+                                if h_style not in HOOK_STYLES:
+                                    h_style = "classic"
+                                try:
+                                    h_sec = float(os.environ.get("AUTO_HOOK_SECONDS", "5"))
+                                except ValueError:
+                                    h_sec = 5.0
+
+                                if is_remotion_preset:
+                                    hook_config = {
+                                        "text": norm_text,
+                                        "style": h_style,
+                                        "position": "top",
+                                        "duration_seconds": h_sec,
+                                    }
+                                    clip['auto_hook'] = hook_config
+                                    print(f"   🪝 Hook staged for Remotion composite ({h_style}, {h_sec:g}s): {norm_text}")
+                                else:
+                                    hooked = auto_hook_clip(clip_final_path, clip)
+                                    if hooked:
+                                        deliver_path, clip['auto_hook'] = hooked
                     if success:
                         captioned = auto_caption_clip(
                             deliver_path, transcript, start, end,
                             split_ranges=_layouts.split_ranges(clip['layout_ranges']),
-                            side_punch_ranges=_layouts.side_punch_zones(clip['layout_ranges']))
+                            side_punch_ranges=_layouts.side_punch_zones(clip['layout_ranges']),
+                            hook_config=hook_config)
                         print(f"   ✅ Clip {i+1} ready: {clip_final_path}")
                         # Hand the API the file to actually serve for this clip.
                         # Without it the status poller guesses the clean reframe

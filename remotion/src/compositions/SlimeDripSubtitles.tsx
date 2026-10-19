@@ -50,10 +50,10 @@ export const SlimeDripSubtitles: React.FC<{ plan: DynamicCaptionPlan }> = ({
         <defs>
           <filter
             id="slime-core-erode"
-            x="-30%"
-            y="-30%"
-            width="160%"
-            height="160%"
+            x="-50%"
+            y="-50%"
+            width="200%"
+            height="200%"
           >
             <feMorphology
               in="SourceGraphic"

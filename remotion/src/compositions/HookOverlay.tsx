@@ -21,7 +21,7 @@ const SIZE_SCALE: Record<string, number> = {
 };
 
 const POSITION_STYLE: Record<string, React.CSSProperties> = {
-  top: { top: "18%", bottom: "auto" },
+  top: { top: "7%", bottom: "auto" },
   center: { top: "50%", bottom: "auto", transform: "translateY(-50%)" },
   bottom: { top: "68%", bottom: "auto" },
 };
@@ -123,7 +123,11 @@ const HookBox: React.FC<HookBoxProps> = ({ config, displayFrames }) => {
     });
   }
 
-  const positionStyle = POSITION_STYLE[config.position] ?? POSITION_STYLE.top;
+  const basePositionStyle = POSITION_STYLE[config.position] ?? POSITION_STYLE.top;
+  const positionStyle: React.CSSProperties = {
+    ...basePositionStyle,
+    ...(config.topPercent !== undefined ? { top: `${config.topPercent}%` } : {}),
+  };
   const look = HOOK_LOOKS[config.style ?? "classic"] ?? HOOK_LOOKS.classic;
 
   // Base font size: 5% of 1080 width (matches hooks.py logic)

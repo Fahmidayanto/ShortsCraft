@@ -35,6 +35,7 @@ interface CutoutWordProps {
   index: number;
   currentFrame: number;
   fps: number;
+  isAbsoluteCoords?: boolean;
 }
 
 const CutoutWord: React.FC<CutoutWordProps> = ({
@@ -42,6 +43,7 @@ const CutoutWord: React.FC<CutoutWordProps> = ({
   index,
   currentFrame,
   fps,
+  isAbsoluteCoords,
 }) => {
   const startFrame = (word.startMs / 1000) * fps;
   const elapsed = currentFrame - startFrame;
@@ -109,7 +111,9 @@ const CutoutWord: React.FC<CutoutWordProps> = ({
         textShadow,
         opacity,
         transformOrigin: "center center",
-        transform: `scale(${scale}) rotate(${rotation}deg)`,
+        transform: isAbsoluteCoords
+          ? `translate(-50%, -50%) scale(${scale}) rotate(${rotation}deg)`
+          : `scale(${scale}) rotate(${rotation}deg)`,
       }}
     >
       {word.text.toLowerCase()}
@@ -177,6 +181,7 @@ export const BeveledCutoutSubtitles: React.FC<{ plan: DynamicCaptionPlan }> = ({
             index={idx}
             currentFrame={frame}
             fps={fps}
+            isAbsoluteCoords={isAbsoluteCoords}
           />
         ))}
       </div>

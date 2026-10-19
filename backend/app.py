@@ -3484,13 +3484,17 @@ def _locate_source(job_id: str):
                 name = json.load(f).get('source_video')
             if name:
                 candidate = os.path.join(OUTPUT_DIR, job_id, os.path.basename(name))
-                if os.path.exists(candidate):
+                if os.path.exists(candidate) and os.path.getsize(candidate) > 1024:
                     return candidate
         job_dir = os.path.join(OUTPUT_DIR, job_id)
         if os.path.isdir(job_dir):
             for f in os.listdir(job_dir):
-                if f.endswith('.mp4') and not f.startswith('clip_') and not f.startswith('subtitled_') and not f.startswith('hook_'):
-                    return os.path.join(job_dir, f)
+                if f.endswith('.mp4') and not f.startswith(('clip_', 'subtitled_', 'hook_', 'temp_', 'thumb_', 'recut_', 'edited_')):
+                    if re.search(r'\.f\d+\.mp4$', f, re.IGNORECASE) or f.endswith(('.part', '.temp.mp4')):
+                        continue
+                    candidate = os.path.join(job_dir, f)
+                    if os.path.isfile(candidate) and os.path.getsize(candidate) > 1024:
+                        return candidate
     except Exception:
         pass
     return None
@@ -3667,7 +3671,12 @@ async def get_source_url(job_id: str, request: Request):
             raise HTTPException(status_code=404, detail="Source not found")
     else:
         await _assert_job_owner(request, record)
-    return {"url": _signed_source_url(job_id)}
+
+    source_path = _locate_source(job_id)
+    if not source_path:
+        return {"url": None, "ready": False}
+
+    return {"url": _signed_source_url(job_id), "ready": True}
 
 
 @app.get("/api/source/{job_id}")
@@ -5610,8 +5619,12 @@ async def add_subtitles(req: SubtitleRequest, request: Request):
             success = await loop.run_in_executor(None, run_transcribe_srt)
         elif is_karaoke:
             remotion_out = output_path if req.effect in ("multi_style", "cinematic_split", "beveled_cutout", "slime_drip", "neon_scribble") else None
+            clip_hook = clip_data.get('auto_hook') or clip_data.get('hook')
+            is_already_hooked = filename.startswith("hooked_")
+            hook_to_pass = None if is_already_hooked else clip_hook
             success = generate_ass(sub_transcript, sub_start, sub_end, srt_path,
                                    video_path=input_path, video_output_path=remotion_out,
+                                   hook_config=hook_to_pass,
                                    **karaoke_opts)
         else:
             success = generate_srt(sub_transcript, sub_start, sub_end, srt_path)

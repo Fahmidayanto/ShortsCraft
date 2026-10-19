@@ -1,8 +1,28 @@
+import fs from "node:fs";
+import path from "node:path";
 import express from "express";
 import { v4 as uuidv4 } from "uuid";
 import { z } from "zod";
 import { initBundle } from "./bundle.js";
 import { executeRender } from "./render-worker.js";
+
+// Auto-load .env from parent directories if not already provided by container/environment
+const envCandidates = [
+  path.resolve(import.meta.dirname, "../.env"),
+  path.resolve(import.meta.dirname, "../../backend/.env"),
+  path.resolve(import.meta.dirname, "../../.env"),
+];
+for (const envFile of envCandidates) {
+  if (fs.existsSync(envFile)) {
+    try {
+      if (typeof (process as any).loadEnvFile === "function") {
+        (process as any).loadEnvFile(envFile);
+        console.log(`[server] Loaded env from: ${envFile}`);
+        break;
+      }
+    } catch {}
+  }
+}
 
 // --- Render status types ---
 
@@ -21,11 +41,27 @@ export interface RenderJob {
 // In-memory render job map
 export const renderJobs = new Map<string, RenderJob>();
 
+// Concurrency queue management (default max 2 parallel renders)
+const MAX_CONCURRENT_RENDERS = parseInt(process.env.REMOTION_MAX_CONCURRENT || "2", 10);
+let activeRenders = 0;
+const renderQueue: Array<() => void> = [];
+
+function pumpRenderQueue(): void {
+  while (activeRenders < MAX_CONCURRENT_RENDERS && renderQueue.length > 0) {
+    const nextTask = renderQueue.shift();
+    if (nextTask) {
+      activeRenders++;
+      nextTask();
+    }
+  }
+}
+
 // --- Request validation schema ---
 
 const renderRequestSchema = z.object({
   jobId: z.string().min(1),
   clipIndex: z.number().int().min(0),
+  concurrency: z.union([z.number(), z.string()]).optional(),
   props: z.object({
     videoUrl: z.string(),
     durationInFrames: z.number().int().positive(),
@@ -37,9 +73,6 @@ const renderRequestSchema = z.object({
     effects: z.any().nullable().optional(),
   }),
 });
-
-import fs from "node:fs";
-import path from "node:path";
 
 // --- Express app ---
 
@@ -82,7 +115,7 @@ app.post("/render", (req, res) => {
     return;
   }
 
-  const { jobId, clipIndex, props } = parsed.data;
+  const { jobId, clipIndex, concurrency, props } = parsed.data;
   const renderId = uuidv4();
 
   const job: RenderJob = {
@@ -96,7 +129,7 @@ app.post("/render", (req, res) => {
   renderJobs.set(renderId, job);
 
   console.log(
-    `[render] Queued render ${renderId} for job=${jobId} clip=${clipIndex}`
+    `[render] Queued render ${renderId} for job=${jobId} clip=${clipIndex} concurrency=${concurrency ?? "default"}`
   );
 
   // Resolve video URL: convert frontend/backend URLs to renderer's own static server
@@ -108,30 +141,48 @@ app.post("/render", (req, res) => {
     console.log(`[render] Resolved video URL: ${props.videoUrl} -> ${resolvedVideoUrl}`);
   }
 
-  // Fire and forget - render runs in background
-  executeRender({
-    renderId,
-    jobId,
-    clipIndex,
-    props: {
-      videoUrl: resolvedVideoUrl,
-      durationInFrames: props.durationInFrames,
-      fps: props.fps,
-      width: props.width,
-      height: props.height,
-      subtitles: props.subtitles ?? null,
-      hook: props.hook ?? null,
-      effects: props.effects ?? null,
-    },
-  }).catch((err) => {
-    console.error(`[render] Unhandled error for ${renderId}:`, err);
-    const existingJob = renderJobs.get(renderId);
-    if (existingJob) {
-      existingJob.status = "error";
-      existingJob.error =
-        err instanceof Error ? err.message : "Unknown error";
-    }
-  });
+  // Queue-aware dispatch - execute immediately or queue if active limit reached
+  const runRender = () => {
+    executeRender({
+      renderId,
+      jobId,
+      clipIndex,
+      concurrency,
+      props: {
+        videoUrl: resolvedVideoUrl,
+        durationInFrames: props.durationInFrames,
+        fps: props.fps,
+        width: props.width,
+        height: props.height,
+        subtitles: props.subtitles ?? null,
+        hook: props.hook ?? null,
+        effects: props.effects ?? null,
+      },
+    }).catch((err) => {
+      console.error(`[render] Unhandled error for ${renderId}:`, err);
+      const existingJob = renderJobs.get(renderId);
+      if (existingJob) {
+        existingJob.status = "error";
+        existingJob.error =
+          err instanceof Error ? err.message : "Unknown error";
+      }
+    }).finally(() => {
+      activeRenders--;
+      console.log(`[render] Finished render ${renderId}. Active: ${activeRenders}, Queued: ${renderQueue.length}`);
+      pumpRenderQueue();
+    });
+  };
+
+  if (activeRenders < MAX_CONCURRENT_RENDERS) {
+    activeRenders++;
+    console.log(`[render] Starting render immediately: ${renderId} (Active: ${activeRenders}/${MAX_CONCURRENT_RENDERS})`);
+    runRender();
+  } else {
+    console.log(
+      `[render] Concurrency limit reached (${activeRenders}/${MAX_CONCURRENT_RENDERS}). Queuing render ${renderId} (Queue length: ${renderQueue.length + 1})`
+    );
+    renderQueue.push(runRender);
+  }
 
   res.status(202).json({ renderId, status: "queued" });
 });

@@ -106,6 +106,7 @@ export interface HookConfig {
   entranceAnimation: HookEntrance;
   displayDurationSec: number;
   style?: HookStyle;
+  topPercent?: number;
 }
 
 // --- Effects config ---
@@ -226,6 +227,10 @@ export const hookConfigSchema = z.object({
   size: z.enum(["S", "M", "L"]),
   entranceAnimation: z.enum(["spring", "fade", "slide-up", "none"]),
   displayDurationSec: z.number().positive(),
+  style: z
+    .enum(["classic", "dark", "yellow", "red", "outline", "outline_yellow"])
+    .default("classic"),
+  topPercent: z.number().optional(),
 });
 
 export const effectSegmentSchema = z.object({

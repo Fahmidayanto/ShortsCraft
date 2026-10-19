@@ -76,7 +76,105 @@ def video_canvas(video_path):
     return int(stream["width"]), int(stream["height"])
 
 
-def render_multi_style(video_path, plan, output_path, timeout=1800):
+def _extract_clip_index(video_path: str) -> int:
+    import re
+    match = re.search(r"clip_(\d+)", os.path.basename(video_path))
+    if match:
+        try:
+            return max(0, int(match.group(1)) - 1)
+        except (ValueError, TypeError):
+            pass
+    return 0
+
+
+def _format_remotion_hook(hook_config, video_path=None, height=1920):
+    """Normalize hook_config for Remotion HookOverlay component."""
+    if not hook_config:
+        return None
+
+    try:
+        from hooks import detect_head_safe_boundary
+    except ImportError:
+        detect_head_safe_boundary = None
+
+    if isinstance(hook_config, str):
+        text = hook_config.strip()
+        if not text:
+            return None
+        top_pct = 7.0
+        if video_path and detect_head_safe_boundary:
+            min_head_y = detect_head_safe_boundary(video_path, height=height)
+            if min_head_y is not None:
+                top_pct = max(4.0, min(8.0, ((min_head_y - 140) / height) * 100.0))
+        return {
+            "text": text,
+            "position": "top",
+            "size": "M",
+            "entranceAnimation": "spring",
+            "displayDurationSec": 5.0,
+            "style": "classic",
+            "topPercent": round(top_pct, 1),
+        }
+    if isinstance(hook_config, dict):
+        text = hook_config.get("text") or hook_config.get("viral_hook_text") or hook_config.get("title") or ""
+        text = str(text).strip()
+        if not text:
+            return None
+
+        pos = hook_config.get("position", "top")
+        if pos not in ("top", "center", "bottom"):
+            pos = "top"
+
+        size = hook_config.get("size", "M")
+        if size not in ("S", "M", "L"):
+            size = "M"
+
+        anim = hook_config.get("entranceAnimation") or hook_config.get("animation") or "spring"
+        if anim not in ("spring", "fade", "slide-up", "none"):
+            anim = "spring"
+
+        dur = hook_config.get("displayDurationSec") or hook_config.get("duration_seconds") or 5.0
+        try:
+            dur = float(dur)
+            if dur <= 0:
+                dur = 5.0
+        except (ValueError, TypeError):
+            dur = 5.0
+
+        style = hook_config.get("style", "classic")
+        if style not in ("classic", "dark", "yellow", "red", "outline", "outline_yellow"):
+            style = "classic"
+
+        res = {
+            "text": text,
+            "position": pos,
+            "size": size,
+            "entranceAnimation": anim,
+            "displayDurationSec": dur,
+            "style": style,
+        }
+
+        if pos == "top":
+            if hook_config.get("topPercent") is not None:
+                try:
+                    res["topPercent"] = round(float(hook_config["topPercent"]), 1)
+                except (ValueError, TypeError):
+                    res["topPercent"] = 7.0
+            elif video_path and detect_head_safe_boundary:
+                min_head_y = detect_head_safe_boundary(video_path, height=height)
+                if min_head_y is not None:
+                    calc_top = max(4.0, min(8.0, ((min_head_y - 140) / height) * 100.0))
+                    res["topPercent"] = round(calc_top, 1)
+                else:
+                    res["topPercent"] = 7.0
+            else:
+                res["topPercent"] = 7.0
+
+        return res
+    return None
+
+
+def render_multi_style(video_path, plan, output_path, timeout=1800, hook_config=None):
     """Render the richer multi-style plan through the existing Remotion service."""
     from urllib.parse import quote
     from urllib.request import Request, urlopen
@@ -105,7 +203,7 @@ def render_multi_style(video_path, plan, output_path, timeout=1800):
     video_url = f"{service}/output/{quote(job_id)}/{quote(os.path.basename(video_path))}"
     payload = {
         "jobId": job_id,
-        "clipIndex": 0,
+        "clipIndex": _extract_clip_index(video_path),
         "concurrency": os.environ.get("REMOTION_CONCURRENCY", "100%"),
         "props": {
             "videoUrl": video_url,
@@ -124,7 +222,7 @@ def render_multi_style(video_path, plan, output_path, timeout=1800):
                     "bgColor": "#000000", "bgOpacity": 0, "animation": "pop",
                 },
             },
-            "hook": None,
+            "hook": _format_remotion_hook(hook_config, video_path=video_path, height=int(stream["height"])),
             "effects": None,
         },
     }
@@ -297,6 +395,101 @@ def _evaluate_body_collision(cap, mid_sec, width, height, proposed_side, alignme
         pass
 
     return (proposed_side, None, None, None)
+
+
+def _enforce_no_caption_collision(plan):
+    """Universal caption anti-collision guard.
+
+    Inspects every phrase in plan['phrases']. If any two words overlap both
+    horizontally and vertically, shifts their coordinates apart deterministically
+    so that no two words ever collide or obscure each other.
+    """
+    if not plan or not isinstance(plan, dict):
+        return plan
+
+    width = float(plan.get("width", 1080))
+    height = float(plan.get("height", 1920))
+    unit = min(width / 1080.0, height / 1920.0)
+
+    for phrase in plan.get("phrases", []):
+        words = phrase.get("words", [])
+        n_words = len(words)
+        if n_words <= 1:
+            continue
+
+        for _pass in range(6):
+            collision_found = False
+            for i in range(n_words):
+                for j in range(i + 1, n_words):
+                    w_a = words[i]
+                    w_b = words[j]
+
+                    wa_x = float(w_a.get("x", 0))
+                    wa_y = float(w_a.get("y", 0))
+                    wb_x = float(w_b.get("x", 0))
+                    wb_y = float(w_b.get("y", 0))
+
+                    wa_w = float(w_a.get("width") or 50.0)
+                    wb_w = float(w_b.get("width") or 50.0)
+                    wa_fs = float(w_a.get("fontSize") or 96.0)
+                    wb_fs = float(w_b.get("fontSize") or 96.0)
+                    max_fs = max(wa_fs, wb_fs)
+
+                    dx = wb_x - wa_x
+                    dy = wb_y - wa_y
+
+                    horiz_overlap = abs(dx) < ((wa_w + wb_w) / 2.0 + 8.0 * unit)
+                    vert_overlap = abs(dy) < (max_fs * 0.90)
+
+                    if horiz_overlap and vert_overlap:
+                        collision_found = True
+                        if abs(dx) < 60.0 * unit:
+                            req_dy = max_fs * 1.2
+                            needed = max(0.0, req_dy - abs(dy))
+                            shift = needed / 2.0
+                            if dy >= 0:
+                                wa_y -= shift
+                                wb_y += shift
+                            else:
+                                wa_y += shift
+                                wb_y -= shift
+                        elif abs(dy) < 40.0 * unit:
+                            req_dx = (wa_w + wb_w) / 2.0 + 20.0 * unit
+                            needed = max(0.0, req_dx - abs(dx))
+                            shift = needed / 2.0
+                            if dx >= 0:
+                                wa_x -= shift
+                                wb_x += shift
+                            else:
+                                wa_x += shift
+                                wb_x -= shift
+                        else:
+                            req_dy = max_fs * 1.2
+                            needed = max(0.0, req_dy - abs(dy))
+                            shift = needed / 2.0
+                            if dy >= 0:
+                                wa_y -= shift
+                                wb_y += shift
+                            else:
+                                wa_y += shift
+                                wb_y -= shift
+
+                        margin_a = width * 0.04 + wa_w / 2.0
+                        margin_b = width * 0.04 + wb_w / 2.0
+                        wa_x = max(margin_a, min(width - margin_a, wa_x))
+                        wb_x = max(margin_b, min(width - margin_b, wb_x))
+                        wa_y = max(height * 0.06, min(height * 0.94, wa_y))
+                        wb_y = max(height * 0.06, min(height * 0.94, wb_y))
+
+                        w_a["x"] = round(wa_x, 3)
+                        w_a["y"] = round(wa_y, 3)
+                        w_b["x"] = round(wb_x, 3)
+                        w_b["y"] = round(wb_y, 3)
+
+            if not collision_found:
+                break
+
+    return plan
 
 
 def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1920,
@@ -602,7 +795,7 @@ def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1
             cap.release()
         except Exception:
             pass
-    return plan
+    return _enforce_no_caption_collision(plan)
 
 
 def build_cinematic_plan(transcript, clip_start, clip_end, *, width=1080, height=1920,
@@ -856,10 +1049,13 @@ def build_cinematic_plan(transcript, clip_start, clip_end, *, width=1080, height
             cap.release()
         except Exception:
             pass
-    return plan
+    return _enforce_no_caption_collision(plan)
 
 
-def render_cinematic(video_path, plan, output_path, timeout=1800):
+build_cinematic_split_plan = build_cinematic_plan
+
+
+def render_cinematic(video_path, plan, output_path, timeout=1800, hook_config=None):
     """Render the cinematic plan through the Remotion render-service.
 
     Identical to render_multi_style but with cinematic-appropriate style defaults
@@ -892,7 +1088,7 @@ def render_cinematic(video_path, plan, output_path, timeout=1800):
     video_url = f"{service}/output/{quote(job_id)}/{quote(os.path.basename(video_path))}"
     payload = {
         "jobId": job_id,
-        "clipIndex": 0,
+        "clipIndex": _extract_clip_index(video_path),
         "concurrency": os.environ.get("REMOTION_CONCURRENCY", "100%"),
         "props": {
             "videoUrl": video_url,
@@ -916,7 +1112,7 @@ def render_cinematic(video_path, plan, output_path, timeout=1800):
                     "animation": "none",
                 },
             },
-            "hook": None,
+            "hook": _format_remotion_hook(hook_config, video_path=video_path, height=int(stream["height"])),
             "effects": None,
         },
     }
@@ -954,8 +1150,8 @@ def build_beveled_cutout_plan(transcript, clip_start, clip_end, *, width=1080, h
                               side_punch_ranges=None, video_path=None, **kwargs):
     """Build a DynamicCaptionPlan for the 3D Beveled Cutout preset.
 
-    Groups words into short punchy phrases (3-4 words max) and places them in
-    an organic staggered layout with slight rotation tilts (-5° to +4°) and a gold
+    Groups words into short punchy phrases (2-3 words max) and places them in
+    a clean collision-free layout with subtle rotation tilts (-2° to +4°) and a gold
     color shift on emphasis words.
     Integrates MediaPipe & YOLO body collision evaluation from video_path matching
     the architecture of kinetic dynamic captions.
@@ -988,44 +1184,6 @@ def build_beveled_cutout_plan(transcript, clip_start, clip_end, *, width=1080, h
         "phrases": [],
     }
 
-    # Staggered offsets relative to (center_x, center_y) for centered default layout
-    stagger_offsets_4 = [
-        (-0.06 * width, -65 * unit),   # top center-left
-        (-0.14 * width, 0.0),          # mid left
-        ( 0.12 * width, 15 * unit),    # mid right
-        ( 0.04 * width, 80 * unit),    # bottom center-right
-    ]
-    stagger_offsets_3 = [
-        (-0.06 * width, -50 * unit),
-        (-0.14 * width, 0.0),
-        ( 0.11 * width, 45 * unit),
-    ]
-    stagger_offsets_2 = [
-        (-0.06 * width, -25 * unit),
-        ( 0.11 * width, 25 * unit),
-    ]
-    stagger_offsets_1 = [
-        (0.0, 0.0),
-    ]
-
-    # Side punch compact offsets (to fit comfortably within open pocket)
-    side_offsets_4 = [
-        (-0.04 * width, -65 * unit),
-        (-0.01 * width, -20 * unit),
-        (-0.04 * width,  25 * unit),
-        (-0.01 * width,  70 * unit),
-    ]
-    side_offsets_3 = [
-        (-0.04 * width, -45 * unit),
-        (-0.01 * width,   0.0),
-        (-0.03 * width,  45 * unit),
-    ]
-    side_offsets_2 = [
-        (-0.03 * width, -25 * unit),
-        (-0.01 * width,  25 * unit),
-    ]
-    side_offsets_1 = [(0.0, 0.0)]
-
     rotations = [-2, -5, 4, 2]
 
     cap = None
@@ -1036,8 +1194,34 @@ def build_beveled_cutout_plan(transcript, clip_start, clip_end, *, width=1080, h
         except Exception:
             cap = None
 
+    # Group words into punchy phrases (2-3 words max, duration <= 1.4s)
+    phrases = []
+    for p in build_story_plan(transcript, clip_start, clip_end, split_ranges):
+        src = p.get("words", [])
+        if not src:
+            continue
+        curr = []
+        for w in src:
+            adaptive_cap = min(2.0, len(curr) * 0.55 + 0.4)
+            if curr and (len(curr) >= 3 or (w["end"] - curr[0]["start"]) > adaptive_cap):
+                phrases.append({
+                    "words": curr,
+                    "start": curr[0]["start"],
+                    "end": curr[-1]["end"],
+                    "layout": p.get("layout", "standard"),
+                })
+                curr = []
+            curr.append(w)
+        if curr:
+            phrases.append({
+                "words": curr,
+                "start": curr[0]["start"],
+                "end": curr[-1]["end"],
+                "layout": p.get("layout", "standard"),
+            })
+
     side_phrase_count = 0
-    for phrase in build_story_plan(transcript, clip_start, clip_end, split_ranges):
+    for phrase in phrases:
         source = phrase["words"]
         n_words = len(source)
         if n_words == 0:
@@ -1112,91 +1296,191 @@ def build_beveled_cutout_plan(transcript, clip_start, clip_end, *, width=1080, h
             center_y = height * 0.50
             dyn_limit = None
 
-        if side:
-            if n_words == 1:
-                offsets = side_offsets_1
-            elif n_words == 2:
-                offsets = side_offsets_2
-            elif n_words == 3:
-                offsets = side_offsets_3
-            else:
-                offsets = side_offsets_4
-        else:
-            if n_words == 1:
-                offsets = stagger_offsets_1
-            elif n_words == 2:
-                offsets = stagger_offsets_2
-            elif n_words == 3:
-                offsets = stagger_offsets_3
-            else:
-                offsets = stagger_offsets_4
-
         head_margin = 75.0 * (width / 1080.0)
         fallback_head_left = width * 0.50
         safe_right_boundary = (center_x + dyn_limit / 2.0) if dyn_limit else (fallback_head_left - head_margin)
         pocket_left_start = width * 0.03
-        available_w = max(100.0, safe_right_boundary - pocket_left_start)
+        safe_left_boundary = (center_x - dyn_limit / 2.0) if dyn_limit else (center_x - width * 0.15)
+        pocket_right_end = width * 0.97
+
+        if caption_side == "left":
+            available_w = max(100.0, safe_right_boundary - pocket_left_start)
+        elif caption_side == "right":
+            available_w = max(100.0, pocket_right_end - safe_left_boundary)
+        else:
+            available_w = width * 0.85
 
         words = []
-        for i, word in enumerate(source):
-            dx, dy = offsets[i % len(offsets)]
-            x = center_x + dx
-            y = center_y + dy
+        if side:
+            line_h = max(fs * 1.25, fs + 24.0 * unit)
+            for i, word in enumerate(source):
+                dy = (i - (n_words - 1) / 2.0) * line_h
+                y = center_y + dy
+                x = center_x
 
-            rot = rotations[i % len(rotations)]
-            word_text = word["text"].upper() if uppercase else word["text"]
-            raw_w = max(10.0, _glyph_width(word_text, font_name, fs))
+                rot = rotations[i % len(rotations)]
+                word_text = word["text"].upper() if uppercase else word["text"]
+                raw_w = max(10.0, _glyph_width(word_text, font_name, fs))
 
-            if side and caption_side == "left" and raw_w > available_w * 0.92:
-                fit = (available_w * 0.92) / raw_w
-                word_fs = fs * fit
-                word_w = raw_w * fit
+                if raw_w > available_w * 0.90:
+                    fit = (available_w * 0.90) / raw_w
+                    word_fs = fs * fit
+                    word_w = raw_w * fit
+                else:
+                    word_fs = fs
+                    word_w = raw_w
+
+                if caption_side == "left":
+                    min_x = pocket_left_start + word_w / 2.0
+                    max_x = safe_right_boundary - word_w / 2.0
+                    if min_x > max_x:
+                        x = (pocket_left_start + safe_right_boundary) / 2.0
+                    else:
+                        x = max(min_x, min(max_x, x))
+                elif caption_side == "right":
+                    min_x = safe_left_boundary + word_w / 2.0
+                    max_x = pocket_right_end - word_w / 2.0
+                    if min_x > max_x:
+                        x = (safe_left_boundary + pocket_right_end) / 2.0
+                    else:
+                        x = max(min_x, min(max_x, x))
+                else:
+                    margin_l = width * 0.05 + word_w / 2.0
+                    margin_r = width * 0.95 - word_w / 2.0
+                    x = max(margin_l, min(margin_r, x))
+
+                y = max(height * 0.08, min(height * 0.90, y))
+
+                emphasis = (i >= n_words // 2)
+                col = highlight_color if emphasis else font_color
+
+                words.append({
+                    "text": word_text,
+                    "startMs": round(word["start"] * 1000),
+                    "endMs": round(phrase["end"] * 1000),
+                    "x": round(x, 3),
+                    "y": round(y, 3),
+                    "width": round(word_w, 3),
+                    "fontSize": round(word_fs, 3),
+                    "color": col,
+                    "rotation": rot,
+                    "decoration": "none",
+                    "emphasis": emphasis,
+                    "borderColor": border_color,
+                    "borderWidth": round(bw, 3),
+                    "shadow": round(6.0 * unit, 3),
+                    "shadowColor": "#000000",
+                    "font": _sanitize_font_name(font_name),
+                    "styleVariant": "beveled_cutout",
+                })
+        else:
+            text_list = [w["text"].upper() if uppercase else w["text"] for w in source]
+            w_list = [max(10.0, _glyph_width(t, font_name, fs)) for t in text_list]
+            gap = max(24.0 * unit, fs * 0.28)
+            row_limit = width * 0.85
+            total_w = sum(w_list) + gap * max(0, n_words - 1)
+            line_h = max(fs * 1.25, fs + 24.0 * unit)
+
+            if total_w <= row_limit or n_words <= 2:
+                fit = min(1.0, row_limit / max(1.0, total_w))
+                scaled_w = [w * fit for w in w_list]
+                scaled_fs = [fs * fit for _ in w_list]
+                act_gap = gap * fit
+                act_total = sum(scaled_w) + act_gap * max(0, n_words - 1)
+                start_x = center_x - act_total / 2.0
+                curr_x = start_x
+
+                for i, word in enumerate(source):
+                    w_w = scaled_w[i]
+                    w_fs = scaled_fs[i]
+                    x = curr_x + w_w / 2.0
+                    curr_x += w_w + act_gap
+                    y = center_y
+
+                    margin_l = width * 0.05 + w_w / 2.0
+                    margin_r = width * 0.95 - w_w / 2.0
+                    x = max(margin_l, min(margin_r, x))
+                    y = max(height * 0.08, min(height * 0.90, y))
+
+                    rot = rotations[i % len(rotations)]
+                    word_text = text_list[i]
+                    emphasis = (i >= n_words // 2)
+                    col = highlight_color if emphasis else font_color
+
+                    words.append({
+                        "text": word_text,
+                        "startMs": round(word["start"] * 1000),
+                        "endMs": round(phrase["end"] * 1000),
+                        "x": round(x, 3),
+                        "y": round(y, 3),
+                        "width": round(w_w, 3),
+                        "fontSize": round(w_fs, 3),
+                        "color": col,
+                        "rotation": rot,
+                        "decoration": "none",
+                        "emphasis": emphasis,
+                        "borderColor": border_color,
+                        "borderWidth": round(bw, 3),
+                        "shadow": round(6.0 * unit, 3),
+                        "shadowColor": "#000000",
+                        "font": _sanitize_font_name(font_name),
+                        "styleVariant": "beveled_cutout",
+                    })
             else:
-                word_fs = fs
-                word_w = raw_w
+                mid = (n_words + 1) // 2
+                row_specs = [
+                    (list(range(0, mid)), center_y - 0.55 * line_h),
+                    (list(range(mid, n_words)), center_y + 0.55 * line_h),
+                ]
+                for r_indices, r_y in row_specs:
+                    row_w_list = [w_list[k] for k in r_indices]
+                    row_n = len(r_indices)
+                    row_total_w = sum(row_w_list) + gap * max(0, row_n - 1)
+                    row_fit = min(1.0, row_limit / max(1.0, row_total_w))
+                    row_scaled_w = [w * row_fit for w in row_w_list]
+                    row_scaled_fs = [fs * row_fit for _ in row_w_list]
+                    row_act_gap = gap * row_fit
+                    row_act_total = sum(row_scaled_w) + row_act_gap * max(0, row_n - 1)
+                    start_x = center_x - row_act_total / 2.0
+                    curr_x = start_x
 
-            if side and caption_side == "left":
-                if x + word_w / 2.0 > safe_right_boundary:
-                    x = safe_right_boundary - word_w / 2.0
-                if x - word_w / 2.0 < pocket_left_start:
-                    x = pocket_left_start + word_w / 2.0
-                if x + word_w / 2.0 > safe_right_boundary:
-                    x = safe_right_boundary - word_w / 2.0
-            elif side and caption_side == "right":
-                safe_left_boundary = (center_x - dyn_limit / 2.0) if dyn_limit else (center_x - width * 0.15)
-                if x - word_w / 2.0 < safe_left_boundary:
-                    x = safe_left_boundary + word_w / 2.0
-                if x + word_w / 2.0 > width * 0.97:
-                    x = width * 0.97 - word_w / 2.0
-            else:
-                margin_l = width * 0.05 + word_w / 2.0
-                margin_r = width * 0.95 - word_w / 2.0
-                x = max(margin_l, min(margin_r, x))
+                    for idx_in_row, orig_idx in enumerate(r_indices):
+                        word = source[orig_idx]
+                        w_w = row_scaled_w[idx_in_row]
+                        w_fs = row_scaled_fs[idx_in_row]
+                        x = curr_x + w_w / 2.0
+                        curr_x += w_w + row_act_gap
+                        y = r_y
 
-            y = max(height * 0.08, min(height * 0.90, y))
+                        margin_l = width * 0.05 + w_w / 2.0
+                        margin_r = width * 0.95 - w_w / 2.0
+                        x = max(margin_l, min(margin_r, x))
+                        y = max(height * 0.08, min(height * 0.90, y))
 
-            emphasis = (i >= n_words // 2)
-            col = highlight_color if emphasis else font_color
+                        rot = rotations[orig_idx % len(rotations)]
+                        word_text = text_list[orig_idx]
+                        emphasis = (orig_idx >= n_words // 2)
+                        col = highlight_color if emphasis else font_color
 
-            words.append({
-                "text": word_text,
-                "startMs": round(word["start"] * 1000),
-                "endMs": round(phrase["end"] * 1000),
-                "x": round(x, 3),
-                "y": round(y, 3),
-                "width": round(word_w, 3),
-                "fontSize": round(word_fs, 3),
-                "color": col,
-                "rotation": rot,
-                "decoration": "none",
-                "emphasis": emphasis,
-                "borderColor": border_color,
-                "borderWidth": round(bw, 3),
-                "shadow": round(6.0 * unit, 3),
-                "shadowColor": "#000000",
-                "font": _sanitize_font_name(font_name),
-                "styleVariant": "beveled_cutout",
-            })
+                        words.append({
+                            "text": word_text,
+                            "startMs": round(word["start"] * 1000),
+                            "endMs": round(phrase["end"] * 1000),
+                            "x": round(x, 3),
+                            "y": round(y, 3),
+                            "width": round(w_w, 3),
+                            "fontSize": round(w_fs, 3),
+                            "color": col,
+                            "rotation": rot,
+                            "decoration": "none",
+                            "emphasis": emphasis,
+                            "borderColor": border_color,
+                            "borderWidth": round(bw, 3),
+                            "shadow": round(6.0 * unit, 3),
+                            "shadowColor": "#000000",
+                            "font": _sanitize_font_name(font_name),
+                            "styleVariant": "beveled_cutout",
+                        })
 
         plan["phrases"].append({
             "startMs": round(phrase["start"] * 1000),
@@ -1213,10 +1497,10 @@ def build_beveled_cutout_plan(transcript, clip_start, clip_end, *, width=1080, h
         except Exception:
             pass
 
-    return plan
+    return _enforce_no_caption_collision(plan)
 
 
-def render_beveled_cutout(plan, video_path, output_path, timeout=1800):
+def render_beveled_cutout(plan, video_path, output_path, timeout=1800, hook_config=None):
     """Render the beveled cutout dynamic plan via Remotion service.
 
     Sends render request to Remotion service (http://127.0.0.1:3100/render)
@@ -1251,7 +1535,7 @@ def render_beveled_cutout(plan, video_path, output_path, timeout=1800):
         video_url = f"{service}/output/{quote(job_id)}/{quote(os.path.basename(video_path))}"
         payload = {
             "jobId": job_id,
-            "clipIndex": 0,
+            "clipIndex": _extract_clip_index(video_path),
             "concurrency": os.environ.get("REMOTION_CONCURRENCY", "100%"),
             "props": {
                 "videoUrl": video_url,
@@ -1275,7 +1559,7 @@ def render_beveled_cutout(plan, video_path, output_path, timeout=1800):
                         "animation": "pop",
                     },
                 },
-                "hook": None,
+                "hook": _format_remotion_hook(hook_config, video_path=video_path, height=int(stream["height"])),
                 "effects": None,
             },
         }
@@ -1348,32 +1632,6 @@ def build_slime_drip_plan(transcript, clip_start, clip_end, *, width=1080, heigh
         "styleMode": "slime_drip",
         "phrases": [],
     }
-
-    # Staggered offsets for 1-3 words in centered layout
-    stagger_offsets_3 = [
-        (-0.06 * width, -45 * unit),
-        (-0.12 * width, 0.0),
-        ( 0.10 * width, 45 * unit),
-    ]
-    stagger_offsets_2 = [
-        (-0.06 * width, -25 * unit),
-        ( 0.10 * width, 25 * unit),
-    ]
-    stagger_offsets_1 = [
-        (0.0, 0.0),
-    ]
-
-    # Side punch compact offsets (to fit comfortably within open pocket)
-    side_offsets_3 = [
-        (-0.04 * width, -45 * unit),
-        (-0.01 * width, 0.0),
-        (-0.03 * width, 45 * unit),
-    ]
-    side_offsets_2 = [
-        (-0.03 * width, -25 * unit),
-        (-0.01 * width, 25 * unit),
-    ]
-    side_offsets_1 = [(0.0, 0.0)]
 
     rotations = [-3, 2, -2, 3]
 
@@ -1487,87 +1745,191 @@ def build_slime_drip_plan(transcript, clip_start, clip_end, *, width=1080, heigh
             center_y = height * 0.50
             dyn_limit = None
 
-        if side:
-            if n_words == 1:
-                offsets = side_offsets_1
-            elif n_words == 2:
-                offsets = side_offsets_2
-            else:
-                offsets = side_offsets_3
-        else:
-            if n_words == 1:
-                offsets = stagger_offsets_1
-            elif n_words == 2:
-                offsets = stagger_offsets_2
-            else:
-                offsets = stagger_offsets_3
-
         head_margin = 75.0 * (width / 1080.0)
         fallback_head_left = width * 0.50
         safe_right_boundary = (center_x + dyn_limit / 2.0) if dyn_limit else (fallback_head_left - head_margin)
         pocket_left_start = width * 0.03
-        available_w = max(100.0, safe_right_boundary - pocket_left_start)
+        safe_left_boundary = (center_x - dyn_limit / 2.0) if dyn_limit else (center_x - width * 0.15)
+        pocket_right_end = width * 0.97
+
+        if caption_side == "left":
+            available_w = max(100.0, safe_right_boundary - pocket_left_start)
+        elif caption_side == "right":
+            available_w = max(100.0, pocket_right_end - safe_left_boundary)
+        else:
+            available_w = width * 0.85
 
         words = []
-        for i, word in enumerate(source):
-            dx, dy = offsets[i % len(offsets)]
-            x = center_x + dx
-            y = center_y + dy
+        if side:
+            line_h = max(fs * 1.25, fs + 24.0 * unit)
+            for i, word in enumerate(source):
+                dy = (i - (n_words - 1) / 2.0) * line_h
+                y = center_y + dy
+                x = center_x
 
-            rot = rotations[i % len(rotations)]
-            word_text = word["text"].upper() if uppercase else word["text"]
-            raw_w = max(10.0, _glyph_width(word_text, font_name, fs))
+                rot = rotations[i % len(rotations)]
+                word_text = word["text"].upper() if uppercase else word["text"]
+                raw_w = max(10.0, _glyph_width(word_text, font_name, fs))
 
-            if side and caption_side == "left" and raw_w > available_w * 0.92:
-                fit = (available_w * 0.92) / raw_w
-                word_fs = fs * fit
-                word_w = raw_w * fit
+                if raw_w > available_w * 0.90:
+                    fit = (available_w * 0.90) / raw_w
+                    word_fs = fs * fit
+                    word_w = raw_w * fit
+                else:
+                    word_fs = fs
+                    word_w = raw_w
+
+                if caption_side == "left":
+                    min_x = pocket_left_start + word_w / 2.0
+                    max_x = safe_right_boundary - word_w / 2.0
+                    if min_x > max_x:
+                        x = (pocket_left_start + safe_right_boundary) / 2.0
+                    else:
+                        x = max(min_x, min(max_x, x))
+                elif caption_side == "right":
+                    min_x = safe_left_boundary + word_w / 2.0
+                    max_x = pocket_right_end - word_w / 2.0
+                    if min_x > max_x:
+                        x = (safe_left_boundary + pocket_right_end) / 2.0
+                    else:
+                        x = max(min_x, min(max_x, x))
+                else:
+                    margin_l = width * 0.05 + word_w / 2.0
+                    margin_r = width * 0.95 - word_w / 2.0
+                    x = max(margin_l, min(margin_r, x))
+
+                y = max(height * 0.08, min(height * 0.90, y))
+
+                emphasis = (i >= n_words // 2)
+                col = highlight_color if emphasis else font_color
+
+                words.append({
+                    "text": word_text,
+                    "startMs": round(word["start"] * 1000),
+                    "endMs": round(phrase["end"] * 1000),
+                    "x": round(x, 3),
+                    "y": round(y, 3),
+                    "width": round(word_w, 3),
+                    "fontSize": round(word_fs, 3),
+                    "color": col,
+                    "rotation": rot,
+                    "decoration": "none",
+                    "emphasis": emphasis,
+                    "borderColor": border_color,
+                    "borderWidth": round(bw, 3),
+                    "shadow": round(6.0 * unit, 3),
+                    "shadowColor": "#413C56",
+                    "font": _sanitize_font_name(font_name),
+                    "styleVariant": "slime_drip",
+                })
+        else:
+            text_list = [w["text"].upper() if uppercase else w["text"] for w in source]
+            w_list = [max(10.0, _glyph_width(t, font_name, fs)) for t in text_list]
+            gap = max(24.0 * unit, fs * 0.28)
+            row_limit = width * 0.85
+            total_w = sum(w_list) + gap * max(0, n_words - 1)
+            line_h = max(fs * 1.25, fs + 24.0 * unit)
+
+            if total_w <= row_limit or n_words <= 2:
+                fit = min(1.0, row_limit / max(1.0, total_w))
+                scaled_w = [w * fit for w in w_list]
+                scaled_fs = [fs * fit for _ in w_list]
+                act_gap = gap * fit
+                act_total = sum(scaled_w) + act_gap * max(0, n_words - 1)
+                start_x = center_x - act_total / 2.0
+                curr_x = start_x
+
+                for i, word in enumerate(source):
+                    w_w = scaled_w[i]
+                    w_fs = scaled_fs[i]
+                    x = curr_x + w_w / 2.0
+                    curr_x += w_w + act_gap
+                    y = center_y
+
+                    margin_l = width * 0.05 + w_w / 2.0
+                    margin_r = width * 0.95 - w_w / 2.0
+                    x = max(margin_l, min(margin_r, x))
+                    y = max(height * 0.08, min(height * 0.90, y))
+
+                    rot = rotations[i % len(rotations)]
+                    word_text = text_list[i]
+                    emphasis = (i >= n_words // 2)
+                    col = highlight_color if emphasis else font_color
+
+                    words.append({
+                        "text": word_text,
+                        "startMs": round(word["start"] * 1000),
+                        "endMs": round(phrase["end"] * 1000),
+                        "x": round(x, 3),
+                        "y": round(y, 3),
+                        "width": round(w_w, 3),
+                        "fontSize": round(w_fs, 3),
+                        "color": col,
+                        "rotation": rot,
+                        "decoration": "none",
+                        "emphasis": emphasis,
+                        "borderColor": border_color,
+                        "borderWidth": round(bw, 3),
+                        "shadow": round(6.0 * unit, 3),
+                        "shadowColor": "#413C56",
+                        "font": _sanitize_font_name(font_name),
+                        "styleVariant": "slime_drip",
+                    })
             else:
-                word_fs = fs
-                word_w = raw_w
+                mid = (n_words + 1) // 2
+                row_specs = [
+                    (list(range(0, mid)), center_y - 0.55 * line_h),
+                    (list(range(mid, n_words)), center_y + 0.55 * line_h),
+                ]
+                for r_indices, r_y in row_specs:
+                    row_w_list = [w_list[k] for k in r_indices]
+                    row_n = len(r_indices)
+                    row_total_w = sum(row_w_list) + gap * max(0, row_n - 1)
+                    row_fit = min(1.0, row_limit / max(1.0, row_total_w))
+                    row_scaled_w = [w * row_fit for w in row_w_list]
+                    row_scaled_fs = [fs * row_fit for _ in row_w_list]
+                    row_act_gap = gap * row_fit
+                    row_act_total = sum(row_scaled_w) + row_act_gap * max(0, row_n - 1)
+                    start_x = center_x - row_act_total / 2.0
+                    curr_x = start_x
 
-            if side and caption_side == "left":
-                if x + word_w / 2.0 > safe_right_boundary:
-                    x = safe_right_boundary - word_w / 2.0
-                if x - word_w / 2.0 < pocket_left_start:
-                    x = pocket_left_start + word_w / 2.0
-                if x + word_w / 2.0 > safe_right_boundary:
-                    x = safe_right_boundary - word_w / 2.0
-            elif side and caption_side == "right":
-                safe_left_boundary = (center_x - dyn_limit / 2.0) if dyn_limit else (center_x - width * 0.15)
-                if x - word_w / 2.0 < safe_left_boundary:
-                    x = safe_left_boundary + word_w / 2.0
-                if x + word_w / 2.0 > width * 0.97:
-                    x = width * 0.97 - word_w / 2.0
-            else:
-                margin_l = width * 0.05 + word_w / 2.0
-                margin_r = width * 0.95 - word_w / 2.0
-                x = max(margin_l, min(margin_r, x))
+                    for idx_in_row, orig_idx in enumerate(r_indices):
+                        word = source[orig_idx]
+                        w_w = row_scaled_w[idx_in_row]
+                        w_fs = row_scaled_fs[idx_in_row]
+                        x = curr_x + w_w / 2.0
+                        curr_x += w_w + row_act_gap
+                        y = r_y
 
-            y = max(height * 0.08, min(height * 0.90, y))
+                        margin_l = width * 0.05 + w_w / 2.0
+                        margin_r = width * 0.95 - w_w / 2.0
+                        x = max(margin_l, min(margin_r, x))
+                        y = max(height * 0.08, min(height * 0.90, y))
 
-            emphasis = (i >= n_words // 2)
-            col = highlight_color if emphasis else font_color
+                        rot = rotations[orig_idx % len(rotations)]
+                        word_text = text_list[orig_idx]
+                        emphasis = (orig_idx >= n_words // 2)
+                        col = highlight_color if emphasis else font_color
 
-            words.append({
-                "text": word_text,
-                "startMs": round(word["start"] * 1000),
-                "endMs": round(phrase["end"] * 1000),
-                "x": round(x, 3),
-                "y": round(y, 3),
-                "width": round(word_w, 3),
-                "fontSize": round(word_fs, 3),
-                "color": col,
-                "rotation": rot,
-                "decoration": "none",
-                "emphasis": emphasis,
-                "borderColor": border_color,
-                "borderWidth": round(bw, 3),
-                "shadow": round(6.0 * unit, 3),
-                "shadowColor": "#413C56",
-                "font": _sanitize_font_name(font_name),
-                "styleVariant": "slime_drip",
-            })
+                        words.append({
+                            "text": word_text,
+                            "startMs": round(word["start"] * 1000),
+                            "endMs": round(phrase["end"] * 1000),
+                            "x": round(x, 3),
+                            "y": round(y, 3),
+                            "width": round(w_w, 3),
+                            "fontSize": round(w_fs, 3),
+                            "color": col,
+                            "rotation": rot,
+                            "decoration": "none",
+                            "emphasis": emphasis,
+                            "borderColor": border_color,
+                            "borderWidth": round(bw, 3),
+                            "shadow": round(6.0 * unit, 3),
+                            "shadowColor": "#413C56",
+                            "font": _sanitize_font_name(font_name),
+                            "styleVariant": "slime_drip",
+                        })
 
         plan["phrases"].append({
             "startMs": round(phrase["start"] * 1000),
@@ -1584,10 +1946,10 @@ def build_slime_drip_plan(transcript, clip_start, clip_end, *, width=1080, heigh
         except Exception:
             pass
 
-    return plan
+    return _enforce_no_caption_collision(plan)
 
 
-def render_slime_drip(plan, video_path, output_path, timeout=1800):
+def render_slime_drip(plan, video_path, output_path, timeout=1800, hook_config=None):
     """Render the slime drip dynamic plan via Remotion service.
 
     Sends render request to Remotion service (http://127.0.0.1:3100/render)
@@ -1622,7 +1984,7 @@ def render_slime_drip(plan, video_path, output_path, timeout=1800):
         video_url = f"{service}/output/{quote(job_id)}/{quote(os.path.basename(video_path))}"
         payload = {
             "jobId": job_id,
-            "clipIndex": 0,
+            "clipIndex": _extract_clip_index(video_path),
             "concurrency": os.environ.get("REMOTION_CONCURRENCY", "100%"),
             "props": {
                 "videoUrl": video_url,
@@ -1646,7 +2008,7 @@ def render_slime_drip(plan, video_path, output_path, timeout=1800):
                         "animation": "pop",
                     },
                 },
-                "hook": None,
+                "hook": _format_remotion_hook(hook_config, video_path=video_path, height=int(stream["height"])),
                 "effects": None,
             },
         }
@@ -2181,10 +2543,10 @@ def build_neon_scribble_plan(transcript, clip_start, clip_end, *, width=1080, he
         except Exception:
             pass
 
-    return plan
+    return _enforce_no_caption_collision(plan)
 
 
-def render_neon_scribble(plan, video_path, output_path, timeout=1800):
+def render_neon_scribble(plan, video_path, output_path, timeout=1800, hook_config=None):
     """Render the neon scribble dynamic plan via Remotion service.
 
     Sends render request to Remotion service (http://127.0.0.1:3100/render)
@@ -2219,7 +2581,7 @@ def render_neon_scribble(plan, video_path, output_path, timeout=1800):
         video_url = f"{service}/output/{quote(job_id)}/{quote(os.path.basename(video_path))}"
         payload = {
             "jobId": job_id,
-            "clipIndex": 0,
+            "clipIndex": _extract_clip_index(video_path),
             "concurrency": os.environ.get("REMOTION_CONCURRENCY", "100%"),
             "props": {
                 "videoUrl": video_url,
@@ -2243,7 +2605,7 @@ def render_neon_scribble(plan, video_path, output_path, timeout=1800):
                         "animation": "pop",
                     },
                 },
-                "hook": None,
+                "hook": _format_remotion_hook(hook_config, video_path=video_path, height=int(stream["height"])),
                 "effects": None,
             },
         }

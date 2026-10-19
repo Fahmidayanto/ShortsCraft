@@ -8,6 +8,7 @@ export interface RenderParams {
   renderId: string;
   jobId: string;
   clipIndex: number;
+  concurrency?: number | string;
   props: {
     videoUrl: string;
     durationInFrames: number;
@@ -72,6 +73,19 @@ export async function executeRender(params: RenderParams): Promise<void> {
 
     console.log(`[render-worker] Output: ${outputLocation}`);
 
+    // Resolve concurrency from params -> process.env.REMOTION_CONCURRENCY -> default 1
+    const rawConcurrency = params.concurrency ?? process.env.REMOTION_CONCURRENCY;
+    let resolvedConcurrency: number | `${number}%` = 1;
+
+    if (typeof rawConcurrency === "string" && rawConcurrency.endsWith("%")) {
+      resolvedConcurrency = rawConcurrency as `${number}%`;
+    } else if (rawConcurrency !== undefined && rawConcurrency !== null) {
+      const parsedNum = typeof rawConcurrency === "number" ? rawConcurrency : parseInt(String(rawConcurrency), 10);
+      resolvedConcurrency = !isNaN(parsedNum) && parsedNum > 0 ? parsedNum : 1;
+    }
+
+    console.log(`[render-worker] Concurrency resolved to: ${resolvedConcurrency}`);
+
     // Render the video
     await renderMedia({
       composition,
@@ -79,9 +93,29 @@ export async function executeRender(params: RenderParams): Promise<void> {
       codec: "h264",
       crf: 22,
       outputLocation,
-      concurrency: 4,
+      concurrency: resolvedConcurrency,
+      imageFormat: "jpeg",
+      jpegQuality: 90,
+      timeoutInMilliseconds: 120000,
       chromiumOptions: {
-        args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
+        args: [
+          "--no-sandbox",
+          "--disable-setuid-sandbox",
+          "--disable-dev-shm-usage",
+          "--disable-gpu",
+          "--disable-accelerated-2d-canvas",
+          "--disable-web-security",
+          "--disable-background-networking",
+          "--disable-default-apps",
+          "--disable-extensions",
+          "--disable-sync",
+          "--disable-translate",
+          "--hide-scrollbars",
+          "--metrics-recording-only",
+          "--mute-audio",
+          "--no-first-run",
+          "--js-flags=--max-old-space-size=4096",
+        ],
       } as any,
       onProgress: ({ progress }) => {
         const percent = Math.round(progress * 100);

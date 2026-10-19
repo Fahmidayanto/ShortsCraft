@@ -247,6 +247,89 @@ def _break_long_word(draw, word, font, emoji_font, max_width):
         pieces.append(current)
     return pieces
 
+
+def detect_head_safe_boundary(video_path, max_sec=3.0, video_height=1920, height=None):
+    """
+    Detect speaker head/face boundary across sampled frames using MediaPipe and YOLO.
+    Samples frames at 0.5s, 1.0s, 1.5s, 2.0s (up to min(duration, max_sec)).
+    Returns min_head_y in pixels scaled to video_height, or None if no detection.
+    """
+    if height is not None:
+        video_height = height
+    if not video_path or not os.path.exists(video_path):
+        return None
+
+    try:
+        import cv2
+        cap = cv2.VideoCapture(video_path)
+        if not cap.isOpened():
+            return None
+
+        fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        duration = total_frames / fps if fps > 0 else 0.0
+
+        effective_max = float(max_sec) if max_sec is not None else 3.0
+        limit = min(duration, effective_max) if duration > 0 else effective_max
+        sample_times = [t for t in [0.5, 1.0, 1.5, 2.0] if t <= limit]
+        if not sample_times:
+            sample_times = [0.0]
+
+        try:
+            import main as _m
+        except ImportError:
+            cap.release()
+            return None
+
+        face_ys = []
+        person_ys = []
+
+        for sec in sample_times:
+            cap.set(cv2.CAP_PROP_POS_MSEC, max(0.0, sec * 1000.0))
+            ret, frame = cap.read()
+            if not ret or frame is None:
+                continue
+
+            frame_h = frame.shape[0]
+            scale_y = (float(video_height) / float(frame_h)) if frame_h > 0 and video_height else 1.0
+
+            # MediaPipe face candidates
+            try:
+                faces = _m.detect_face_candidates(frame)
+            except Exception:
+                faces = []
+
+            for f in faces:
+                box = f.get('box')
+                if box and len(box) >= 4:
+                    fy = box[1] * scale_y
+                    if fy > 0:
+                        face_ys.append(fy)
+
+            # YOLO full person detection
+            try:
+                person = _m.detect_full_person_yolo(frame)
+            except Exception:
+                person = None
+
+            if person and len(person) >= 4:
+                py = person[1] * scale_y
+                if py > 0:
+                    person_ys.append(py)
+
+        cap.release()
+
+        # Prioritize precise MediaPipe face boundary; fallback to YOLO person boundary
+        if face_ys:
+            return min(face_ys)
+        elif person_ys:
+            return min(person_ys)
+        return None
+    except Exception as e:
+        print(f"⚠️ detect_head_safe_boundary warning: {e}")
+        return None
+
+
 def download_font_if_needed():
     """Downloads a serif font for the hook text if not present."""
     if not os.path.exists(FONT_DIR):
@@ -496,8 +579,12 @@ def add_hook_to_video(video_path, text, output_path, position="top", font_scale=
              # Bottom 20% mark (approx)
              overlay_y = int(video_height * 0.70)
         else:
-             # Top safe zone (above speaker head in 9:16 vertical video)
-             overlay_y = int(video_height * 0.07)
+             # Top safe zone: collision avoidance with speaker head
+             min_head_y = detect_head_safe_boundary(video_path, max_sec=duration, video_height=video_height)
+             if min_head_y is not None:
+                 overlay_y = max(int(video_height * 0.04), min(int(video_height * 0.08), int(min_head_y - box_h - 20)))
+             else:
+                 overlay_y = int(video_height * 0.07)
         
         # 4. FFmpeg Command
         print(f"🎬 Overlaying hook: '{text}' at {overlay_x},{overlay_y}")
