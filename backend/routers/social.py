@@ -3,7 +3,7 @@ import sys
 import time
 import json
 from datetime import datetime, timezone, timedelta
-from typing import Optional, List
+from typing import Optional, List, Any
 import httpx
 from fastapi import APIRouter, Request, HTTPException, Depends
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -52,29 +52,18 @@ if AUTH_ENABLED and not BILLING_ENABLED:
 router = APIRouter(tags=["Social"])
 
 
-def _safe_under(base_dir: str, user_rel_path: str) -> Optional[str]:
-    """Resolve ``user_rel_path`` under ``base_dir`` and reject path traversal."""
-    base = os.path.realpath(base_dir)
-    target = os.path.realpath(os.path.join(base, user_rel_path))
-    if target == base or target.startswith(base + os.sep):
-        return target
-    return None
+def _app_attr(name: str, default: Any) -> Any:
+    m = sys.modules.get("app")
+    return getattr(m, name, default) if m else default
 
 
 async def resolve_upload_post(request: Request, body_key: Optional[str] = None):
-    """Resolve the Upload-Post key and the profile to post as.
-
-    Returns ``(api_key, forced_profile_username_or_None)``. Cloud is paid-only:
-    an entitled user gets the managed key + their own forced profile (body key /
-    user_id ignored); a non-entitled user gets ``(None, None)``. Self-host keeps
-    BYOK: header, then body key, then DB, then env.
-    """
-    app_mod = sys.modules.get("app")
-    billing_on = getattr(app_mod, "BILLING_ENABLED", BILLING_ENABLED) if app_mod else BILLING_ENABLED
-    auth_on = getattr(app_mod, "AUTH_ENABLED", AUTH_ENABLED) if app_mod else AUTH_ENABLED
-    mk = getattr(app_mod, "managed_keys", managed_keys) if app_mod else managed_keys
-    cld = getattr(app_mod, "cloud", cloud) if app_mod else cloud
-    user_fn = getattr(app_mod, "_user_from_request", _user_from_request) if app_mod else _user_from_request
+    """Resolve the Upload-Post key and the profile to post as."""
+    billing_on = _app_attr("BILLING_ENABLED", BILLING_ENABLED)
+    auth_on = _app_attr("AUTH_ENABLED", AUTH_ENABLED)
+    mk = _app_attr("managed_keys", managed_keys)
+    cld = _app_attr("cloud", cloud)
+    user_fn = _app_attr("_user_from_request", _user_from_request)
 
     if billing_on:
         user = await user_fn(request)
@@ -101,14 +90,8 @@ async def resolve_upload_post(request: Request, body_key: Optional[str] = None):
 
 
 def resolve_post_profile(forced_profile: Optional[str], client_profile: Optional[str]) -> str:
-    """The Upload-Post profile to act as, for posting/scheduling/analytics.
-
-    Fails closed on purpose. In cloud mode the client value is never consulted:
-    either the server knows the caller's profile or the request is refused.
-    """
-    app_mod = sys.modules.get("app")
-    billing_on = getattr(app_mod, "BILLING_ENABLED", BILLING_ENABLED) if app_mod else BILLING_ENABLED
-    if billing_on:
+    """The Upload-Post profile to act as, for posting/scheduling/analytics."""
+    if _app_attr("BILLING_ENABLED", BILLING_ENABLED):
         if not forced_profile:
             raise HTTPException(
                 status_code=503,
@@ -138,11 +121,10 @@ async def post_to_socials(
     request: Request,
     job_guard: JobOwnerGuard = Depends(get_current_job_owner),
 ):
-    app_mod = sys.modules.get("app")
-    out_dir = getattr(app_mod, "OUTPUT_DIR", OUTPUT_DIR) if app_mod else OUTPUT_DIR
-    ensure_fn = getattr(app_mod, "_ensure_job_files", _ensure_job_files) if app_mod else _ensure_job_files
-    resolve_up_fn = getattr(app_mod, "resolve_upload_post", resolve_upload_post) if app_mod else resolve_upload_post
-    resolve_prof_fn = getattr(app_mod, "resolve_post_profile", resolve_post_profile) if app_mod else resolve_post_profile
+    out_dir = _app_attr("OUTPUT_DIR", OUTPUT_DIR)
+    ensure_fn = _app_attr("_ensure_job_files", _ensure_job_files)
+    resolve_up_fn = _app_attr("resolve_upload_post", resolve_upload_post)
+    resolve_prof_fn = _app_attr("resolve_post_profile", resolve_post_profile)
 
     guard = _resolve_guard(request, job_guard)
     await ensure_fn(req.job_id, request)
@@ -294,8 +276,7 @@ async def get_social_user(request: Request):
     BYOK: uses the caller's key and returns all profiles on that account.
     Managed: uses the server key but returns ONLY the caller's own profile.
     """
-    app_mod = sys.modules.get("app")
-    resolve_up_fn = getattr(app_mod, "resolve_upload_post", resolve_upload_post) if app_mod else resolve_upload_post
+    resolve_up_fn = _app_attr("resolve_upload_post", resolve_upload_post)
     api_key, forced_profile = await resolve_up_fn(request, None)
     if not api_key:
         raise HTTPException(status_code=400, detail="Missing X-Upload-Post-Key header")
@@ -362,12 +343,11 @@ def _check_analytics_rate(user_id):
 
 
 async def _social_analytics_auth(request: Request, byok_profile: Optional[str]):
-    app_mod = sys.modules.get("app")
-    billing_on = getattr(app_mod, "BILLING_ENABLED", BILLING_ENABLED) if app_mod else BILLING_ENABLED
-    resolve_up_fn = getattr(app_mod, "resolve_upload_post", resolve_upload_post) if app_mod else resolve_upload_post
-    resolve_prof_fn = getattr(app_mod, "resolve_post_profile", resolve_post_profile) if app_mod else resolve_post_profile
-    user_fn = getattr(app_mod, "_user_from_request", _user_from_request) if app_mod else _user_from_request
-    rate_fn = getattr(app_mod, "_check_analytics_rate", _check_analytics_rate) if app_mod else _check_analytics_rate
+    billing_on = _app_attr("BILLING_ENABLED", BILLING_ENABLED)
+    resolve_up_fn = _app_attr("resolve_upload_post", resolve_upload_post)
+    resolve_prof_fn = _app_attr("resolve_post_profile", resolve_post_profile)
+    user_fn = _app_attr("_user_from_request", _user_from_request)
+    rate_fn = _app_attr("_check_analytics_rate", _check_analytics_rate)
 
     api_key, forced_profile = await resolve_up_fn(request, None)
     if not api_key:
@@ -400,9 +380,8 @@ async def social_profile_analytics(
     user: Optional[str] = None,
 ):
     """Aggregated profile analytics: followers, views, engagement per platform."""
-    app_mod = sys.modules.get("app")
-    auth_fn = getattr(app_mod, "_social_analytics_auth", _social_analytics_auth) if app_mod else _social_analytics_auth
-    get_fn = getattr(app_mod, "_upload_post_get", _upload_post_get) if app_mod else _upload_post_get
+    auth_fn = _app_attr("_social_analytics_auth", _social_analytics_auth)
+    get_fn = _app_attr("_upload_post_get", _upload_post_get)
     api_key, profile = await auth_fn(request, user)
     return await get_fn(
         api_key,
@@ -422,9 +401,8 @@ async def social_post_analytics(
     user: Optional[str] = None,
 ):
     """Per-post metrics for the profile's published posts (Upload-Post cache)."""
-    app_mod = sys.modules.get("app")
-    auth_fn = getattr(app_mod, "_social_analytics_auth", _social_analytics_auth) if app_mod else _social_analytics_auth
-    get_fn = getattr(app_mod, "_upload_post_get", _upload_post_get) if app_mod else _upload_post_get
+    auth_fn = _app_attr("_social_analytics_auth", _social_analytics_auth)
+    get_fn = _app_attr("_upload_post_get", _upload_post_get)
     api_key, profile = await auth_fn(request, user)
     params = {"user": profile}
     for key, value in (("platform", platform), ("limit", limit),
@@ -465,9 +443,8 @@ async def social_total_impressions(
     user: Optional[str] = None,
 ):
     """Total impressions for the profile over a window."""
-    app_mod = sys.modules.get("app")
-    auth_fn = getattr(app_mod, "_social_analytics_auth", _social_analytics_auth) if app_mod else _social_analytics_auth
-    get_fn = getattr(app_mod, "_upload_post_get", _upload_post_get) if app_mod else _upload_post_get
+    auth_fn = _app_attr("_social_analytics_auth", _social_analytics_auth)
+    get_fn = _app_attr("_upload_post_get", _upload_post_get)
     api_key, profile = await auth_fn(request, user)
 
     days = _PERIOD_DAYS.get(period or "", 30)
@@ -510,8 +487,7 @@ async def social_total_impressions(
 
 async def _scheduled_posts_for(api_key: str, profile: str) -> list:
     """The caller's pending scheduled posts."""
-    app_mod = sys.modules.get("app")
-    get_fn = getattr(app_mod, "_upload_post_get", _upload_post_get) if app_mod else _upload_post_get
+    get_fn = _app_attr("_upload_post_get", _upload_post_get)
     data = await get_fn(
         api_key, "https://api.upload-post.com/api/uploadposts/schedule", {})
     rows = data.get("scheduled_posts") or data.get("data") or []
@@ -548,9 +524,8 @@ async def social_scheduled(request: Request, user: Optional[str] = None):
             "is_native": True,
         })
 
-    app_mod = sys.modules.get("app")
-    auth_fn = getattr(app_mod, "_social_analytics_auth", _social_analytics_auth) if app_mod else _social_analytics_auth
-    sched_fn = getattr(app_mod, "_scheduled_posts_for", _scheduled_posts_for) if app_mod else _scheduled_posts_for
+    auth_fn = _app_attr("_social_analytics_auth", _social_analytics_auth)
+    sched_fn = _app_attr("_scheduled_posts_for", _scheduled_posts_for)
 
     try:
         api_key, profile = await auth_fn(request, user)
@@ -573,9 +548,8 @@ async def social_cancel_scheduled(job_id: str, request: Request, user: Optional[
     if social_scheduler.cancel_scheduled_post(job_id):
         return {"success": True, "job_id": job_id, "mode": "native"}
 
-    app_mod = sys.modules.get("app")
-    auth_fn = getattr(app_mod, "_social_analytics_auth", _social_analytics_auth) if app_mod else _social_analytics_auth
-    sched_fn = getattr(app_mod, "_scheduled_posts_for", _scheduled_posts_for) if app_mod else _scheduled_posts_for
+    auth_fn = _app_attr("_social_analytics_auth", _social_analytics_auth)
+    sched_fn = _app_attr("_scheduled_posts_for", _scheduled_posts_for)
 
     try:
         api_key, profile = await auth_fn(request, user)
@@ -800,8 +774,7 @@ async def native_social_publish(
     job_guard: JobOwnerGuard = Depends(get_current_job_owner),
 ):
     """Publish a processed clip directly to native social media platforms."""
-    app_mod = sys.modules.get("app")
-    out_dir = getattr(app_mod, "OUTPUT_DIR", OUTPUT_DIR) if app_mod else OUTPUT_DIR
+    out_dir = _app_attr("OUTPUT_DIR", OUTPUT_DIR)
 
     job = await _resolve_guard(request, job_guard).require_restored_job(req.job_id)
     if 'result' not in job or 'clips' not in job['result']:

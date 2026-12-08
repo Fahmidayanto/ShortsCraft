@@ -1507,47 +1507,50 @@ def enqueue_output(out, job_id):
     """Reads output from a subprocess and appends it to jobs logs."""
     try:
         for line in iter(out.readline, b''):
-            decoded_line = _scrub_secrets(line.decode('utf-8').strip())
-            if decoded_line:
-                if decoded_line.startswith("CLIP_READY "):
-                    try:
-                        _, index, filename = decoded_line.split(" ", 2)
-                        if job_id in jobs:
-                            jobs[job_id].setdefault('ready_files', {})[int(index)] = filename
-                    except ValueError:
-                        pass
-                    continue
-                if decoded_line.startswith("TRACKING "):
-                    payload = _parse_tracking_payload(decoded_line[len("TRACKING "):])
-                    if payload is not None and job_id in jobs:
-                        sequence = jobs[job_id].get('tracking_sequence', 0) + 1
-                        jobs[job_id]['tracking_sequence'] = sequence
-                        snapshot = {**payload, 'sequence': sequence}
-                        jobs[job_id]['tracking'] = snapshot
-                        timeline = jobs[job_id].setdefault('tracking_timeline', [])
-                        timeline.append(snapshot)
-                        if len(timeline) > 10000:
-                            del timeline[:-10000]
-                    continue
-                if decoded_line.startswith("PROXY_BYTES="):
-                    try:
-                        if job_id in jobs:
-                            jobs[job_id]['proxy_bytes'] = int(decoded_line.split("=", 1)[1])
-                    except ValueError:
-                        pass
-                    continue
-                if decoded_line.startswith("PROXY_ROUTE="):
-                    try:
-                        from cloud import proxy_ledger as _pl
-                        route = _pl.parse_route_line(decoded_line)
-                        if route is not None and job_id in jobs:
-                            jobs[job_id]['proxy_route'] = route
-                    except Exception:
-                        pass
-                    continue
-                print(f"📝 [Job Output] {decoded_line}")
-                if job_id in jobs:
-                    jobs[job_id]['logs'].append(decoded_line)
+            try:
+                decoded_line = _scrub_secrets(line.decode('utf-8', errors='replace').strip())
+                if decoded_line:
+                    if decoded_line.startswith("CLIP_READY "):
+                        try:
+                            _, index, filename = decoded_line.split(" ", 2)
+                            if job_id in jobs:
+                                jobs[job_id].setdefault('ready_files', {})[int(index)] = filename
+                        except ValueError:
+                            pass
+                        continue
+                    if decoded_line.startswith("TRACKING "):
+                        payload = _parse_tracking_payload(decoded_line[len("TRACKING "):])
+                        if payload is not None and job_id in jobs:
+                            sequence = jobs[job_id].get('tracking_sequence', 0) + 1
+                            jobs[job_id]['tracking_sequence'] = sequence
+                            snapshot = {**payload, 'sequence': sequence}
+                            jobs[job_id]['tracking'] = snapshot
+                            timeline = jobs[job_id].setdefault('tracking_timeline', [])
+                            timeline.append(snapshot)
+                            if len(timeline) > 10000:
+                                del timeline[:-10000]
+                        continue
+                    if decoded_line.startswith("PROXY_BYTES="):
+                        try:
+                            if job_id in jobs:
+                                jobs[job_id]['proxy_bytes'] = int(decoded_line.split("=", 1)[1])
+                        except ValueError:
+                            pass
+                        continue
+                    if decoded_line.startswith("PROXY_ROUTE="):
+                        try:
+                            from cloud import proxy_ledger as _pl
+                            route = _pl.parse_route_line(decoded_line)
+                            if route is not None and job_id in jobs:
+                                jobs[job_id]['proxy_route'] = route
+                        except Exception:
+                            pass
+                        continue
+                    print(f"📝 [Job Output] {decoded_line}")
+                    if job_id in jobs:
+                        jobs[job_id]['logs'].append(decoded_line)
+            except Exception as e:
+                print(f"⚠️ [Job {job_id}] Error reading log line: {e}")
     except Exception as e:
         print(f"Error reading output for job {job_id}: {e}")
     finally:
@@ -1557,8 +1560,17 @@ def enqueue_output(out, job_id):
 async def run_job(job_id, job_data):
     """Executes the subprocess for a specific job."""
     cmd = job_data['cmd']
-    env = job_data['env']
+    env = job_data.get('env')
+    if env is None:
+        env = os.environ.copy()
+        job_data['env'] = env
+    env["PYTHONUNBUFFERED"] = "1"
     output_dir = job_data['output_dir']
+
+    job = jobs.get(job_id) or {}
+    if job.get('status') in ('failed', 'cancelled'):
+        print(f"🛑 [run_job] Job {job_id} was already {job.get('status')} before starting. Skipping.")
+        return
 
     jobs[job_id]['status'] = 'processing'
     jobs[job_id]['logs'].append("Job started by worker.")
@@ -2071,6 +2083,7 @@ async def process_endpoint(
 
     cmd = [sys.executable, "-u", "main.py"]
     env = os.environ.copy()
+    env["PYTHONUNBUFFERED"] = "1"
     if not paid_allowed:
         env.pop("PROXY_URL", None)
 
@@ -2407,6 +2420,53 @@ async def get_tracking_status(
     return {"tracking": job.get('tracking'), "samples": samples}
 
 
+def _kill_process_tree(proc: subprocess.Popen, timeout: float = 3.0):
+    """Reliably terminate a subprocess and all of its descendants across Windows and Linux."""
+    if not proc or proc.poll() is not None:
+        return
+    pid = proc.pid
+    try:
+        import psutil
+        parent = psutil.Process(pid)
+        children = parent.children(recursive=True)
+        for child in children:
+            try:
+                child.terminate()
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+        try:
+            parent.terminate()
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass
+
+        gone, alive = psutil.wait_procs(children + [parent], timeout=timeout)
+        for p in alive:
+            try:
+                p.kill()
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+        return
+    except Exception as e:
+        print(f"[_kill_process_tree] psutil cleanup failed/unavailable ({e}), falling back to OS-native: pid={pid}")
+
+    if sys.platform == "win32":
+        try:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)],
+                           capture_output=True, timeout=timeout)
+        except Exception as ex:
+            print(f"[_kill_process_tree] taskkill failed: {ex}")
+            try:
+                proc.kill()
+            except Exception:
+                pass
+    else:
+        try:
+            proc.terminate()
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
 @router.post("/api/job/{job_id}/cancel")
 @router.post("/api/cancel/{job_id}")
 async def cancel_job(
@@ -2423,12 +2483,8 @@ async def cancel_job(
     proc = job.get('process')
     if proc and proc.poll() is None:
         try:
-            print(f"[cancel_job] Terminating worker process for job {job_id}")
-            proc.terminate()
-            try:
-                proc.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+            print(f"[cancel_job] Terminating worker process tree for job {job_id} (pid={proc.pid})")
+            _kill_process_tree(proc)
         except Exception as e:
             raise HTTPException(status_code=500, detail="Worker could not be stopped. Please retry.") from e
 

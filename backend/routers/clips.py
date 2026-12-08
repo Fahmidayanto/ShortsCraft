@@ -9,7 +9,7 @@ import math
 import shutil
 import asyncio
 import subprocess
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict
 from fastapi import APIRouter, Request, HTTPException, Header, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -22,7 +22,6 @@ from engine.hooks import add_hook_to_video
 from engine.translate import translate_video, get_supported_languages
 
 from core.config import OUTPUT_DIR, UPLOAD_DIR, BILLING_ENABLED
-from core.state import jobs
 from core.dependencies import (
     JobOwnerGuard,
     get_current_job_owner,

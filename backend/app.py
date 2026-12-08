@@ -377,6 +377,9 @@ app.include_router(_mcp_server.router)
 import routers.hypit as hypit_router
 app.include_router(hypit_router.router)
 
+import routers.agent_hook as agent_hook_router
+app.include_router(agent_hook_router.router)
+
 app.include_router(health_router)
 app.include_router(subtitles_router)
 app.include_router(projects_router)

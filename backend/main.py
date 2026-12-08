@@ -4,10 +4,21 @@ import subprocess
 import argparse
 import re
 import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+if hasattr(sys.stderr, "reconfigure"):
+    try:
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 import threading
 import unicodedata
 import uuid
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor, as_completed
 from scenedetect import open_video, SceneManager
 from scenedetect.detectors import ContentDetector
 from ultralytics import YOLO
@@ -1744,44 +1755,49 @@ def get_viral_clips(transcript_result, video_duration, output_dir="."):
         bp_path = os.environ.get("HYPIT_BLUEPRINT") or os.path.join(output_dir, "hypit_blueprint.json")
         has_hypit_blueprint = bool(bp_path and os.path.exists(bp_path))
 
-        if has_hypit_blueprint:
-            # Delete any stale override FIRST so the watcher cannot beat us
-            stale_ov = os.path.join(output_dir, "agent_clips_override.json")
-            if os.path.exists(stale_ov):
+        # Delete any stale override or lock FIRST so previous runs cannot leak
+        stale_ov = os.path.join(output_dir, "agent_clips_override.json")
+        stale_lock = os.path.join(output_dir, "agent_review.lock")
+        for stale_f in (stale_ov, stale_lock):
+            if os.path.exists(stale_f):
                 try:
-                    os.remove(stale_ov)
+                    os.remove(stale_f)
                 except Exception:
                     pass
-            print("✨ [HYPIT ACTIVE] Hypit blueprint detected. Running AI-Native LLM processing (auto-curator reserved as fallback only).", flush=True)
+
+        if has_hypit_blueprint:
+            print("✨ [HYPIT ACTIVE] Hypit blueprint detected. Running AI-Native processing.", flush=True)
 
         agent_hook.publish_transcript_hook(output_dir, transcript_result, video_duration, video_title_src)
 
-        if not has_hypit_blueprint:
-            wait_secs = int(os.environ.get("AGENT_WAIT_SECONDS", "0"))
-            if wait_secs > 0:
-                override = agent_hook.check_agent_override(output_dir, wait_secs=wait_secs)
-                if override and "shorts" in override and len(override["shorts"]) > 0:
-                    print(f"🎯 [AGENT HOOK] Found active agent clip curation ({len(override['shorts'])} clips). Bypassing LLM call!")
-                    return override
+        wait_secs = int(os.environ.get("AGENT_WAIT_SECONDS", "60"))
+        if wait_secs > 0:
+            override = agent_hook.check_agent_override(output_dir, wait_secs=wait_secs)
+            if override and "shorts" in override and len(override["shorts"]) > 0:
+                source_label = override.get("source", "agent")
+                print(f"🎯 [AGENT HOOK] Found active clip curation from '{source_label}' ({len(override['shorts'])} clips). Bypassing LLM call!")
+                return override
+
+        # If agent did not provide override within wait window, trigger Groq fallback directly
+        print("⏰ [AGENT HOOK] No agent override received within wait window. Falling back to Groq auto-curation...", flush=True)
+        from hooks import watch_hook
+        watch_hook.auto_curate_hypit_clip(output_dir, source="watcher_groq_fallback")
+        override = agent_hook.check_agent_override(output_dir, wait_secs=5)
+        if override and "shorts" in override and len(override["shorts"]) > 0:
+            print(f"🎯 [AGENT HOOK] Successfully recovered via Groq fallback ({len(override['shorts'])} clips). Bypassing LLM call!")
+            return override
     except Exception as hook_err:
         print(f"⚠️ [AGENT HOOK] Error during hook initialization: {hook_err}")
 
-    if llm_backend.active():
-        # Self-hosted text model: no Google key needed for this stage.
-        client = None
-        model_name = llm_backend.model_name()
-        vendor = get_ai_vendor_label(model_name, llm_backend.base_url())
-        print(f"🤖 Analyzing with {vendor} (2-pass: score → detail)...")
-    else:
-        api_key = os.getenv("GEMINI_API_KEY")
-        if not api_key:
-            print("❌ Error: GEMINI_API_KEY not found in environment variables "
-                  "(set it, or point LLM_BASE_URL at an OpenAI-compatible server).")
-            return None
-        client = genai.Client(api_key=api_key)
-        model_name = os.environ.get("GEMINI_MODEL") or 'gemini-3.1-flash-lite'
-        vendor = get_ai_vendor_label(model_name, "")
-        print(f"🤖 Analyzing with {vendor} (2-pass: score → detail)...")
+    # Primary LLM fallback: Google Gemini only (Zhipu/9inference bypassed)
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        print("❌ Error: No agent/Groq override found and GEMINI_API_KEY not set.")
+        return None
+    client = genai.Client(api_key=api_key)
+    model_name = os.environ.get("GEMINI_MODEL") or 'gemini-3.1-flash-lite'
+    vendor = get_ai_vendor_label(model_name, "")
+    print(f"🤖 Analyzing with {vendor} (2-pass: score → detail)...")
     print(f"🤖 Model: {model_name} | language: {language}")
 
     # Full word list — ground truth for snapping cut points.
@@ -2297,20 +2313,10 @@ if __name__ == '__main__':
             if transcript is not None:
                 print(f"♻️ Reusing the transcript from the interrupted run "
                       f"({len(transcript['segments'])} segments) — skipping transcription.")
-                try:
-                    from hooks import agent_hook
-                    agent_hook.publish_transcript_hook(output_dir, transcript, duration, video_title)
-                except Exception as _e:
-                    print(f"⚠️ [AGENT HOOK] Publish skipped: {_e}", flush=True)
         if transcript is None:
             try:
                 transcript = transcribe_video(input_video)
                 save_transcript_checkpoint(output_dir, transcript, input_video, duration)
-                try:
-                    from hooks import agent_hook
-                    agent_hook.publish_transcript_hook(output_dir, transcript, duration, video_title)
-                except Exception as _e:
-                    print(f"⚠️ [AGENT HOOK] Publish skipped: {_e}", flush=True)
             except NoAudioError as e:
                 print(f"🔇 {e} — switching to visual analysis.")
 
@@ -2363,125 +2369,149 @@ if __name__ == '__main__':
                 json.dump(clips_data, f, indent=2)
             print(f"   Saved metadata to {metadata_file}")
 
-            # 5. Process clips in parallel: each worker cuts + renders one
-            # clip. Renders are mostly ffmpeg subprocesses (parallelize well);
-            # detector inference is serialized internally via DETECT_LOCK.
-            def _process_one_clip(i, clip):
-                start = clip['start']
-                end = clip['end']
-                print(f"\n🎬 Processing Clip {i+1}: {start}s - {end}s")
-                print(f"   Title: {clip.get('video_title_for_youtube_short', 'No Title')}")
+            # 5. Process clips in two distinct phases:
+            # Phase 1: Clip Worker ONLY cuts and reframes (Scene detection + YOLO / MediaPipe 9:16).
+            # Remotion is NEVER called during Phase 1. All clips must finish cutting and reframing first.
+            from pipeline.clip_processor import cut_and_reframe_clip_task
 
-                clip_filename = f"{video_title}_clip_{i+1}.mp4"
-                clip_temp_path = os.path.join(output_dir, f"temp_{clip_filename}")
-                clip_final_path = os.path.join(output_dir, clip_filename)
-
-                try:
-                    # ffmpeg cut — re-encoding for precision on strict seconds
-                    cut_command = [
-                        'ffmpeg', '-y',
-                        '-ss', str(start),
-                        '-to', str(end),
-                        '-i', input_video,
-                        *video_encode_args(QUALITY_FAST),
-                        *audio_encode_args(),
-                        clip_temp_path
-                    ]
-                    subprocess.run(cut_command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-
-                    success = render_clip(
-                        clip_temp_path, clip_final_path, output_format,
-                        telemetry_context={'clip_index': i, 'source_start': start})
-                    # Layer order: watermark burns into the canonical (so any
-                    # later hook replacement, which re-derives from it, keeps
-                    # the branding), the hook is a derived hooked_ file, and
-                    # captions go last on top of whichever is current. Each
-                    # worker writes only its own clip dict, so the re-dump
-                    # after the pool is race-free.
-                    if success and os.environ.get("WATERMARK") == "1":
-                        apply_watermark(clip_final_path)
-                    deliver_path = clip_final_path
-                    # Which stretches were stacked (SPLIT): captions go on the
-                    # seam there, and /api/subtitle needs it again later.
-                    import pipeline.layout_ranges as _layouts
-                    clip['layout_ranges'] = _layouts.read(clip_final_path)
-                    # The hook was written from the transcript alone. When the
-                    # render put this clip's meaning on the screen, rewrite hook
-                    # and title from three of its frames BEFORE burning them.
-                    if success and hook_grounding.wanted(clip['layout_ranges'], end - start):
-                        hook_grounding.reground(clip_final_path, clip, transcript, start, end)
-
-                    import engine.subtitles as _subs
-                    caption_style = _subs.get_caption_style(os.environ.get("CAPTION_PRESET"))
-                    is_remotion_preset = (
-                        os.environ.get("AUTO_CAPTIONS", "1").strip() != "0"
-                        and caption_style.get("effect") in (
-                            "multi_style", "cinematic_split", "beveled_cutout", "slime_drip", "neon_scribble"
-                        )
-                    )
-
-                    hook_config = None
-                    if success and os.environ.get("AUTO_HOOK") == "1":
-                        raw_text = (clip.get('viral_hook_text') or '').strip()
-                        if raw_text:
-                            from engine.hooks import normalize_hook_headline, HOOK_STYLES
-                            norm_text = normalize_hook_headline(raw_text)
-                            if norm_text:
-                                clip['viral_hook_text'] = norm_text
-                                h_style = os.environ.get("AUTO_HOOK_STYLE", "classic")
-                                if h_style not in HOOK_STYLES:
-                                    h_style = "classic"
-                                try:
-                                    h_sec = float(os.environ.get("AUTO_HOOK_SECONDS", "5"))
-                                except ValueError:
-                                    h_sec = 5.0
-
-                                if is_remotion_preset:
-                                    hook_config = {
-                                        "text": norm_text,
-                                        "style": h_style,
-                                        "position": "top",
-                                        "duration_seconds": h_sec,
-                                    }
-                                    clip['auto_hook'] = hook_config
-                                    print(f"   🪝 Hook staged for Remotion composite ({h_style}, {h_sec:g}s): {norm_text}")
-                                else:
-                                    hooked = auto_hook_clip(clip_final_path, clip)
-                                    if hooked:
-                                        deliver_path, clip['auto_hook'] = hooked
-                    if success:
-                        captioned = auto_caption_clip(
-                            deliver_path, transcript, start, end,
-                            split_ranges=_layouts.split_ranges(clip['layout_ranges']),
-                            side_punch_ranges=_layouts.side_punch_zones(clip['layout_ranges']),
-                            hook_config=hook_config)
-                        print(f"   ✅ Clip {i+1} ready: {clip_final_path}")
-                        # Hand the API the file to actually serve for this clip.
-                        # Without it the status poller guesses the clean reframe
-                        # name, so a job in flight showed every clip stripped of
-                        # its hook and captions until the WHOLE job finished and
-                        # the result got rebuilt through _canonical_clip_file.
-                        # Printed only after the full chain (reframe, watermark,
-                        # hook, captions) so the file is complete when it is
-                        # announced, never one that ffmpeg is still writing.
-                        print(f"CLIP_READY {i} "
-                              f"{os.path.basename(captioned or deliver_path)}")
-                    return success
-                finally:
-                    if os.path.exists(clip_temp_path):
-                        os.remove(clip_temp_path)
-
-            clip_workers = max(int(os.environ.get("CLIP_WORKERS", "3")), 1)
+            clip_workers = max(int(os.environ.get("CLIP_WORKERS", "2")), 1)
+            parallel_mode = os.environ.get("CLIP_PARALLEL_MODE", "process").strip().lower()
             shorts = clips_data['shorts']
-            with ThreadPoolExecutor(max_workers=min(clip_workers, len(shorts))) as pool:
-                futures = {pool.submit(_process_one_clip, i, clip): i
-                           for i, clip in enumerate(shorts)}
+            staged_clips = {}
+
+            use_multiprocess = parallel_mode in ("process", "multiprocess", "multiprocessing")
+            if use_multiprocess:
+                proc_workers_env = os.environ.get("CLIP_PROCESS_WORKERS")
+                if proc_workers_env:
+                    try:
+                        active_workers = max(1, int(proc_workers_env))
+                    except ValueError:
+                        active_workers = clip_workers
+                else:
+                    active_workers = clip_workers
+            else:
+                active_workers = clip_workers
+
+            max_w = min(active_workers, len(shorts))
+
+            tasks = [
+                {
+                    'index': i,
+                    'clip': clip,
+                    'video_title': video_title,
+                    'output_dir': output_dir,
+                    'input_video': input_video,
+                    'output_format': output_format,
+                }
+                for i, clip in enumerate(shorts)
+            ]
+
+            mode_label = f"multiprocessing (processes={max_w}, workers_queue={clip_workers})" if use_multiprocess else f"threading (workers={max_w})"
+            print(f"\n🚀 [Phase 1/2] Cutting and reframing {len(shorts)} clips with {max_w} active worker(s) ({mode_label})...", flush=True)
+
+            ExecutorClass = ProcessPoolExecutor if use_multiprocess else ThreadPoolExecutor
+
+            with ExecutorClass(max_workers=max_w) as pool:
+                futures = {pool.submit(cut_and_reframe_clip_task, t): t['index'] for t in tasks}
                 for future in as_completed(futures):
                     i = futures[future]
                     try:
+                        res = future.result()
+                        if res and res.get('success'):
+                            staged_clips[i] = res
+                    except Exception as e:
+                        print(f"   ❌ Clip {i+1} cutting failed: {type(e).__name__}: {e}", flush=True)
+
+            print(f"✅ [Phase 1/2] All clip cutting & reframing completed! ({len(staged_clips)}/{len(shorts)} ready)\n", flush=True)
+
+            # Phase 2: Remotion Subtitle & Caption Queue (concurrency limited by REMOTION_CONCURRENCY in .env)
+            def _caption_clip(i, staged):
+                clip = staged['clip']
+                clip_final_path = staged['clip_final_path']
+                start = staged['start']
+                end = staged['end']
+                deliver_path = clip_final_path
+
+                if os.environ.get("WATERMARK") == "1":
+                    apply_watermark(clip_final_path)
+
+                import pipeline.layout_ranges as _layouts
+                clip['layout_ranges'] = _layouts.read(clip_final_path)
+
+                if hook_grounding.wanted(clip['layout_ranges'], end - start):
+                    hook_grounding.reground(clip_final_path, clip, transcript, start, end)
+
+                import engine.subtitles as _subs
+                caption_style = _subs.get_caption_style(os.environ.get("CAPTION_PRESET"))
+                is_remotion_preset = (
+                    os.environ.get("AUTO_CAPTIONS", "1").strip() != "0"
+                    and caption_style.get("effect") in (
+                        "multi_style", "cinematic_split", "beveled_cutout", "slime_drip", "neon_scribble"
+                    )
+                )
+
+                hook_config = None
+                if os.environ.get("AUTO_HOOK") == "1":
+                    raw_text = (clip.get('viral_hook_text') or '').strip()
+                    if raw_text:
+                        from engine.hooks import normalize_hook_headline, HOOK_STYLES
+                        norm_text = normalize_hook_headline(raw_text)
+                        if norm_text:
+                            clip['viral_hook_text'] = norm_text
+                            h_style = os.environ.get("AUTO_HOOK_STYLE", "classic")
+                            if h_style not in HOOK_STYLES:
+                                h_style = "classic"
+                            try:
+                                h_sec = float(os.environ.get("AUTO_HOOK_SECONDS", "5"))
+                            except ValueError:
+                                h_sec = 5.0
+
+                            if is_remotion_preset:
+                                hook_config = {
+                                    "text": norm_text,
+                                    "style": h_style,
+                                    "position": "top",
+                                    "duration_seconds": h_sec,
+                                }
+                                clip['auto_hook'] = hook_config
+                                print(f"   🪝 Hook staged for Remotion composite ({h_style}, {h_sec:g}s): {norm_text}")
+                            else:
+                                hooked = auto_hook_clip(clip_final_path, clip)
+                                if hooked:
+                                    deliver_path, clip['auto_hook'] = hooked
+
+                print(f"\n🎬 Rendering clip {i+1} with Remotion...")
+                captioned = auto_caption_clip(
+                    deliver_path, transcript, start, end,
+                    split_ranges=_layouts.split_ranges(clip['layout_ranges']),
+                    side_punch_ranges=_layouts.side_punch_zones(clip['layout_ranges']),
+                    hook_config=hook_config)
+                print(f"   ✅ Clip {i+1} ready: {clip_final_path}")
+                print(f"CLIP_READY {i} {os.path.basename(captioned or deliver_path)}")
+                return True
+
+            remotion_max_env = os.environ.get("REMOTION_MAX_CONCURRENT")
+            if remotion_max_env:
+                try:
+                    remotion_workers = max(1, int(remotion_max_env))
+                except ValueError:
+                    remotion_workers = 2
+            else:
+                try:
+                    remotion_workers = max(1, int(os.environ.get("REMOTION_CONCURRENCY", "2")))
+                except ValueError:
+                    remotion_workers = 2
+
+            print(f"🚀 [Phase 2/2] Rendering Remotion subtitles (queue concurrency={remotion_workers})...")
+            with ThreadPoolExecutor(max_workers=min(remotion_workers, max(1, len(staged_clips)))) as pool:
+                caption_futures = {pool.submit(_caption_clip, i, staged_clips[i]): i
+                                   for i in sorted(staged_clips.keys())}
+                for future in as_completed(caption_futures):
+                    i = caption_futures[future]
+                    try:
                         future.result()
                     except Exception as e:
-                        print(f"   ❌ Clip {i+1} failed: {type(e).__name__}: {e}")
+                        print(f"   ❌ Clip {i+1} Remotion failed: {type(e).__name__}: {e}")
 
             # Persist per-clip render results added by the workers (auto_hook)
             # so the editor can see what is already burned into each clip.

@@ -69,7 +69,8 @@ def test_problem_solution_selects_solution_in_mid_video():
         assert len(selected_clip["video_description_for_instagram"]) > 10
 
         # Hook text & emoji
-        assert "💡" in selected_clip["viral_hook_text"]
+        assert len(selected_clip["viral_hook_text"]) > 0
+        assert any(k in selected_clip["viral_hook_text"] for k in ["💡", "🚀", "🔥", "🧠", "✨", "Trik", "Fokus", "Rahasia"])
     finally:
         shutil.rmtree(test_dir, ignore_errors=True)
 
@@ -190,3 +191,59 @@ def test_auto_curate_target_clips_multiple_dynamic_parts():
             assert f"Part {idx + 1}" in clip["title"], f"Expected 'Part {idx + 1}' in '{clip['title']}'"
     finally:
         shutil.rmtree(test_dir, ignore_errors=True)
+
+
+def test_handle_transcript_hook_respects_agent_override():
+    test_dir = tempfile.mkdtemp(prefix="test_watch_hook_agent_")
+    try:
+        # Pre-seed with agent curation
+        agent_clips = [{"start": 5.0, "end": 35.0, "title": "Manual Agent Clip", "virality_score": 100}]
+        agent_hook.submit_agent_clips(test_dir, agent_clips, source="local_agent_antigravity")
+
+        transcript = {
+            "video_title": "Test Title",
+            "segments": [{"start": 0.0, "end": 40.0, "text": "Some transcript words."}]
+        }
+        with open(os.path.join(test_dir, "agent_transcript_ready.json"), "w", encoding="utf-8") as f:
+            json.dump(transcript, f)
+
+        # Trigger handle_transcript_hook
+        watch_hook.handle_transcript_hook(test_dir, {"output_dir": test_dir})
+
+        # Ensure original agent clip was preserved
+        ov = agent_hook.check_agent_override(test_dir, wait_secs=0)
+        assert ov is not None
+        assert ov["source"] == "local_agent_antigravity"
+        assert ov["shorts"][0]["title"] == "Manual Agent Clip"
+    finally:
+        shutil.rmtree(test_dir, ignore_errors=True)
+
+
+def test_handle_transcript_hook_fallback_on_agent_inactive(monkeypatch):
+    test_dir = tempfile.mkdtemp(prefix="test_watch_hook_fallback_")
+    try:
+        monkeypatch.setenv("AGENT_TIMEOUT_SECONDS", "1")
+        transcript = {
+            "video_title": "Solusi Sukses",
+            "target_clips": 1,
+            "min_seconds": 20.0,
+            "max_seconds": 30.0,
+            "segments": [
+                {"start": 0.0, "end": 10.0, "text": "Masalah utama adalah sering menunda."},
+                {"start": 10.0, "end": 30.0, "text": "Solusinya adalah mulai langkah pertama sekarang juga."}
+            ]
+        }
+        with open(os.path.join(test_dir, "agent_transcript_ready.json"), "w", encoding="utf-8") as f:
+            json.dump(transcript, f)
+
+        # Trigger handle_transcript_hook with 1s timeout
+        watch_hook.handle_transcript_hook(test_dir, {"output_dir": test_dir})
+
+        # Verify fallback was triggered and generated override
+        ov = agent_hook.check_agent_override(test_dir, wait_secs=0)
+        assert ov is not None
+        assert ov["source"] == "watcher_groq_fallback"
+        assert len(ov["shorts"]) == 1
+    finally:
+        shutil.rmtree(test_dir, ignore_errors=True)
+

@@ -2,7 +2,6 @@ import os
 import json
 import uuid
 import asyncio
-import functools
 from typing import Optional
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Request, Header, BackgroundTasks, Depends
 from pydantic import BaseModel
@@ -14,9 +13,8 @@ from core.config import (
     BILLING_ENABLED,
     AUTH_ENABLED,
     MAX_FILE_SIZE_MB,
-    DISABLE_YOUTUBE_URL,
 )
-from core.state import jobs, thumbnail_sessions, publish_jobs
+from core.state import thumbnail_sessions, publish_jobs
 from core.security import is_masked_key
 from core.dependencies import (
     JobOwnerGuard,
@@ -62,19 +60,6 @@ def _safe_under(base_dir: str, user_rel_path: str) -> Optional[str]:
     if target == base or target.startswith(base + os.sep):
         return target
     return None
-
-
-def _media_duration_seconds(path: str) -> float:
-    """Container duration via ffprobe; 0.0 on any failure (fail-open)."""
-    import subprocess
-    try:
-        proc = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-             "-of", "csv=p=0", path],
-            capture_output=True, timeout=30)
-        return float(proc.stdout.decode().strip() or 0)
-    except Exception:
-        return 0.0
 
 
 async def resolve_upload_post(request: Request, body_key: Optional[str] = None):

@@ -6,7 +6,7 @@ and convert SVML structures into ShortsCraft timelines.
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from typing import Optional, Dict, Any, List
+from typing import Optional
 import services.hypit_service as hypit_service
 
 router = APIRouter(prefix="/api/hypit", tags=["hypit"])

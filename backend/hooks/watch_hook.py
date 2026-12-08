@@ -28,12 +28,21 @@ HOOK_PATHS = [
 ]
 
 
-def auto_curate_hypit_clip(output_dir: str):
+def auto_curate_hypit_clip(output_dir: str, source: str = "watcher_groq_fallback"):
     bp_path = os.path.join(output_dir, "hypit_blueprint.json")
     tr_path = os.path.join(output_dir, "agent_transcript_ready.json")
     ov_path = os.path.join(output_dir, "agent_clips_override.json")
-    if os.path.exists(ov_path) or not os.path.exists(tr_path):
+    if not os.path.exists(tr_path):
         return
+    if os.path.exists(ov_path):
+        try:
+            with open(ov_path, "r", encoding="utf-8") as ov_f:
+                ov_data = json.load(ov_f)
+            if ov_data.get("source") == "local_agent_antigravity" and len(ov_data.get("shorts", [])) > 0:
+                print(f"🛡️ [AUTO-CURATOR] Skipping: already curated by Antigravity Agent.", flush=True)
+                return
+        except Exception:
+            pass
     
     try:
         with open(tr_path, "r", encoding="utf-8") as trf:
@@ -350,23 +359,298 @@ def auto_curate_hypit_clip(output_dir: str):
             from . import agent_hook
         except (ImportError, ValueError):
             import hooks.agent_hook as agent_hook
-        agent_hook.submit_agent_clips(output_dir, clips_to_submit)
+        agent_hook.submit_agent_clips(output_dir, clips_to_submit, source=source)
         print(f"✨ [AUTO-CURATOR] Successfully injected {len(clips_to_submit)} studio-aligned clip(s) for {os.path.basename(output_dir)} (Target: {target_clips}, Duration: {min_secs}-{max_secs}s)", flush=True)
     except Exception as e:
         print(f"⚠️ [AUTO-CURATOR] Injection error: {e}", flush=True)
 
 
+def handle_transcript_hook(output_dir: str, hook_data: dict):
+    """Wait for Antigravity Agent to review and curate clips.
+    If Antigravity Agent is inactive after grace period, fallback safely to Groq."""
+    try:
+        from . import agent_hook
+    except (ImportError, ValueError):
+        import hooks.agent_hook as agent_hook
+
+    grace_period = int(os.environ.get("AGENT_TIMEOUT_SECONDS", "60"))
+    ov_path = os.path.join(output_dir, "agent_clips_override.json")
+    
+    print(f"⏳ [WATCHER] Waiting up to {grace_period}s for Antigravity Agent to claim review or submit clips...", flush=True)
+    start_wait = time.time()
+    last_ping = start_wait
+
+    while time.time() - start_wait < grace_period:
+        # 1. Did Agent already submit clips?
+        if os.path.exists(ov_path):
+            try:
+                with open(ov_path, "r", encoding="utf-8") as f:
+                    ov = json.load(f)
+                if ov.get("source") == "local_agent_antigravity":
+                    print(f"🎯 [WATCHER] Antigravity Agent submitted {len(ov.get('shorts', []))} clip(s). Groq fallback cancelled!", flush=True)
+                    return
+                elif len(ov.get("shorts", [])) > 0:
+                    print(f"🎯 [WATCHER] Active override detected ({len(ov.get('shorts', []))} clips). Fallback cancelled.", flush=True)
+                    return
+            except Exception:
+                pass
+
+        # 2. Did Agent claim lock (actively reviewing)?
+        if agent_hook.is_agent_review_active(output_dir):
+            print(f"🔒 [WATCHER] Antigravity Agent review lock active! Holding off Groq fallback...", flush=True)
+            lock_wait_start = time.time()
+            while time.time() - lock_wait_start < 180:
+                if os.path.exists(ov_path):
+                    print(f"🎯 [WATCHER] Antigravity Agent completed curation while holding lock!", flush=True)
+                    return
+                if not agent_hook.is_agent_review_active(output_dir):
+                    time.sleep(1.0)
+                    if os.path.exists(ov_path):
+                        print(f"🎯 [WATCHER] Antigravity Agent submitted clips after releasing lock!", flush=True)
+                        return
+                    break
+                time.sleep(1.0)
+            break
+
+        time.sleep(1.0)
+        if time.time() - last_ping >= 10:
+            rem = max(0, int(grace_period - (time.time() - start_wait)))
+            print(f"⏳ [WATCHER] Still waiting for Antigravity Agent... ({rem}s remaining before Groq fallback)", flush=True)
+            last_ping = time.time()
+
+    # Re-check before triggering fallback: did agent override appear?
+    if os.path.exists(ov_path):
+        return
+
+    # Antigravity Agent did not respond / claim -> Trigger Groq fallback
+    print(f"⏰ [WATCHER] Antigravity Agent inactive (no response in {grace_period}s).", flush=True)
+    print(f"🤖 [WATCHER] Triggering Groq auto-curation fallback...", flush=True)
+    auto_curate_hypit_clip(output_dir, source="watcher_groq_fallback")
+
+
+def notify_agent(out_dir: str) -> None:
+    """Claim the review lock for Antigravity so the backend holds Groq fallback,
+    then let the process exit: task completion is what wakes the chat agent."""
+    try:
+        from . import agent_hook
+    except (ImportError, ValueError):
+        import hooks.agent_hook as agent_hook
+
+    ttl = float(os.environ.get("AGENT_REVIEW_TTL", "300"))
+    agent_hook.claim_agent_review(out_dir, claimed_by="antigravity", ttl_seconds=ttl)
+    print(f"🤖 [WATCHER] Handing off to Antigravity Agent (lock TTL {int(ttl)}s). Groq fallback runs only if the lock expires.", flush=True)
+
+
+def _parse_mode_arg(argv) -> str:
+    default_mode = (os.environ.get("AGENT_HOOK_MODE") or "auto").strip().lower()
+    for i, arg in enumerate(argv):
+        if arg.startswith("--mode="):
+            val = arg.split("=", 1)[1].strip().lower()
+            if val in ("auto", "local", "remote"):
+                return val
+        elif arg == "--mode" and i + 1 < len(argv):
+            val = argv[i + 1].strip().lower()
+            if val in ("auto", "local", "remote"):
+                return val
+    return default_mode if default_mode in ("auto", "local", "remote") else "auto"
+
+
+def _mirror_remote_transcript(
+    remote_data: dict,
+    remote_url: str,
+    token: str,
+    base_output_dir: str = "",
+):
+    """Mirror a remote Colab transcript to local output/<job_id>/ with .colab_origin.json."""
+    try:
+        from . import agent_hook
+    except (ImportError, ValueError):
+        import hooks.agent_hook as agent_hook
+
+    raw_job_id = str(remote_data.get("job_id") or "").strip()
+    safe_job_id = os.path.basename(raw_job_id)
+    if not safe_job_id or safe_job_id in (".", ".."):
+        safe_job_id = f"colab_job_{int(time.time())}"
+
+    root_out = base_output_dir or os.path.join(backend_dir, "output")
+    local_job_dir = os.path.abspath(os.path.join(root_out, safe_job_id))
+    os.makedirs(local_job_dir, exist_ok=True)
+
+    tr_data = dict(remote_data.get("transcript_data") or {})
+    if not tr_data:
+        tr_data = {
+            "job_id": safe_job_id,
+            "video_title": remote_data.get("video_title", "Colab Source Video"),
+            "target_clips": remote_data.get("target_clips", 3),
+            "min_seconds": remote_data.get("min_seconds", 60.0),
+            "max_seconds": remote_data.get("max_seconds", 90.0),
+            "topic_focus": remote_data.get("topic_focus", ""),
+            "curation_focus": remote_data.get("curation_focus", ""),
+            "language": remote_data.get("language", "id"),
+            "timestamp": remote_data.get("timestamp", time.time()),
+            "segments": [],
+        }
+
+    local_tr_path = os.path.join(local_job_dir, "agent_transcript_ready.json")
+    local_ov_path = os.path.join(local_job_dir, "agent_clips_override.json")
+    tr_data["job_id"] = safe_job_id
+    tr_data["output_dir"] = local_job_dir
+    tr_data["transcript_file"] = local_tr_path
+    tr_data["override_file"] = local_ov_path
+    tr_data["remote_url"] = remote_url
+    tr_data["mode"] = "remote"
+
+    with open(local_tr_path, "w", encoding="utf-8") as f:
+        json.dump(tr_data, f, indent=2, ensure_ascii=False)
+
+    agent_hook.write_colab_origin(local_job_dir, remote_url, token, safe_job_id)
+    return local_job_dir, local_tr_path, local_ov_path
+
+
+def poll_remote_hook_once(
+    target: dict,
+    seen_remote_jobs: set,
+    agent_mode: bool = False,
+    base_output_dir: str = "",
+) -> dict:
+    """Poll Colab /api/agent-hook/latest once; mirrors new transcripts locally."""
+    try:
+        from . import agent_hook
+    except (ImportError, ValueError):
+        import hooks.agent_hook as agent_hook
+
+    remote_url = target["url"]
+    token = target.get("token", "")
+    data = agent_hook._remote_request(
+        "GET",
+        f"{remote_url}/api/agent-hook/latest",
+        token=token,
+        timeout=10.0,
+        max_attempts=1,
+    )
+    job_id = str(data.get("job_id") or "").strip()
+    ts = float(data.get("timestamp") or 0.0)
+    if not job_id:
+        return {"handled": False}
+
+    key = (job_id, round(ts, 2))
+    if key in seen_remote_jobs:
+        return {"handled": False}
+
+    if data.get("override_exists"):
+        seen_remote_jobs.add(key)
+        return {"handled": False}
+
+    local_job_dir, local_tr_path, local_ov_path = _mirror_remote_transcript(
+        data, remote_url, token, base_output_dir=base_output_dir
+    )
+    seen_remote_jobs.add(key)
+
+    print("\n" + "=" * 70, flush=True)
+    print("📡 [WATCHER -> ANTIGRAVITY AGENT] New COLAB transcript ready for review!", flush=True)
+    print(f"   Mode          : COLAB MODE 2 ({remote_url})", flush=True)
+    print(f"   Job ID        : {job_id}", flush=True)
+    print(f"   Local Mirror  : {local_tr_path}", flush=True)
+    print(f"   Override File : {local_ov_path} (auto-POSTs to Colab)", flush=True)
+    print(
+        f"   Target Clips  : {data.get('target_clips', 3)} | "
+        f"Duration: {data.get('min_seconds', 60)}-{data.get('max_seconds', 90)}s",
+        flush=True,
+    )
+    print("=" * 70 + "\n", flush=True)
+
+    if agent_mode:
+        notify_agent(local_job_dir)
+    else:
+        print(
+            "💡 [WATCHER] Colab holds its own Groq fallback timer. "
+            "Curate & call agent_hook.submit_agent_clips(local_job_dir, clips) to push to Colab.",
+            flush=True,
+        )
+
+    return {
+        "handled": True,
+        "job_id": job_id,
+        "local_job_dir": local_job_dir,
+        "local_transcript": local_tr_path,
+    }
+
+
 def main():
+    try:
+        from . import agent_hook
+    except (ImportError, ValueError):
+        import hooks.agent_hook as agent_hook
+
     continuous = "--continuous" in sys.argv or "--continous" in sys.argv or "-c" in sys.argv
+    agent_mode = "--agent" in sys.argv
+    requested_mode = _parse_mode_arg(sys.argv[1:])
     start_time = time.time()
     last_seen_ts = start_time - 1.0
+    seen_remote_jobs = set()
     timeout = 1200
     start_loop = time.time()
 
-    mode_str = "CONTINUOUS" if continuous else "ONE-SHOT"
-    print(f"[WATCHER] Watching for transcript hooks ({mode_str}) updated after {start_time:.2f}...", flush=True)
+    last_active_mode = None
+    last_err_log = 0.0
+    remote_backoff = 2.0
 
-    while continuous or (time.time() - start_loop < timeout):
+    mode_str = "AGENT ONE-SHOT" if agent_mode else ("CONTINUOUS" if continuous else "ONE-SHOT")
+    print(
+        f"[WATCHER] Watching for transcript hooks ({mode_str}, target={requested_mode}) "
+        f"updated after {start_time:.2f}...",
+        flush=True,
+    )
+
+    while continuous or agent_mode or (time.time() - start_loop < timeout):
+        target = agent_hook.resolve_hook_target(mode=requested_mode)
+        active_key = (target["mode"], target.get("url"), target.get("healthy"))
+        if active_key != last_active_mode:
+            if target["mode"] == "remote" and target.get("url"):
+                print(f"🔄 [WATCHER] Active mode: COLAB MODE 2 ({target['url']})", flush=True)
+            elif target.get("reason") == "colab_unreachable_fallback_local":
+                print(
+                    f"🔄 [WATCHER] Colab ({target.get('url')}) unreachable -> auto-switched to LOCAL MODE",
+                    flush=True,
+                )
+            elif target.get("reason") == "remote_unconfigured":
+                print("⚠️ [WATCHER] --mode remote requested but no Colab session found.", flush=True)
+            else:
+                print("🔄 [WATCHER] Active mode: LOCAL (filesystem)", flush=True)
+            last_active_mode = active_key
+
+        if target["mode"] == "remote" and target.get("url"):
+            try:
+                res = poll_remote_hook_once(
+                    target,
+                    seen_remote_jobs=seen_remote_jobs,
+                    agent_mode=agent_mode,
+                )
+                remote_backoff = 2.0
+                if res.get("handled") and (agent_mode or not continuous):
+                    sys.exit(0)
+                time.sleep(2.0)
+            except FileNotFoundError:
+                remote_backoff = 2.0
+                time.sleep(2.0)
+            except PermissionError as exc:
+                now = time.time()
+                if now - last_err_log >= 30.0:
+                    print(f"🔐 [WATCHER] {exc}", flush=True)
+                    last_err_log = now
+                time.sleep(5.0)
+            except Exception as exc:
+                now = time.time()
+                if now - last_err_log >= 15.0:
+                    print(f"⚠️ [WATCHER] Remote poll error ({exc}); retrying in {int(remote_backoff)}s", flush=True)
+                    last_err_log = now
+                # Invalidate health cache so auto-mode can switch back to local if tunnel died
+                agent_hook._HEALTH_CACHE.pop(target["url"], None)
+                time.sleep(remote_backoff)
+                remote_backoff = min(remote_backoff * 2.0, 15.0)
+            continue
+
+        # Local filesystem watcher path
         for hook_path in HOOK_PATHS:
             if os.path.exists(hook_path):
                 try:
@@ -377,10 +661,30 @@ def main():
                         ts = data.get("timestamp", 0)
                         if ts > last_seen_ts:
                             last_seen_ts = ts
-                            print(f"TRIGGER_HOOK_DETECTED: {json.dumps(data)}", flush=True)
                             out_dir = data.get("output_dir")
+                            job_id = data.get("job_id") or os.path.basename(out_dir or "")
+                            tr_file = data.get("transcript_file", "")
+                            ov_file = data.get("override_file", "")
+
+                            print("\n" + "=" * 70, flush=True)
+                            print("📡 [WATCHER -> ANTIGRAVITY AGENT] New transcript ready for review!", flush=True)
+                            print(f"   Job ID        : {job_id}", flush=True)
+                            print(f"   Transcript    : {tr_file}", flush=True)
+                            print(f"   Override File : {ov_file}", flush=True)
+                            print(
+                                f"   Target Clips  : {data.get('target_clips', 3)} | "
+                                f"Duration: {data.get('min_seconds', 60)}-{data.get('max_seconds', 90)}s",
+                                flush=True,
+                            )
+                            print("=" * 70 + "\n", flush=True)
+
+                            if agent_mode:
+                                if out_dir and os.path.exists(out_dir):
+                                    notify_agent(out_dir)
+                                    sys.exit(0)
+                                continue
                             if out_dir and os.path.exists(out_dir):
-                                auto_curate_hypit_clip(out_dir)
+                                handle_transcript_hook(out_dir, data)
                             if not continuous:
                                 sys.exit(0)
                 except Exception:

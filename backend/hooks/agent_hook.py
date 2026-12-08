@@ -1,19 +1,17 @@
 """
-Agent Hook & Intercept Module for ShortsCraft
-Enables local AI Agents (such as Antigravity / Claude Code) to inspect speech transcripts
-in real-time and inject curated viral clips directly into the processing pipeline.
+Agent Hook & Intercept Module for ShortsCraft.
+Supports both local filesystem curation and remote Colab HTTPS bridge with auto-switch.
 """
 
+import json
 import os
 import sys
+import time
+from typing import Any, Dict, List, Optional, Tuple
 
 backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if backend_dir not in sys.path:
     sys.path.insert(0, backend_dir)
-
-import json
-import time
-from typing import Optional, Dict, Any, List
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -26,7 +24,301 @@ if hasattr(sys.stderr, "reconfigure"):
     except Exception:
         pass
 
+_REPO_ROOT = os.path.abspath(os.path.join(backend_dir, ".."))
 LATEST_HOOK_FILE = os.path.join("output", "latest_agent_hook.json")
+AGENT_LOCK_FILE = "agent_review.lock"
+COLAB_ORIGIN_FILE = ".colab_origin.json"
+COLAB_SESSION_FILE = os.path.join(_REPO_ROOT, ".cache", "colab_session.json")
+
+_HEALTH_CACHE: Dict[str, Tuple[float, bool]] = {}
+_HEALTH_CACHE_TTL = 8.0
+
+
+def _latest_hook_file() -> str:
+    out_env = os.environ.get("OUTPUT_DIR", "").strip()
+    if out_env:
+        return os.path.join(out_env, "latest_agent_hook.json")
+    return LATEST_HOOK_FILE
+
+
+def _normalize_url(url: str) -> str:
+    cleaned = (url or "").strip().rstrip("/")
+    if not cleaned.startswith(("http://", "https://")):
+        return ""
+    return cleaned
+
+
+def _session_file_candidates(session_file: Optional[str] = None) -> List[str]:
+    if session_file:
+        return [session_file]
+    env_path = os.environ.get("COLAB_SESSION_FILE", "").strip()
+    candidates = []
+    if env_path:
+        candidates.append(env_path)
+    candidates.append(COLAB_SESSION_FILE)
+    return candidates
+
+
+def load_colab_session(session_file: Optional[str] = None) -> Optional[Dict[str, str]]:
+    """Load active remote Colab backend URL & token from env vars or .cache/colab_session.json."""
+    env_url = _normalize_url(
+        os.environ.get("AGENT_HOOK_REMOTE_URL") or os.environ.get("COLAB_BACKEND_URL") or ""
+    )
+    if env_url:
+        return {
+            "url": env_url,
+            "token": (os.environ.get("AGENT_HOOK_TOKEN") or "").strip(),
+            "source": "env",
+        }
+
+    for path in _session_file_candidates(session_file):
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            url = _normalize_url(str(data.get("url") or ""))
+            if url:
+                return {
+                    "url": url,
+                    "token": str(data.get("token") or "").strip(),
+                    "source": path,
+                }
+        except (OSError, json.JSONDecodeError, AttributeError):
+            continue
+    return None
+
+
+def save_colab_session(url: str, token: str = "", session_file: Optional[str] = None) -> str:
+    """Persist active Colab tunnel URL and hook token for auto-switch detection."""
+    clean_url = _normalize_url(url)
+    if not clean_url:
+        raise ValueError("Colab URL must start with http:// or https://")
+    target = session_file or COLAB_SESSION_FILE
+    os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)
+    payload = {
+        "url": clean_url,
+        "token": (token or "").strip(),
+        "updated_at": time.time(),
+    }
+    tmp = f"{target}.tmp.{os.getpid()}.{int(time.time() * 1000)}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, target)
+    _HEALTH_CACHE.pop(clean_url, None)
+    return target
+
+
+def clear_colab_session(session_file: Optional[str] = None) -> bool:
+    """Remove saved Colab session so watchers auto-switch back to local mode."""
+    target = session_file or COLAB_SESSION_FILE
+    _HEALTH_CACHE.clear()
+    if os.path.isfile(target):
+        try:
+            os.remove(target)
+            return True
+        except OSError:
+            return False
+    return False
+
+
+def _probe_remote_health(url: str, timeout: float = 3.0, force: bool = False) -> bool:
+    """Check if the remote Colab backend responds 200 on /health (TTL-cached)."""
+    now = time.time()
+    if not force:
+        cached = _HEALTH_CACHE.get(url)
+        if cached and (now - cached[0]) < _HEALTH_CACHE_TTL:
+            return cached[1]
+    try:
+        import httpx
+
+        resp = httpx.get(
+            f"{url}/health",
+            timeout=timeout,
+            follow_redirects=True,
+            headers={"User-Agent": "ShortsCraft-HookBridge/1.0"},
+        )
+        ok = resp.status_code == 200
+    except Exception:
+        ok = False
+    _HEALTH_CACHE[url] = (now, ok)
+    return ok
+
+
+def resolve_hook_target(
+    mode: Optional[str] = None,
+    probe_health: bool = True,
+    session_file: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Determine whether hooks should use local filesystem or remote Colab Mode 2."""
+    effective = (mode or os.environ.get("AGENT_HOOK_MODE") or "auto").strip().lower()
+    if effective == "local":
+        return {"mode": "local", "url": None, "token": "", "healthy": True, "reason": "forced_local"}
+
+    session = load_colab_session(session_file=session_file)
+    if effective == "remote":
+        if not session:
+            return {
+                "mode": "remote",
+                "url": None,
+                "token": "",
+                "healthy": False,
+                "reason": "remote_unconfigured",
+            }
+        healthy = _probe_remote_health(session["url"]) if probe_health else True
+        return {
+            "mode": "remote",
+            "url": session["url"],
+            "token": session.get("token", ""),
+            "healthy": healthy,
+            "reason": "forced_remote" if healthy else "remote_unreachable",
+        }
+
+    # Auto mode: switch to Colab only when a session exists and responds to /health
+    if not session:
+        return {"mode": "local", "url": None, "token": "", "healthy": True, "reason": "no_colab_session"}
+
+    if probe_health and not _probe_remote_health(session["url"]):
+        return {
+            "mode": "local",
+            "url": session["url"],
+            "token": session.get("token", ""),
+            "healthy": False,
+            "reason": "colab_unreachable_fallback_local",
+        }
+
+    return {
+        "mode": "remote",
+        "url": session["url"],
+        "token": session.get("token", ""),
+        "healthy": True,
+        "reason": "colab_active",
+    }
+
+
+def _remote_headers(token: str = "") -> Dict[str, str]:
+    headers = {
+        "User-Agent": "ShortsCraft-HookBridge/1.0",
+        "Accept": "application/json",
+    }
+    clean = (token or "").strip()
+    if clean:
+        headers["X-Agent-Hook-Token"] = clean
+    return headers
+
+
+def _remote_request(
+    method: str,
+    url: str,
+    token: str = "",
+    json_body: Optional[Dict[str, Any]] = None,
+    timeout: float = 15.0,
+    max_attempts: int = 3,
+) -> Dict[str, Any]:
+    """Perform a resilient HTTP request against the remote Colab hook API."""
+    import httpx
+
+    last_err: Optional[Exception] = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            resp = httpx.request(
+                method,
+                url,
+                headers=_remote_headers(token),
+                json=json_body,
+                timeout=timeout,
+                follow_redirects=True,
+            )
+            if resp.status_code in (401, 403):
+                raise PermissionError(
+                    f"Colab hook auth failed ({resp.status_code}). Check AGENT_HOOK_TOKEN / re-run start_fe_colab.bat."
+                )
+            if resp.status_code == 404:
+                raise FileNotFoundError(f"Remote hook resource not found: {url}")
+            if resp.status_code in (502, 503, 504, 524) and attempt < max_attempts:
+                time.sleep(float(attempt))
+                continue
+            if resp.status_code >= 400:
+                detail = resp.text[:240]
+                raise RuntimeError(f"Colab hook API error {resp.status_code}: {detail}")
+            return resp.json() if resp.content else {}
+        except (PermissionError, FileNotFoundError):
+            raise
+        except (httpx.ConnectError, httpx.TimeoutException, httpx.RemoteProtocolError) as exc:
+            last_err = exc
+            if attempt < max_attempts:
+                time.sleep(float(attempt))
+                continue
+            raise ConnectionError(f"Cannot reach Colab backend at {url}: {exc}") from exc
+    raise ConnectionError(f"Colab request failed after {max_attempts} attempts: {last_err}")
+
+
+def write_colab_origin(output_dir: str, remote_url: str, token: str, job_id: str) -> str:
+    """Record remote Colab origin inside a mirrored local job directory."""
+    os.makedirs(output_dir, exist_ok=True)
+    path = os.path.join(output_dir, COLAB_ORIGIN_FILE)
+    payload = {
+        "remote_url": _normalize_url(remote_url),
+        "token": (token or "").strip(),
+        "job_id": job_id,
+        "updated_at": time.time(),
+    }
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2)
+    return path
+
+
+def read_colab_origin(output_dir: str) -> Optional[Dict[str, str]]:
+    """Return remote origin info if this local directory mirrors a Colab job."""
+    if not output_dir:
+        return None
+    path = os.path.join(output_dir, COLAB_ORIGIN_FILE)
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        url = _normalize_url(str(data.get("remote_url") or ""))
+        job_id = str(data.get("job_id") or os.path.basename(os.path.abspath(output_dir))).strip()
+        if not url or not job_id:
+            return None
+        # Prefer refreshed tunnel URL/token from active session if available
+        live = load_colab_session()
+        if live and live.get("url"):
+            return {
+                "remote_url": live["url"],
+                "token": live.get("token") or str(data.get("token") or ""),
+                "job_id": job_id,
+            }
+        return {
+            "remote_url": url,
+            "token": str(data.get("token") or ""),
+            "job_id": job_id,
+        }
+    except (OSError, json.JSONDecodeError, AttributeError):
+        return None
+
+
+def _resolve_remote_for_job(output_dir: str, mode: Optional[str]) -> Optional[Dict[str, str]]:
+    effective = (mode or os.environ.get("AGENT_HOOK_MODE") or "auto").strip().lower()
+    if effective == "local":
+        return None
+
+    origin = read_colab_origin(output_dir)
+    if origin:
+        return origin
+
+    if effective == "remote":
+        session = load_colab_session()
+        if session and session.get("url"):
+            return {
+                "remote_url": session["url"],
+                "token": session.get("token", ""),
+                "job_id": os.path.basename(os.path.abspath(output_dir)),
+            }
+    return None
 
 
 def publish_transcript_hook(
@@ -41,11 +333,14 @@ def publish_transcript_hook(
     curation_focus: Optional[str] = None,
     language: Optional[str] = None,
 ) -> str:
-    """Save transcript metadata for local AI agent inspection."""
+    """Save transcript metadata for local AI agent or Colab HTTPS bridge inspection."""
     os.makedirs(output_dir, exist_ok=True)
-    os.makedirs("output", exist_ok=True)
+    latest_path = _latest_hook_file()
+    latest_dir = os.path.dirname(latest_path)
+    if latest_dir:
+        os.makedirs(latest_dir, exist_ok=True)
 
-    job_id = os.path.basename(output_dir)
+    job_id = os.path.basename(os.path.abspath(output_dir))
     target_path = os.path.join(output_dir, "agent_transcript_ready.json")
 
     if target_clips is None:
@@ -83,7 +378,7 @@ def publish_transcript_hook(
         summary_segments.append({
             "start": round(seg.get("start", 0.0), 2),
             "end": round(seg.get("end", 0.0), 2),
-            "text": (seg.get("text") or "").strip()
+            "text": (seg.get("text") or "").strip(),
         })
 
     payload = {
@@ -101,30 +396,29 @@ def publish_transcript_hook(
         "transcript_file": target_path,
         "output_dir": os.path.abspath(output_dir),
         "override_file": os.path.abspath(os.path.join(output_dir, "agent_clips_override.json")),
-        "segments": summary_segments
+        "segments": summary_segments,
     }
 
-    # Save to job directory
     with open(target_path, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2, ensure_ascii=False)
 
-    # Save to well-known output root pointer
+    pointer = {
+        "job_id": job_id,
+        "video_title": video_title,
+        "target_clips": target_clips,
+        "min_seconds": min_seconds,
+        "max_seconds": max_seconds,
+        "topic_focus": topic_focus,
+        "curation_focus": curation_focus,
+        "language": language,
+        "output_dir": os.path.abspath(output_dir),
+        "transcript_file": os.path.abspath(target_path),
+        "override_file": os.path.abspath(os.path.join(output_dir, "agent_clips_override.json")),
+        "timestamp": time.time(),
+    }
     try:
-        with open(LATEST_HOOK_FILE, "w", encoding="utf-8") as f:
-            json.dump({
-                "job_id": job_id,
-                "video_title": video_title,
-                "target_clips": target_clips,
-                "min_seconds": min_seconds,
-                "max_seconds": max_seconds,
-                "topic_focus": topic_focus,
-                "curation_focus": curation_focus,
-                "language": language,
-                "output_dir": os.path.abspath(output_dir),
-                "transcript_file": os.path.abspath(target_path),
-                "override_file": os.path.abspath(os.path.join(output_dir, "agent_clips_override.json")),
-                "timestamp": time.time()
-            }, f, indent=2)
+        with open(latest_path, "w", encoding="utf-8") as f:
+            json.dump(pointer, f, indent=2)
     except Exception as e:
         print(f"⚠️ [AGENT HOOK] Could not write pointer: {e}")
 
@@ -132,55 +426,190 @@ def publish_transcript_hook(
     return target_path
 
 
+def claim_agent_review(
+    output_dir: str,
+    claimed_by: str = "antigravity",
+    ttl_seconds: float = 180.0,
+    mode: Optional[str] = None,
+) -> str:
+    """Acquire a temporary lock signaling Antigravity is reviewing the transcript."""
+    remote = _resolve_remote_for_job(output_dir, mode)
+    if remote:
+        try:
+            _remote_request(
+                "POST",
+                f"{remote['remote_url']}/api/agent-hook/claim/{remote['job_id']}",
+                token=remote.get("token", ""),
+                json_body={"claimed_by": claimed_by, "ttl_seconds": ttl_seconds},
+            )
+            print(
+                f"🔒 [AGENT HOOK] Claimed remote Colab lock for {remote['job_id']} (TTL: {int(ttl_seconds)}s)",
+                flush=True,
+            )
+        except Exception as e:
+            print(f"⚠️ [AGENT HOOK] Remote claim warning: {e}", flush=True)
+
+    os.makedirs(output_dir, exist_ok=True)
+    lock_path = os.path.join(output_dir, AGENT_LOCK_FILE)
+    lock_data = {
+        "claimed_by": claimed_by,
+        "timestamp": time.time(),
+        "expires_at": time.time() + ttl_seconds,
+        "job_id": os.path.basename(os.path.abspath(output_dir)),
+    }
+    tmp_path = f"{lock_path}.tmp.{os.getpid()}.{int(time.time() * 1000)}"
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(lock_data, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, lock_path)
+        print(f"🔒 [AGENT HOOK] Claimed review lock for {os.path.basename(output_dir)} (TTL: {int(ttl_seconds)}s)", flush=True)
+    except Exception as e:
+        print(f"⚠️ [AGENT HOOK] Failed to create review lock: {e}", flush=True)
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
+    return lock_path
+
+
+def is_agent_review_active(output_dir: str) -> bool:
+    """Check if an active, non-expired review lock exists."""
+    lock_path = os.path.join(output_dir, AGENT_LOCK_FILE)
+    if not os.path.exists(lock_path):
+        return False
+    try:
+        with open(lock_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        expires_at = data.get("expires_at", 0)
+        if time.time() < expires_at:
+            return True
+        try:
+            os.remove(lock_path)
+        except Exception:
+            pass
+        return False
+    except Exception:
+        return False
+
+
+def release_agent_review(output_dir: str, mode: Optional[str] = None) -> bool:
+    """Release review lock locally (and remotely if job originates from Colab)."""
+    remote = _resolve_remote_for_job(output_dir, mode)
+    remote_released = False
+    if remote:
+        try:
+            res = _remote_request(
+                "POST",
+                f"{remote['remote_url']}/api/agent-hook/release/{remote['job_id']}",
+                token=remote.get("token", ""),
+            )
+            remote_released = bool(res.get("released"))
+        except Exception as e:
+            print(f"⚠️ [AGENT HOOK] Remote release warning: {e}", flush=True)
+
+    lock_path = os.path.join(output_dir, AGENT_LOCK_FILE)
+    local_released = False
+    if os.path.exists(lock_path):
+        try:
+            os.remove(lock_path)
+            print(f"🔓 [AGENT HOOK] Released review lock for {os.path.basename(output_dir)}", flush=True)
+            local_released = True
+        except Exception as e:
+            print(f"⚠️ [AGENT HOOK] Error releasing review lock: {e}", flush=True)
+    return local_released or remote_released
+
+
 def check_agent_override(output_dir: str, wait_secs: Optional[int] = None) -> Optional[Dict[str, Any]]:
-    """Check if the local agent has injected an override clip selection."""
+    """Check if the local agent or fallback has injected an override clip selection."""
     override_path = os.path.join(output_dir, "agent_clips_override.json")
-    
-    # Wait window (defaults to 60s to allow agent auto-curation before fallback)
+
     if wait_secs is None:
-        wait_secs = int(os.environ.get("AGENT_WAIT_SECONDS", "60"))
+        wait_secs = int(os.environ.get("AGENT_WAIT_SECONDS", "35"))
 
     if wait_secs > 0 and not os.path.exists(override_path):
-        print(f"⏳ [AGENT HOOK] Transcript ready. Waiting up to {wait_secs}s for Agent in chat to review...", flush=True)
+        print(f"⏳ [AGENT HOOK] Waiting up to {wait_secs}s for Agent in chat or Watcher fallback...", flush=True)
         start_wait = time.time()
         last_log = start_wait
         while time.time() - start_wait < wait_secs:
             if os.path.exists(override_path):
                 break
             time.sleep(1.0)
-            if time.time() - last_log >= 30:
+            if time.time() - last_log >= 15:
                 elapsed = int(time.time() - start_wait)
-                print(f"⏳ [AGENT HOOK] Still waiting for Agent in chat... ({elapsed}/{wait_secs}s)", flush=True)
+                active_str = " (Agent review lock active)" if is_agent_review_active(output_dir) else ""
+                print(f"⏳ [AGENT HOOK] Still waiting... ({elapsed}/{wait_secs}s){active_str}", flush=True)
+                last_log = time.time()
+
+    # The lock TTL bounds this wait: Groq fallback starts only after the agent submits or the lock expires.
+    if is_agent_review_active(output_dir) and not os.path.exists(override_path):
+        print("🔒 [AGENT HOOK] Antigravity Agent is reviewing. Holding Groq fallback until it submits or the lock expires...", flush=True)
+        start_extra = time.time()
+        last_log = start_extra
+        while is_agent_review_active(output_dir) and not os.path.exists(override_path):
+            time.sleep(1.0)
+            if time.time() - last_log >= 15:
+                print(f"🔒 [AGENT HOOK] Still reviewing... ({int(time.time() - start_extra)}s)", flush=True)
                 last_log = time.time()
 
     if os.path.exists(override_path):
-        try:
-            with open(override_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            if data and "shorts" in data and len(data["shorts"]) > 0:
-                return data
-        except Exception as e:
-            print(f"⚠️ [AGENT HOOK] Error reading agent override: {e}", flush=True)
+        for _ in range(3):
+            try:
+                with open(override_path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if data and "shorts" in data and len(data["shorts"]) > 0:
+                    return data
+            except Exception:
+                time.sleep(0.1)
 
     return None
 
 
-def submit_agent_clips(output_dir: str, clips: List[Dict[str, Any]]) -> str:
-    """Helper method for local agent to inject clips into a running job."""
+def submit_agent_clips(
+    output_dir: str,
+    clips: List[Dict[str, Any]],
+    source: str = "local_agent_antigravity",
+    mode: Optional[str] = None,
+) -> str:
+    """Inject clips into a running job (locally, and automatically over HTTPS if job came from Colab)."""
+    os.makedirs(output_dir, exist_ok=True)
     target_path = os.path.join(output_dir, "agent_clips_override.json")
-    
-    # Auto-normalize and sanitize clips to ensure long-term pipeline compatibility
+
+    # Preserve Antigravity curation against concurrent fallback overwrites.
+    if os.path.exists(target_path) and source != "local_agent_antigravity":
+        try:
+            with open(target_path, "r", encoding="utf-8") as f:
+                existing = json.load(f)
+            if existing.get("source") == "local_agent_antigravity" and len(existing.get("shorts", [])) > 0:
+                print(f"🛡️ [AGENT HOOK] Override already claimed by Antigravity Agent. Rejecting '{source}' overwrite.", flush=True)
+                release_agent_review(output_dir, mode="local")
+                return target_path
+        except Exception:
+            pass
+
     sanitized_clips = []
+    try:
+        from engine.hooks import _repair_mojibake
+    except Exception:
+        def _repair_mojibake(t):
+            return t
+
     for c in clips:
         clip_copy = dict(c)
-        # Ensure viral_hook_text is present for auto-hook overlays
+        if clip_copy.get("viral_hook_text"):
+            clip_copy["viral_hook_text"] = _repair_mojibake(str(clip_copy["viral_hook_text"]))
+        if clip_copy.get("title"):
+            clip_copy["title"] = _repair_mojibake(str(clip_copy["title"]))
         if not clip_copy.get("viral_hook_text"):
             try:
                 import services.marketing_campaign as marketing_campaign
+
                 captions = marketing_campaign.generate_platform_captions_llm(
                     title=clip_copy.get("title", ""),
                     hook=clip_copy.get("hook", ""),
-                    transcript_text=clip_copy.get("hook", "")
+                    transcript_text=clip_copy.get("hook", ""),
                 )
                 viral_hook = captions.get("viral_hook_text")
             except Exception as e:
@@ -198,29 +627,87 @@ def submit_agent_clips(output_dir: str, clips: List[Dict[str, Any]]) -> str:
 
         sanitized_clips.append(clip_copy)
 
+    # Push to Colab backend first when this job originated from a remote Colab session
+    remote = _resolve_remote_for_job(output_dir, mode)
+    if remote:
+        remote_endpoint = f"{remote['remote_url']}/api/agent-hook/submit/{remote['job_id']}"
+        _remote_request(
+            "POST",
+            remote_endpoint,
+            token=remote.get("token", ""),
+            json_body={"clips": sanitized_clips, "source": source},
+        )
+        print(
+            f"☁️ [AGENT HOOK] Submitted {len(sanitized_clips)} clip(s) to Colab ({remote['job_id']})",
+            flush=True,
+        )
+
     payload = {
-        "source": "local_agent_antigravity",
+        "source": source,
         "created_at": time.time(),
-        "shorts": sanitized_clips
+        "shorts": sanitized_clips,
     }
-    with open(target_path, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2, ensure_ascii=False)
-    print(f"✅ [AGENT HOOK] Injected {len(sanitized_clips)} clip(s) with viral_hook_text to: {target_path}")
+
+    tmp_target = f"{target_path}.tmp.{os.getpid()}.{int(time.time() * 1000)}"
+    try:
+        with open(tmp_target, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_target, target_path)
+    except Exception as e:
+        print(f"⚠️ [AGENT HOOK] Atomic write failed, fallback to direct open: {e}", flush=True)
+        with open(target_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+        if os.path.exists(tmp_target):
+            try:
+                os.remove(tmp_target)
+            except Exception:
+                pass
+
+    release_agent_review(output_dir, mode="local")
+
+    print(f"✅ [AGENT HOOK] Injected {len(sanitized_clips)} clip(s) [source: {source}] to: {target_path}")
     return target_path
 
 
-def get_latest_hook_info() -> Optional[Dict[str, Any]]:
-    """Helper for local agent to fetch the most recent transcript ready for review."""
-    if not os.path.exists(LATEST_HOOK_FILE):
+def _load_local_latest_hook_info() -> Optional[Dict[str, Any]]:
+    latest_path = _latest_hook_file()
+    if not os.path.exists(latest_path):
         return None
     try:
-        with open(LATEST_HOOK_FILE, "r", encoding="utf-8") as f:
+        with open(latest_path, "r", encoding="utf-8") as f:
             info = json.load(f)
-        if os.path.exists(info.get("transcript_file", "")):
-            with open(info["transcript_file"], "r", encoding="utf-8") as tf:
+        tr_file = info.get("transcript_file", "")
+        if tr_file and os.path.exists(tr_file):
+            with open(tr_file, "r", encoding="utf-8") as tf:
                 info["transcript_data"] = json.load(tf)
         return info
     except Exception as e:
         print(f"⚠️ [AGENT HOOK] Error loading latest hook info: {e}")
         return None
 
+
+def get_latest_hook_info(mode: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Fetch the most recent transcript ready for review (auto-switches between Colab and local)."""
+    target = resolve_hook_target(mode=mode)
+    if target["mode"] == "remote" and target.get("url"):
+        try:
+            data = _remote_request(
+                "GET",
+                f"{target['url']}/api/agent-hook/latest",
+                token=target.get("token", ""),
+                max_attempts=2,
+            )
+            data["mode"] = "remote"
+            data["remote_url"] = target["url"]
+            return data
+        except FileNotFoundError:
+            return None
+        except Exception as e:
+            if (mode or os.environ.get("AGENT_HOOK_MODE") or "auto").strip().lower() == "remote":
+                print(f"⚠️ [AGENT HOOK] Remote fetch failed: {e}")
+                return None
+            print(f"⚠️ [AGENT HOOK] Colab unreachable ({e}), falling back to local hook info")
+
+    return _load_local_latest_hook_info()

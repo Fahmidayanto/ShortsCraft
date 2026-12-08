@@ -231,10 +231,16 @@ def render_multi_style(video_path, plan, output_path, timeout=1800, hook_config=
     with urlopen(request, timeout=30) as response:
         render_id = json.load(response)["renderId"]
 
+    clip_idx = _extract_clip_index(video_path)
     deadline = time.monotonic() + timeout
+    last_reported_pct = -1
     while time.monotonic() < deadline:
         with urlopen(f"{service}/render/{quote(render_id)}", timeout=30) as response:
             status = json.load(response)
+        pct = status.get("progress")
+        if pct is not None and pct > last_reported_pct and (pct - last_reported_pct >= 10 or pct == 100):
+            print(f"   ⏳ Remotion clip {clip_idx + 1} progress: {pct}%", flush=True)
+            last_reported_pct = pct
         if status["status"] == "done":
             out_url = status.get("outputUrl") or ""
             if os.path.isabs(out_url) and os.path.exists(out_url):
@@ -1121,10 +1127,16 @@ def render_cinematic(video_path, plan, output_path, timeout=1800, hook_config=No
     with urlopen(request, timeout=30) as response:
         render_id = json.load(response)["renderId"]
 
+    clip_idx = _extract_clip_index(video_path)
     deadline = time.monotonic() + timeout
+    last_reported_pct = -1
     while time.monotonic() < deadline:
         with urlopen(f"{service}/render/{quote(render_id)}", timeout=30) as response:
             status = json.load(response)
+        pct = status.get("progress")
+        if pct is not None and pct > last_reported_pct and (pct - last_reported_pct >= 10 or pct == 100):
+            print(f"   ⏳ Remotion clip {clip_idx + 1} progress: {pct}%", flush=True)
+            last_reported_pct = pct
         if status["status"] == "done":
             out_url = status.get("outputUrl") or ""
             if os.path.isabs(out_url) and os.path.exists(out_url):
@@ -1568,10 +1580,16 @@ def render_beveled_cutout(plan, video_path, output_path, timeout=1800, hook_conf
         with urlopen(request, timeout=30) as response:
             render_id = json.load(response)["renderId"]
 
+        clip_idx = _extract_clip_index(video_path)
         deadline = time.monotonic() + timeout
+        last_reported_pct = -1
         while time.monotonic() < deadline:
             with urlopen(f"{service}/render/{quote(render_id)}", timeout=30) as response:
                 status = json.load(response)
+            pct = status.get("progress")
+            if pct is not None and pct > last_reported_pct and (pct - last_reported_pct >= 10 or pct == 100):
+                print(f"   ⏳ Remotion clip {clip_idx + 1} progress: {pct}%", flush=True)
+                last_reported_pct = pct
             if status["status"] == "done":
                 out_url = status.get("outputUrl") or ""
                 if os.path.isabs(out_url) and os.path.exists(out_url):
@@ -2017,10 +2035,16 @@ def render_slime_drip(plan, video_path, output_path, timeout=1800, hook_config=N
         with urlopen(request, timeout=30) as response:
             render_id = json.load(response)["renderId"]
 
+        clip_idx = _extract_clip_index(video_path)
         deadline = time.monotonic() + timeout
+        last_reported_pct = -1
         while time.monotonic() < deadline:
             with urlopen(f"{service}/render/{quote(render_id)}", timeout=30) as response:
                 status = json.load(response)
+            pct = status.get("progress")
+            if pct is not None and pct > last_reported_pct and (pct - last_reported_pct >= 10 or pct == 100):
+                print(f"   ⏳ Remotion clip {clip_idx + 1} progress: {pct}%", flush=True)
+                last_reported_pct = pct
             if status["status"] == "done":
                 out_url = status.get("outputUrl") or ""
                 if os.path.isabs(out_url) and os.path.exists(out_url):
@@ -2614,10 +2638,16 @@ def render_neon_scribble(plan, video_path, output_path, timeout=1800, hook_confi
         with urlopen(request, timeout=30) as response:
             render_id = json.load(response)["renderId"]
 
+        clip_idx = _extract_clip_index(video_path)
         deadline = time.monotonic() + timeout
+        last_reported_pct = -1
         while time.monotonic() < deadline:
             with urlopen(f"{service}/render/{quote(render_id)}", timeout=30) as response:
                 status = json.load(response)
+            pct = status.get("progress")
+            if pct is not None and pct > last_reported_pct and (pct - last_reported_pct >= 10 or pct == 100):
+                print(f"   ⏳ Remotion clip {clip_idx + 1} progress: {pct}%", flush=True)
+                last_reported_pct = pct
             if status["status"] == "done":
                 out_url = status.get("outputUrl") or ""
                 if os.path.isabs(out_url) and os.path.exists(out_url):

@@ -4,7 +4,9 @@ FFMPEG_ENCODER env values:
   x264  (default) — CPU libx264, exact pre-GPU behavior
   nvenc           — force h264_nvenc; probed once and falls back to x264
                     (with a warning) if the GPU/driver is unavailable
-  auto            — h264_nvenc when the probe succeeds, else x264
+  qsv             — force h264_qsv (Intel Quick Sync Video); probed once
+                    and falls back to x264 (with a warning) if unavailable
+  auto            — h264_nvenc if available, else h264_qsv if available, else x264
 
 Only the codec/quality args live here; surrounding args (-movflags, -pix_fmt,
 audio codecs, filters) stay at each call site.
@@ -52,6 +54,15 @@ _NVENC_ARGS = {
     DELIVERY: ["-c:v", "h264_nvenc", "-preset", "p4",
                "-rc", "vbr", "-cq", "29", "-b:v", "0", "-spatial-aq", "1",
                "-pix_fmt", "yuv420p"],
+}
+
+# Intel Quick Sync Video (QSV) hardware encoder args.
+# Uses -global_quality for ICQ (Intelligent Constant Quality) rate control.
+# -pix_fmt nv12 is required for QSV hardware compatibility.
+_QSV_ARGS = {
+    QUALITY: ["-c:v", "h264_qsv", "-preset", "medium", "-global_quality", "23", "-pix_fmt", "nv12"],
+    QUALITY_FAST: ["-c:v", "h264_qsv", "-preset", "fast", "-global_quality", "23", "-pix_fmt", "nv12"],
+    DELIVERY: ["-c:v", "h264_qsv", "-preset", "fast", "-global_quality", "27", "-pix_fmt", "nv12"],
 }
 
 # Output args that drop container/stream metadata carried over from the source
@@ -154,6 +165,7 @@ def audio_encode_args(sample_rate: int = 44100):
 
 _probe_lock = threading.Lock()
 _nvenc_ok = None  # None = not probed yet
+_qsv_ok = None    # None = not probed yet
 _announced = False
 
 
@@ -187,11 +199,41 @@ def nvenc_available():
     return _nvenc_ok
 
 
+def _probe_qsv():
+    """One tiny lavfi encode to prove h264_qsv works end-to-end.
+
+    Any failure (no ffmpeg binary, no GPU, no driver libs) means False.
+    """
+    cmd = [
+        "ffmpeg", "-hide_banner", "-loglevel", "error",
+        "-f", "lavfi", "-i", "color=black:s=256x256:d=0.1",
+        "-c:v", "h264_qsv", "-f", "null", "-",
+    ]
+    try:
+        result = subprocess.run(
+            cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30
+        )
+        return result.returncode == 0
+    except Exception:
+        return False
+
+
+def qsv_available():
+    """Probe h264_qsv once and cache the verdict (thread-safe)."""
+    global _qsv_ok
+    if _qsv_ok is None:
+        with _probe_lock:
+            if _qsv_ok is None:
+                _qsv_ok = _probe_qsv()
+    return _qsv_ok
+
+
 def reset_encoder_cache():
     """Test hook: forget the cached probe result."""
-    global _nvenc_ok, _announced
+    global _nvenc_ok, _qsv_ok, _announced
     with _probe_lock:
         _nvenc_ok = None
+        _qsv_ok = None
         _announced = False
 
 
@@ -202,19 +244,37 @@ def video_encode_args(tier=QUALITY):
         raise ValueError(f"Unknown encode tier: {tier!r}")
 
     mode = os.environ.get("FFMPEG_ENCODER", "x264").strip().lower()
-    use_nvenc = False
-    if mode in ("nvenc", "auto"):
-        use_nvenc = nvenc_available()
-        if mode == "nvenc" and not use_nvenc:
+    encoder_choice = "libx264"
+    selected_args = _X264_ARGS
+
+    if mode == "nvenc":
+        if nvenc_available():
+            encoder_choice = "h264_nvenc"
+            selected_args = _NVENC_ARGS
+        else:
             print("⚠️ [Encoder] FFMPEG_ENCODER=nvenc but h264_nvenc is not "
                   "usable here — falling back to libx264")
+    elif mode == "qsv":
+        if qsv_available():
+            encoder_choice = "h264_qsv"
+            selected_args = _QSV_ARGS
+        else:
+            print("⚠️ [Encoder] FFMPEG_ENCODER=qsv but h264_qsv is not "
+                  "usable here — falling back to libx264")
+    elif mode == "auto":
+        if nvenc_available():
+            encoder_choice = "h264_nvenc"
+            selected_args = _NVENC_ARGS
+        elif qsv_available():
+            encoder_choice = "h264_qsv"
+            selected_args = _QSV_ARGS
 
     if not _announced:
         _announced = True
-        print(f"🎞️ [Encoder] video encoder: {'h264_nvenc' if use_nvenc else 'libx264'} "
-              f"(FFMPEG_ENCODER={mode})")
+        print(f"🎞️ [Encoder] video encoder: {encoder_choice} "
+              f"(FFMPEG_ENCODER={mode})", flush=True)
 
-    return list((_NVENC_ARGS if use_nvenc else _X264_ARGS)[tier])
+    return list(selected_args[tier])
 
 
 def escape_filter_value(value):

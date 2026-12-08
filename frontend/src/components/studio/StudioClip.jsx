@@ -416,7 +416,7 @@ export default function StudioClip({
 
     const workerActiveSet = new Set(
       logs.flatMap(log => [
-        ...String(log).matchAll(/(?:processing clip\s+(\d+)|cutting clip\s+(\d+)|render_clip.*?_clip_(\d+))/gi)
+        ...String(log).matchAll(/(?:processing clip\s+(\d+)|cutting(?:\s+(?:&|and)\s+reframing)?\s+clip\s+(\d+)|render_clip.*?_clip_(\d+))/gi)
       ]).map(m => m[1] || m[2] || m[3]).filter(Boolean)
     );
 

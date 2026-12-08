@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 import services.llm_backend as llm_backend
-from fastapi import APIRouter, Request
+from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from core.config import (

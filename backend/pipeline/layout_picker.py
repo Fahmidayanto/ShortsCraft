@@ -147,7 +147,10 @@ def pick(video_path, video_duration):
         # raises, and an unimportable SDK is just one more reason to fall back.
         from google import genai
         from google.genai import types as genai_types
-        import gemini_worker
+        try:
+            import services.gemini_worker as gemini_worker
+        except (ImportError, ValueError):
+            from ..services import gemini_worker
 
         frames = sample_frames(video_path)
         if not frames:

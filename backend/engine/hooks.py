@@ -44,9 +44,28 @@ _EMOJI_RE = re.compile(
 )
 
 
+def _repair_mojibake(text: str) -> str:
+    if not text:
+        return ""
+    # Detect typical UTF-8 bytes misinterpreted as Windows-1252 / latin-1
+    if any(marker in text for marker in ('\u00e2', '\u00c3', '\u00f0', '\u00ef', '\u0153', '\u203a', '\u201c', '\u00b8')):
+        for enc in ('windows-1252', 'latin-1'):
+            try:
+                candidate = text.encode(enc, errors='ignore').decode('utf-8', errors='ignore')
+                if candidate and candidate != text:
+                    text = candidate
+                    break
+            except Exception:
+                pass
+    # Clean up replacement chars and stray non-characters
+    text = text.replace('\ufffd', '').strip()
+    return text
+
+
 def normalize_hook_headline(text, max_words=10, max_chars=60, fallback_emoji="🔥"):
     """Keep hook copy within budget and guarantee exactly one emoji."""
-    normalized = " ".join(str(text or "").split())
+    text = _repair_mojibake(str(text or ""))
+    normalized = " ".join(text.split())
     kept_emoji = False
     selected_emoji = None
 

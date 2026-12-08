@@ -4,11 +4,9 @@ import glob
 import json
 import time
 import asyncio
-from typing import Optional, List
 from fastapi import APIRouter, Request, HTTPException, Depends
 
 from core.config import OUTPUT_DIR, BILLING_ENABLED
-from core.state import jobs
 from core.dependencies import (
     JobOwnerGuard,
     get_current_job_owner,
@@ -83,12 +81,18 @@ async def preview_dynamic_subtitles(
         raise HTTPException(status_code=404, detail="Video file not found")
     transcript, duration = _subtitle_preview_transcript(req.words)
     recorded_layouts = clip.get('layout_ranges') or layout_ranges.read(path)
-    from pipeline.dynamic_captions import build_dynamic_plan, video_canvas
-    width, height = await asyncio.to_thread(video_canvas, path)
+    from pipeline import dynamic_captions
+    width, height = await asyncio.to_thread(dynamic_captions.video_canvas, path)
     req_effect = getattr(req, "effect", "dynamic")
-    if req_effect == "neon_scribble":
-        from pipeline.dynamic_captions import build_neon_scribble_plan
-        return build_neon_scribble_plan(
+    plan_builders = {
+        "neon_scribble": dynamic_captions.build_neon_scribble_plan,
+        "slime_drip": dynamic_captions.build_slime_drip_plan,
+        "beveled_cutout": dynamic_captions.build_beveled_cutout_plan,
+        "cinematic_split": dynamic_captions.build_cinematic_plan,
+    }
+    builder = plan_builders.get(req_effect)
+    if builder:
+        return builder(
             transcript, 0, duration, width=width, height=height, alignment=req.position,
             fontsize=req.font_size, font_name=req.font_name, font_color=req.font_color,
             highlight_color=req.highlight_color, border_color=req.border_color,
@@ -97,40 +101,7 @@ async def preview_dynamic_subtitles(
             split_ranges=layout_ranges.split_ranges(recorded_layouts),
             side_punch_ranges=layout_ranges.side_punch_zones(recorded_layouts),
             video_path=path)
-    if req_effect == "slime_drip":
-        from pipeline.dynamic_captions import build_slime_drip_plan
-        return build_slime_drip_plan(
-            transcript, 0, duration, width=width, height=height, alignment=req.position,
-            fontsize=req.font_size, font_name=req.font_name, font_color=req.font_color,
-            highlight_color=req.highlight_color, border_color=req.border_color,
-            border_width=req.border_width, uppercase=req.uppercase,
-            bg_color=req.bg_color, bg_opacity=req.bg_opacity,
-            split_ranges=layout_ranges.split_ranges(recorded_layouts),
-            side_punch_ranges=layout_ranges.side_punch_zones(recorded_layouts),
-            video_path=path)
-    if req_effect == "beveled_cutout":
-        from pipeline.dynamic_captions import build_beveled_cutout_plan
-        return build_beveled_cutout_plan(
-            transcript, 0, duration, width=width, height=height, alignment=req.position,
-            fontsize=req.font_size, font_name=req.font_name, font_color=req.font_color,
-            highlight_color=req.highlight_color, border_color=req.border_color,
-            border_width=req.border_width, uppercase=req.uppercase,
-            bg_color=req.bg_color, bg_opacity=req.bg_opacity,
-            split_ranges=layout_ranges.split_ranges(recorded_layouts),
-            side_punch_ranges=layout_ranges.side_punch_zones(recorded_layouts),
-            video_path=path)
-    if req_effect == "cinematic_split":
-        from pipeline.dynamic_captions import build_cinematic_plan
-        return build_cinematic_plan(
-            transcript, 0, duration, width=width, height=height, alignment=req.position,
-            fontsize=req.font_size, font_name=req.font_name, font_color=req.font_color,
-            highlight_color=req.highlight_color, border_color=req.border_color,
-            border_width=req.border_width, uppercase=req.uppercase,
-            bg_color=req.bg_color, bg_opacity=req.bg_opacity,
-            split_ranges=layout_ranges.split_ranges(recorded_layouts),
-            side_punch_ranges=layout_ranges.side_punch_zones(recorded_layouts),
-            video_path=path)
-    return build_dynamic_plan(
+    return dynamic_captions.build_dynamic_plan(
         transcript, 0, duration, width=width, height=height, alignment=req.position,
         fontsize=req.font_size, font_name=req.font_name, font_color=req.font_color,
         highlight_color=req.highlight_color, border_color=req.border_color,

@@ -1,18 +1,18 @@
 import os
 import uuid
-import html as html_mod
 import asyncio
-import functools
+import html
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, UploadFile, File, HTTPException, Request, Header, Depends
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 import httpx
 
+_html_esc = html.escape
+
 from core.config import (
     OUTPUT_DIR,
     BILLING_ENABLED,
-    AUTH_ENABLED,
     TIKTOK_POST_MODE,
 )
 from core.state import concurrency_semaphore
@@ -58,10 +58,6 @@ router = APIRouter(tags=["SaaSShorts"])
 
 # State for SaaSShorts jobs (separate from video processing jobs)
 saas_jobs: Dict[str, Dict] = {}
-
-
-def _html_esc(val: Any) -> str:
-    return html_mod.escape(str(val or ""))
 
 
 class SaaSAnalyzeRequest(BaseModel):

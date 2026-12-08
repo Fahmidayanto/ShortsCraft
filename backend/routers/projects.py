@@ -1,18 +1,12 @@
 import os
 import glob
 import json
-import re
 from datetime import datetime, timezone
-from typing import Optional, List, Dict, Any
+from typing import Optional, Any
 from fastapi import APIRouter, Request, HTTPException
 
 from core.config import OUTPUT_DIR, UPLOAD_DIR, BILLING_ENABLED
 from core.state import jobs
-
-if BILLING_ENABLED:
-    from cloud import videos as cloud_videos
-else:
-    cloud_videos = None
 
 router = APIRouter(tags=["Projects & History"])
 

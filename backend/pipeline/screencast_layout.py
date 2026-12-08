@@ -178,7 +178,10 @@ def detect_content_ranges(video_path, video_duration):
 
     from google import genai
     from google.genai import types as genai_types
-    import gemini_worker
+    try:
+        import services.gemini_worker as gemini_worker
+    except (ImportError, ValueError):
+        from ..services import gemini_worker
 
     model_name = os.environ.get("GEMINI_MODEL") or 'gemini-3.1-flash-lite'
     print("🔎 Checking for full-width on-screen content…")
