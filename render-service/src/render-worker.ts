@@ -1,8 +1,87 @@
 import fs from "node:fs";
 import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { selectComposition, renderMedia } from "@remotion/renderer";
 import { getBundleLocation } from "./bundle.js";
 import { renderJobs } from "./server.js";
+
+const execFileAsync = promisify(execFile);
+
+function resolveLocalVideoPath(videoUrl: string, outputDir: string, jobId: string): string | null {
+  if (!videoUrl) return null;
+  if (fs.existsSync(videoUrl)) return videoUrl;
+  const match = videoUrl.match(/\/(?:output|videos)\/([^/]+)\/(.+?)(?:\?.*)?$/);
+  if (!match) return null;
+  const segJob = decodeURIComponent(match[1]);
+  const segFile = decodeURIComponent(match[2]);
+  const candidates = [
+    path.join(outputDir, segJob, segFile),
+    path.join(outputDir, jobId, segFile),
+  ];
+  for (const cand of candidates) {
+    if (fs.existsSync(cand) && fs.statSync(cand).size > 0) {
+      return cand;
+    }
+  }
+  return null;
+}
+
+async function compositeOverlayWithFfmpeg(
+  baseVideoPath: string,
+  overlayWebmPath: string,
+  outputLocation: string,
+  nvencPreset: string
+): Promise<"h264_nvenc" | "libx264"> {
+  const filter = "[0:v][1:v]overlay=0:0:shortest=1:format=auto[v]";
+  const nvencArgs = [
+    "-y",
+    "-loglevel", "error",
+    "-i", baseVideoPath,
+    "-c:v", "libvpx",
+    "-i", overlayWebmPath,
+    "-filter_complex", filter,
+    "-map", "[v]",
+    "-map", "0:a?",
+    "-c:v", "h264_nvenc",
+    "-preset", nvencPreset,
+    "-rc", "vbr",
+    "-cq", "23",
+    "-b:v", "0",
+    "-pix_fmt", "yuv420p",
+    "-c:a", "copy",
+    "-movflags", "+faststart",
+    outputLocation,
+  ];
+  try {
+    await execFileAsync("ffmpeg", nvencArgs, { maxBuffer: 10 * 1024 * 1024 });
+    return "h264_nvenc";
+  } catch (nvencErr) {
+    console.warn(
+      `[render-worker] NVENC overlay composite failed, falling back to libx264:`,
+      nvencErr instanceof Error ? nvencErr.message : String(nvencErr)
+    );
+    const x264Args = [
+      "-y",
+      "-loglevel", "error",
+      "-i", baseVideoPath,
+      "-c:v", "libvpx",
+      "-i", overlayWebmPath,
+      "-filter_complex", filter,
+      "-map", "[v]",
+      "-map", "0:a?",
+      "-c:v", "libx264",
+      "-preset", "ultrafast",
+      "-crf", "20",
+      "-pix_fmt", "yuv420p",
+      "-c:a", "copy",
+      "-movflags", "+faststart",
+      outputLocation,
+    ];
+    await execFileAsync("ffmpeg", x264Args, { maxBuffer: 10 * 1024 * 1024 });
+    return "libx264";
+  }
+}
 
 export interface RenderParams {
   renderId: string;
@@ -161,22 +240,104 @@ export async function executeRender(params: RenderParams): Promise<void> {
       },
     });
 
-    if (useGpu) {
+    const overlayOnlyRequested = ["1", "true", "yes"].includes(
+      (process.env.REMOTION_OVERLAY_ONLY || "").trim().toLowerCase()
+    );
+    const hasVideoEffects = Boolean(
+      props.effects &&
+      typeof props.effects === "object" &&
+      Array.isArray((props.effects as any).segments) &&
+      (props.effects as any).segments.length > 0
+    );
+    const localBaseVideo = overlayOnlyRequested && !hasVideoEffects
+      ? resolveLocalVideoPath(props.videoUrl, outputDir, jobId)
+      : null;
+    const nvencPresetRaw = (process.env.FFMPEG_NVENC_PRESET || "p3").trim().toLowerCase();
+    const nvencPreset = /^p[1-7]$/.test(nvencPresetRaw) ? nvencPresetRaw : "p3";
+
+    let renderedViaOverlay = false;
+    if (localBaseVideo) {
+      const overlayLocation = path.join(jobOutputDir, `overlay_${clipIndex}_${timestamp}.webm`);
       console.log(
-        `[render-worker] GPU acceleration enabled (gl=${resolvedGl}, preset=ultrafast, jpegQ=${jpegQuality}, heap=${heapMb}MB)`
+        `[render-worker] Transparent overlay-only mode active (base=${path.basename(localBaseVideo)}, gl=${useGpu ? resolvedGl : "cpu"})`
       );
       try {
-        await renderMedia(buildRenderOptions(true));
-      } catch (gpuErr) {
+        const overlayComposition = await selectComposition({
+          serveUrl: bundleLocation,
+          id: "ShortVideo",
+          inputProps: { ...props, overlayOnly: true },
+        });
+        await renderMedia({
+          composition: overlayComposition,
+          serveUrl: bundleLocation,
+          codec: "vp8",
+          imageFormat: "png",
+          pixelFormat: "yuva420p",
+          muted: true,
+          overwrite: true,
+          outputLocation: overlayLocation,
+          concurrency: resolvedConcurrency,
+          timeoutInMilliseconds: 120000,
+          hardwareAcceleration: useGpu ? "if-possible" : "disable",
+          chromiumOptions: {
+            disableWebSecurity: true,
+            ...(useGpu ? { gl: resolvedGl } : {}),
+            args: useGpu
+              ? baseArgs
+              : [...baseArgs, "--disable-gpu", "--disable-accelerated-2d-canvas"],
+          } as any,
+          onProgress: ({ progress }: { progress: number }) => {
+            const percent = Math.min(85, Math.round(progress * 85));
+            job.progress = percent;
+            if (percent % 10 === 0) {
+              console.log(`[render-worker] ${renderId} overlay progress: ${percent}%`);
+            }
+          },
+        });
+
+        job.progress = 88;
+        const t0 = Date.now();
+        const encoderUsed = await compositeOverlayWithFfmpeg(
+          localBaseVideo,
+          overlayLocation,
+          outputLocation,
+          nvencPreset
+        );
+        console.log(
+          `[render-worker] Overlay composited via ${encoderUsed} in ${((Date.now() - t0) / 1000).toFixed(1)}s`
+        );
+        renderedViaOverlay = true;
+      } catch (overlayErr) {
         console.warn(
-          `[render-worker] GPU render failed for ${renderId}, falling back to CPU:`,
-          gpuErr instanceof Error ? gpuErr.message : String(gpuErr)
+          `[render-worker] Transparent overlay mode failed for ${renderId}, falling back to full render:`,
+          overlayErr instanceof Error ? overlayErr.message : String(overlayErr)
         );
         job.progress = 0;
+      } finally {
+        try {
+          if (fs.existsSync(overlayLocation)) fs.unlinkSync(overlayLocation);
+        } catch {}
+      }
+    }
+
+    if (!renderedViaOverlay) {
+      if (useGpu) {
+        console.log(
+          `[render-worker] GPU acceleration enabled (gl=${resolvedGl}, preset=ultrafast, jpegQ=${jpegQuality}, heap=${heapMb}MB)`
+        );
+        try {
+          await renderMedia(buildRenderOptions(true));
+        } catch (gpuErr) {
+          console.warn(
+            `[render-worker] GPU render failed for ${renderId}, falling back to CPU:`,
+            gpuErr instanceof Error ? gpuErr.message : String(gpuErr)
+          );
+          job.progress = 0;
+          await renderMedia(buildRenderOptions(false));
+        }
+      } else {
         await renderMedia(buildRenderOptions(false));
       }
-    } else {
-      await renderMedia(buildRenderOptions(false));
     }
 
     // Success

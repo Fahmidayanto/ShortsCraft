@@ -11,15 +11,15 @@ import { VideoEffects } from "./VideoEffects";
  * Uses OffthreadVideo for deterministic headless rendering and studio compatibility.
  */
 export const ShortVideo: React.FC<Record<string, unknown>> = (rawProps) => {
-  const { videoUrl, subtitles, hook, effects } =
+  const { videoUrl, subtitles, hook, effects, overlayOnly } =
     rawProps as unknown as ShortVideoProps;
 
   const hasVideo = Boolean(videoUrl && videoUrl.trim() !== "");
 
   return (
-    <AbsoluteFill style={{ backgroundColor: "#0b0f19" }}>
-      {/* Layer 1: Base video with optional zoom/color effects */}
-      {hasVideo ? (
+    <AbsoluteFill style={{ backgroundColor: overlayOnly ? "transparent" : "#0b0f19" }}>
+      {/* Layer 1: Base video with optional zoom/color effects (skipped in transparent overlay mode) */}
+      {!overlayOnly && (hasVideo ? (
         <VideoEffects config={effects}>
           <OffthreadVideo
             src={videoUrl}
@@ -64,7 +64,7 @@ export const ShortVideo: React.FC<Record<string, unknown>> = (rawProps) => {
             Base video URL is empty in current props. Subtitle and Hook overlay preview layers are active above.
           </p>
         </AbsoluteFill>
-      )}
+      ))}
 
       {/* Layer 2: Animated subtitles (cinematic_split uses rich component, else legacy) */}
       {subtitles &&

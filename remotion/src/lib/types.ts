@@ -135,6 +135,7 @@ export interface ShortVideoProps {
   subtitles: SubtitleConfig | null;
   hook: HookConfig | null;
   effects: EffectsConfig | null;
+  overlayOnly?: boolean;
 }
 
 // --- Zod schemas for validation (used by render service) ---
@@ -257,6 +258,7 @@ export const shortVideoPropsSchema = z.object({
   subtitles: subtitleConfigSchema.nullable(),
   hook: hookConfigSchema.nullable(),
   effects: effectsConfigSchema.nullable(),
+  overlayOnly: z.boolean().optional(),
 });
 
 export const cinematicWordStyleSchema = z.enum(['regular', 'script', 'spaced']);
