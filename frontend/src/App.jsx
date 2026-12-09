@@ -1110,33 +1110,129 @@ function App() {
       } else {
         let fileBlob = data.payload;
         if (typeof fileBlob === 'string' && fileBlob.includes('/api/source/')) {
-          setLogs(l => [...l, 'Mengambil kembali video sumber dari server untuk coba lagi...']);
+          setLogs(l => [...l, 'Fetching previous source video from server to retry...']);
           const sourceResp = await fetch(getApiUrl(fileBlob));
           if (!sourceResp.ok) {
-            throw new Error('Video sumber sebelumnya sudah tidak tersedia di server. Silakan upload ulang file video Anda.');
+            throw new Error('Previous source video is no longer available on the server. Please upload your video file again.');
           }
           fileBlob = await sourceResp.blob();
         }
 
         if (!(fileBlob instanceof Blob)) {
-          throw new Error('File video sumber belum dipilih atau tidak valid. Silakan pilih kembali file video Anda.');
+          throw new Error('Source video file is missing or invalid. Please select your video file again.');
         }
 
-        const formData = new FormData();
         const safeName = data.sourceName || data.payload?.name || 'source_video.mp4';
-        formData.append('file', fileBlob, safeName);
-        formData.append('acknowledged', data.acknowledged ? 'true' : 'false');
-        formData.append('output_format', data.outputFormat || 'auto');
-        if (curProvider && curProvider !== 'gemini') {
-          formData.append('llm_provider', curProvider);
-          if (curBaseUrl) formData.append('llm_base_url', curBaseUrl);
-          if (curModel) formData.append('llm_model', curModel);
-          if (curApiKey) formData.append('llm_api_key', curApiKey);
+        const CHUNK_SIZE = 20 * 1024 * 1024;
+        const totalBytes = fileBlob.size;
+        const totalMb = (totalBytes / (1024 * 1024)).toFixed(1);
+
+        const updateUploadLog = (line) => {
+          setLogs((prev) => {
+            if (prev.length > 0 && prev[prev.length - 1].startsWith('Uploading video...')) {
+              return [...prev.slice(0, -1), line];
+            }
+            return [...prev, line];
+          });
+        };
+
+        let uploadedId = null;
+        let useLegacyUpload = false;
+
+        try {
+          updateUploadLog(`Uploading video... 0% (0.0 / ${totalMb} MB)`);
+          const initRes = await apiFetch('/api/uploads', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: safeName }),
+          });
+          if (initRes.status === 404 || initRes.status === 405) {
+            useLegacyUpload = true;
+          } else if (!initRes.ok) {
+            const errTxt = await initRes.text();
+            throw new Error(errTxt || `Failed to initialize upload (${initRes.status})`);
+          } else {
+            const { upload_id: slotId } = await initRes.json();
+            let offset = 0;
+
+            while (offset < totalBytes) {
+              const end = Math.min(offset + CHUNK_SIZE, totalBytes);
+              const chunk = fileBlob.slice(offset, end);
+              const isFinal = end >= totalBytes;
+              const chunkUrl = `/api/uploads/${encodeURIComponent(slotId)}/chunk?offset=${offset}&final=${isFinal ? 'true' : 'false'}`;
+
+              let sent = false;
+              let lastErr = null;
+              for (let attempt = 1; attempt <= 3; attempt++) {
+                try {
+                  const chunkRes = await apiFetch(chunkUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/octet-stream' },
+                    body: chunk,
+                  });
+                  if (chunkRes.status === 404 || chunkRes.status === 405) {
+                    useLegacyUpload = true;
+                    break;
+                  }
+                  if (chunkRes.ok) {
+                    sent = true;
+                    break;
+                  }
+                  const errTxt = await chunkRes.text();
+                  const retryable = [502, 503, 504, 524, 429].includes(chunkRes.status);
+                  lastErr = new Error(errTxt || `Chunk upload failed (${chunkRes.status})`);
+                  if (!retryable || attempt === 3) throw lastErr;
+                } catch (e) {
+                  lastErr = e;
+                  if (attempt === 3) throw lastErr;
+                }
+                await new Promise((r) => setTimeout(r, attempt * 1500));
+              }
+
+              if (useLegacyUpload) break;
+              if (!sent && lastErr) throw lastErr;
+
+              offset = end;
+              const pct = Math.min(100, Math.round((offset / Math.max(totalBytes, 1)) * 100));
+              const doneMb = (offset / (1024 * 1024)).toFixed(1);
+              updateUploadLog(`Uploading video... ${pct}% (${doneMb} / ${totalMb} MB)`);
+            }
+
+            if (!useLegacyUpload) {
+              uploadedId = slotId;
+              setLogs((l) => [...l, `Upload complete (${totalMb} MB). Starting processing job...`]);
+            }
+          }
+        } catch (chunkErr) {
+          if (!useLegacyUpload) throw chunkErr;
         }
-        for (const [k, v] of Object.entries(advanced)) {
-          if (v != null) formData.append(k, v);
+
+        if (uploadedId) {
+          headers['Content-Type'] = 'application/json';
+          body = JSON.stringify({
+            upload_id: uploadedId,
+            acknowledged: !!data.acknowledged,
+            output_format: data.outputFormat || 'auto',
+            force_low_quality: forceLowQuality,
+            ...customLlmPayload,
+            ...Object.fromEntries(Object.entries(advanced).filter(([, v]) => v != null)),
+          });
+        } else {
+          const formData = new FormData();
+          formData.append('file', fileBlob, safeName);
+          formData.append('acknowledged', data.acknowledged ? 'true' : 'false');
+          formData.append('output_format', data.outputFormat || 'auto');
+          if (curProvider && curProvider !== 'gemini') {
+            formData.append('llm_provider', curProvider);
+            if (curBaseUrl) formData.append('llm_base_url', curBaseUrl);
+            if (curModel) formData.append('llm_model', curModel);
+            if (curApiKey) formData.append('llm_api_key', curApiKey);
+          }
+          for (const [k, v] of Object.entries(advanced)) {
+            if (v != null) formData.append(k, v);
+          }
+          body = formData;
         }
-        body = formData;
       }
 
       const res = await apiFetch('/api/process', { method: 'POST', headers, body });

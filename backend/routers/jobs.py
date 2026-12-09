@@ -1819,6 +1819,85 @@ async def put_upload(upload_id: str, request: Request):
             "hint": "Now call /api/process with upload_id."}
 
 
+@router.post("/api/uploads/{upload_id}/chunk")
+async def upload_chunk(
+    upload_id: str,
+    request: Request,
+    offset: int = 0,
+    final: bool = False,
+):
+    """Append a binary chunk at ``offset`` to a reserved upload slot.
+
+    Supports idempotent retries at the same offset so unstable tunnels
+    (Cloudflare 100 MB cap, Pinggy, Ngrok) can reliably upload multi-GB files.
+    """
+    slot = pending_uploads.get(upload_id)
+    if not slot or time.time() - slot["created"] > UPLOAD_TTL_SECONDS:
+        pending_uploads.pop(upload_id, None)
+        raise HTTPException(status_code=404, detail="Unknown or expired upload_id")
+    if BILLING_ENABLED and slot.get("user_id") != await _owner_id(request):
+        raise HTTPException(status_code=403, detail="Not authorized for this upload_id")
+    if offset < 0:
+        raise HTTPException(status_code=400, detail="offset must be >= 0")
+
+    current_bytes = int(slot.get("bytes") or 0)
+    if offset > current_bytes:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Out-of-order chunk offset {offset} (expected <= {current_bytes})",
+        )
+
+    limit_bytes = MAX_FILE_SIZE_MB * 1024 * 1024
+    path = slot["path"]
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    mode = "r+b" if os.path.exists(path) else "wb"
+    written = 0
+
+    with open(path, mode) as out:
+        out.seek(offset)
+        async for piece in request.stream():
+            if not piece:
+                continue
+            written += len(piece)
+            if offset + written > limit_bytes:
+                out.close()
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+                pending_uploads.pop(upload_id, None)
+                raise HTTPException(status_code=413, detail=f"File too large. Max size {MAX_FILE_SIZE_MB}MB")
+            out.write(piece)
+
+    new_size = max(current_bytes, offset + written)
+    slot["bytes"] = new_size
+    slot["created"] = time.time()
+
+    if not final:
+        return {"upload_id": upload_id, "bytes": new_size, "complete": False}
+
+    if new_size == 0 or not os.path.exists(path):
+        raise HTTPException(status_code=400, detail="Empty upload")
+
+    duration = await asyncio.get_event_loop().run_in_executor(None, _media_duration_seconds, path)
+    if duration <= 0:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        slot["complete"] = False
+        raise HTTPException(status_code=400, detail="The uploaded file is not a readable video file")
+
+    slot["complete"] = True
+    return {
+        "upload_id": upload_id,
+        "bytes": new_size,
+        "complete": True,
+        "duration_seconds": round(duration, 1),
+        "hint": "Now call /api/process with upload_id.",
+    }
+
+
 @router.delete("/api/uploads/{upload_id}")
 async def delete_upload(upload_id: str, request: Request):
     """Drop a slot and its file before it expires (owner only in cloud mode)."""

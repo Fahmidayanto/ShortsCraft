@@ -8,17 +8,22 @@ export default defineConfig(({ mode }) => {
   const backend = process.env.VITE_PROXY_TARGET || env.VITE_PROXY_TARGET || 'http://127.0.0.1:8001'
   const renderer = process.env.VITE_RENDER_TARGET || env.VITE_RENDER_TARGET || 'http://127.0.0.1:3100'
 
+  const tunnelHeaders = {
+    'ngrok-skip-browser-warning': '1',
+    'bypass-tunnel-reminder': 'true',
+  }
+
   return {
     plugins: [react(), seo()],
     server: {
       host: '0.0.0.0',
       allowedHosts: true,
       proxy: {
-        '/api': { target: backend, changeOrigin: true },
-        '/videos': { target: backend, changeOrigin: true },
-        '/thumbnails': { target: backend, changeOrigin: true },
-        '/gallery': { target: backend, changeOrigin: true },
-        '/video': { target: backend, changeOrigin: true },
+        '/api': { target: backend, changeOrigin: true, headers: tunnelHeaders },
+        '/videos': { target: backend, changeOrigin: true, headers: tunnelHeaders },
+        '/thumbnails': { target: backend, changeOrigin: true, headers: tunnelHeaders },
+        '/gallery': { target: backend, changeOrigin: true, headers: tunnelHeaders },
+        '/video': { target: backend, changeOrigin: true, headers: tunnelHeaders },
         '/render': { target: renderer, changeOrigin: true },
       }
     }

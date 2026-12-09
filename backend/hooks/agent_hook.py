@@ -75,7 +75,7 @@ def load_colab_session(session_file: Optional[str] = None) -> Optional[Dict[str,
         if not os.path.isfile(path):
             continue
         try:
-            with open(path, "r", encoding="utf-8") as f:
+            with open(path, "r", encoding="utf-8-sig") as f:
                 data = json.load(f)
             url = _normalize_url(str(data.get("url") or ""))
             if url:
@@ -138,7 +138,11 @@ def _probe_remote_health(url: str, timeout: float = 3.0, force: bool = False) ->
             f"{url}/health",
             timeout=timeout,
             follow_redirects=True,
-            headers={"User-Agent": "ShortsCraft-HookBridge/1.0"},
+            headers={
+                "User-Agent": "ShortsCraft-HookBridge/1.0",
+                "ngrok-skip-browser-warning": "1",
+                "bypass-tunnel-reminder": "true",
+            },
         )
         ok = resp.status_code == 200
     except Exception:
@@ -202,6 +206,8 @@ def _remote_headers(token: str = "") -> Dict[str, str]:
     headers = {
         "User-Agent": "ShortsCraft-HookBridge/1.0",
         "Accept": "application/json",
+        "ngrok-skip-browser-warning": "1",
+        "bypass-tunnel-reminder": "true",
     }
     clean = (token or "").strip()
     if clean:
