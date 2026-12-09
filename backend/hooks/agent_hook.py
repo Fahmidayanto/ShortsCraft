@@ -142,6 +142,7 @@ def _probe_remote_health(url: str, timeout: float = 3.0, force: bool = False) ->
                 "User-Agent": "ShortsCraft-HookBridge/1.0",
                 "ngrok-skip-browser-warning": "1",
                 "bypass-tunnel-reminder": "true",
+                "X-Pinggy-No-Screen": "1",
             },
         )
         ok = resp.status_code == 200
@@ -208,6 +209,7 @@ def _remote_headers(token: str = "") -> Dict[str, str]:
         "Accept": "application/json",
         "ngrok-skip-browser-warning": "1",
         "bypass-tunnel-reminder": "true",
+        "X-Pinggy-No-Screen": "1",
     }
     clean = (token or "").strip()
     if clean:

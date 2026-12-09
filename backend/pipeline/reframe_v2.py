@@ -20,6 +20,7 @@ so they stay unit-testable in CI.
 import json
 import os
 import subprocess
+import sys
 import tempfile
 
 import pipeline.active_speaker as active_speaker
@@ -89,6 +90,91 @@ def dedupe_sendcmd_lines(xs, fps, target="crop@c"):
         if x != prev:
             lines.append(f"{i / fps:.4f} {target} x {x};")
             prev = x
+    return lines
+
+
+def use_static_punch_segments():
+    """Return True when punch-in must use static-size sub-segments instead of
+    mutating crop w/h via sendcmd.
+
+    Linux FFmpeg (6.1.x through master, #9454) deadlocks inside crop->scale
+    when sendcmd changes w/h mid-stream. Splitting into static-w/h jump-cut
+    sub-segments keeps NVENC at full speed and preserves side-caption zones.
+    """
+    raw = os.environ.get("PUNCH_IN_JUMP_CUT", "").strip().lower()
+    if raw in ("1", "true", "yes"):
+        return True
+    if raw in ("0", "false", "no"):
+        return False
+    return sys.platform != "win32"
+
+
+def split_punch_subsegments(start_f, end_f, fps, beats, zoom_peak,
+                            side_enabled=False, side_subject_x=None,
+                            min_frames=2):
+    """Split a TRACK scene [start_f, end_f) into contiguous (s, e, zoom, subject_x)
+    sub-segments so every FFmpeg invocation keeps constant crop w/h.
+    """
+    if end_f <= start_f:
+        return []
+    if not beats or zoom_peak <= 1.0 or fps <= 0:
+        return [(start_f, end_f, 1.0, 0.5)]
+
+    subj_left = punch_in.SIDE_SUBJECT_X if side_subject_x is None else float(side_subject_x)
+    subj_right = round(1.0 - subj_left, 6)
+    span = punch_in.RISE_SECONDS + punch_in.HOLD_SECONDS + punch_in.FALL_SECONDS
+
+    punches = []
+    for beat_idx, raw_t in enumerate(sorted(beats)):
+        p_start = max(start_f, int(round(float(raw_t) * fps)))
+        p_end = min(end_f, int(round((float(raw_t) + span) * fps)))
+        if p_end - p_start < min_frames:
+            continue
+        subj_x = (subj_left if beat_idx % 2 == 0 else subj_right) if side_enabled else 0.5
+        punches.append((p_start, p_end, subj_x))
+
+    if not punches:
+        return [(start_f, end_f, 1.0, 0.5)]
+
+    subsegments = []
+    cursor = start_f
+    for p_start, p_end, subj_x in punches:
+        p_start = max(p_start, cursor)
+        if p_end - p_start < min_frames:
+            continue
+        if 0 < p_start - cursor < min_frames:
+            p_start = cursor
+        elif p_start > cursor:
+            subsegments.append((cursor, p_start, 1.0, 0.5))
+        if 0 < end_f - p_end < min_frames:
+            p_end = end_f
+        subsegments.append((p_start, p_end, zoom_peak, subj_x))
+        cursor = p_end
+
+    if cursor < end_f:
+        if end_f - cursor < min_frames and subsegments:
+            prev_s, _prev_e, prev_z, prev_x = subsegments[-1]
+            subsegments[-1] = (prev_s, end_f, prev_z, prev_x)
+        else:
+            subsegments.append((cursor, end_f, 1.0, 0.5))
+
+    return subsegments or [(start_f, end_f, 1.0, 0.5)]
+
+
+def dedupe_sendcmd_xy_lines(boxes, fps, target="crop@c"):
+    """sendcmd lines for per-frame x/y only (never w/h), deduped to change-points."""
+    lines = []
+    prev_xy = None
+    for i, box in enumerate(boxes):
+        xy = (box[2], box[3])
+        if xy == prev_xy:
+            continue
+        t = i / fps
+        if prev_xy is None or xy[0] != prev_xy[0]:
+            lines.append(f"{t:.4f} {target} x {xy[0]};")
+        if prev_xy is None or xy[1] != prev_xy[1]:
+            lines.append(f"{t:.4f} {target} y {xy[1]};")
+        prev_xy = xy
     return lines
 
 
@@ -625,6 +711,49 @@ def render(input_video, final_output_video, aspect_ratio, content_ranges=None,
                 graph = general_filtergraph(out_w, out_h,
                                             orig_w=orig_w, orig_h=orig_h)
             else:
+                if beats and use_static_punch_segments():
+                    subsegments = split_punch_subsegments(
+                        start_f, end_f, fps, beats, zoom_peak,
+                        side_enabled=punch_in.SIDE_ENABLED,
+                    )
+                    for sub_idx, (sub_s, sub_e, sub_zoom, sub_subj_x) in enumerate(subsegments):
+                        sub_xs = [x if x is not None else 0 for x in xs[sub_s:sub_e]]
+                        if not sub_xs:
+                            continue
+                        sub_seg_path = os.path.join(workdir, f"seg_{idx:03d}_{sub_idx:02d}.mp4")
+                        sub_ss = sub_s / fps
+                        sub_dur = (sub_e - sub_s) / fps
+                        boxes = punch_in.crop_boxes(
+                            sub_xs, [sub_zoom] * len(sub_xs),
+                            crop_w, crop_h, orig_w, orig_h,
+                            subject_x=sub_subj_x, max_zoom=zoom_peak,
+                        )
+                        first = boxes[0]
+                        init = f"w={first[0]}:h={first[1]}:x={first[2]}:y={first[3]}"
+                        lines = dedupe_sendcmd_xy_lines(boxes, fps)
+                        if len(lines) > 2:
+                            sub_cmd_path = os.path.join(workdir, f"cmd_{idx:03d}_{sub_idx:02d}.txt")
+                            with open(sub_cmd_path, "w") as f:
+                                f.write("\n".join(lines) + "\n")
+                            sub_graph = (
+                                f"[0:v]sendcmd=f='{escape_filter_value(sub_cmd_path)}',"
+                                f"crop@c={init},"
+                                f"scale={out_w}:{out_h},setsar=1[v]"
+                            )
+                        else:
+                            sub_graph = (
+                                f"[0:v]crop@c={init},"
+                                f"scale={out_w}:{out_h},setsar=1[v]"
+                            )
+                        _run([
+                            "ffmpeg", "-y", "-loglevel", "error",
+                            "-ss", f"{sub_ss:.4f}", "-t", f"{sub_dur:.4f}", "-i", input_video,
+                            "-filter_complex", sub_graph, "-map", "[v]",
+                            *video_encode_args(QUALITY_FAST), "-an", sub_seg_path,
+                        ])
+                        segments.append(sub_seg_path)
+                    continue
+
                 seg_xs = [x if x is not None else 0 for x in xs[start_f:end_f]]
                 cmd_path = os.path.join(workdir, f"cmd_{idx:03d}.txt")
                 if beats:

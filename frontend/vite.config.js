@@ -11,6 +11,7 @@ export default defineConfig(({ mode }) => {
   const tunnelHeaders = {
     'ngrok-skip-browser-warning': '1',
     'bypass-tunnel-reminder': 'true',
+    'X-Pinggy-No-Screen': '1',
   }
 
   return {

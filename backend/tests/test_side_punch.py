@@ -219,6 +219,73 @@ class SidePunchTest(unittest.TestCase):
             self.assertIn("{\\an5}", lines[2])
             self.assertNotIn("{\\an", lines[3])
 
+    def test_split_punch_subsegments_covers_scene_contiguously_with_alternating_sides(self):
+        import pipeline.reframe_v2 as reframe_v2
+        # 30fps, scene 0..600 (20s), beats at 2.0s (frame 60..123) and 10.0s (frame 300..363)
+        subs = reframe_v2.split_punch_subsegments(
+            0, 600, 30.0, [2.0, 10.0], zoom_peak=1.35,
+            side_enabled=True, side_subject_x=0.18,
+        )
+        self.assertEqual(subs, [
+            (0, 60, 1.0, 0.5),
+            (60, 123, 1.35, 0.18),
+            (123, 300, 1.0, 0.5),
+            (300, 363, 1.35, 0.82),
+            (363, 600, 1.0, 0.5),
+        ])
+        # Exact frame coverage with zero gaps or overlaps
+        self.assertEqual(subs[0][0], 0)
+        self.assertEqual(subs[-1][1], 600)
+        for a, b in zip(subs, subs[1:]):
+            self.assertEqual(a[1], b[0])
+
+    def test_split_punch_subsegments_snaps_tiny_edge_slivers(self):
+        import pipeline.reframe_v2 as reframe_v2
+        # Beat starting 1 frame after scene start should snap to start_f (no 1-frame segment)
+        subs = reframe_v2.split_punch_subsegments(
+            0, 120, 30.0, [0.03], zoom_peak=1.35, side_enabled=False,
+        )
+        self.assertEqual(subs[0][0], 0)
+        self.assertEqual(subs[0][2], 1.35)
+        self.assertEqual(subs[-1][1], 120)
+        for s, e, _z, _x in subs:
+            self.assertGreaterEqual(e - s, 2)
+
+    def test_dedupe_sendcmd_xy_lines_never_emits_width_or_height(self):
+        import pipeline.reframe_v2 as reframe_v2
+        boxes = [
+            (448, 800, 100, 140),
+            (448, 800, 100, 140),
+            (448, 800, 110, 140),
+            (448, 800, 110, 142),
+        ]
+        lines = reframe_v2.dedupe_sendcmd_xy_lines(boxes, 30.0)
+        joined = "\n".join(lines)
+        self.assertNotIn(" w ", joined)
+        self.assertNotIn(" h ", joined)
+        self.assertEqual(lines, [
+            "0.0000 crop@c x 100;",
+            "0.0000 crop@c y 140;",
+            "0.0667 crop@c x 110;",
+            "0.1000 crop@c y 142;",
+        ])
+
+    def test_use_static_punch_segments_platform_and_env_override(self):
+        import os
+        import pipeline.reframe_v2 as reframe_v2
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("PUNCH_IN_JUMP_CUT", None)
+            with patch.object(reframe_v2.sys, "platform", "linux"):
+                self.assertTrue(reframe_v2.use_static_punch_segments())
+            with patch.object(reframe_v2.sys, "platform", "win32"):
+                self.assertFalse(reframe_v2.use_static_punch_segments())
+        with patch.dict(os.environ, {"PUNCH_IN_JUMP_CUT": "1"}):
+            with patch.object(reframe_v2.sys, "platform", "win32"):
+                self.assertTrue(reframe_v2.use_static_punch_segments())
+        with patch.dict(os.environ, {"PUNCH_IN_JUMP_CUT": "0"}):
+            with patch.object(reframe_v2.sys, "platform", "linux"):
+                self.assertFalse(reframe_v2.use_static_punch_segments())
+
 
 if __name__ == "__main__":
     unittest.main()
