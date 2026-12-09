@@ -2319,9 +2319,15 @@ if __name__ == '__main__':
     parser.add_argument('--from-phase', type=str, default=None,
                         choices=["transcribe", "analysis", "clips", "remotion"],
                         help="Re-run pipeline starting from a specific phase using existing checkpoints.")
+    parser.add_argument('--start-clip', type=int, default=1,
+                        help="1-based clip index to start processing from (earlier clips reuse existing outputs).")
+    parser.add_argument('--skip-existing-clips', action='store_true',
+                        help="Skip clips whose phase output already exists on disk.")
 
     args = parser.parse_args()
     from_phase = args.from_phase
+    start_clip = max(1, int(args.start_clip or 1))
+    skip_existing_clips = bool(args.skip_existing_clips)
     output_format = args.format
 
     if not args.input and not args.url and from_phase != "remotion":
@@ -2574,41 +2580,66 @@ if __name__ == '__main__':
 
                 max_w = min(active_workers, len(shorts))
 
-                tasks = [
-                    {
+                tasks = []
+                skipped_p1 = 0
+                for i, clip in enumerate(shorts):
+                    clip_num = i + 1
+                    clip_final_path = os.path.join(output_dir, f"{video_title}_clip_{clip_num}.mp4")
+                    raw_backup_path = os.path.join(output_dir, f"raw_clip_{clip_num}.mp4")
+                    reuse_existing = (clip_num < start_clip) or skip_existing_clips
+                    if reuse_existing:
+                        if os.path.isfile(raw_backup_path) and os.path.getsize(raw_backup_path) > 0:
+                            shutil.copy2(raw_backup_path, clip_final_path)
+                            staged_clips[i] = {
+                                'index': i, 'clip': clip, 'clip_final_path': clip_final_path,
+                                'start': clip['start'], 'end': clip['end'], 'success': True,
+                            }
+                            skipped_p1 += 1
+                            print(f"   ⏩ Clip {clip_num}: reusing existing raw cut ({os.path.basename(raw_backup_path)})", flush=True)
+                            print(f"✂️ Clip {clip_num} cut: {clip_final_path}", flush=True)
+                            continue
+                        if os.path.isfile(clip_final_path) and os.path.getsize(clip_final_path) > 0:
+                            staged_clips[i] = {
+                                'index': i, 'clip': clip, 'clip_final_path': clip_final_path,
+                                'start': clip['start'], 'end': clip['end'], 'success': True,
+                            }
+                            skipped_p1 += 1
+                            print(f"   ⏩ Clip {clip_num}: reusing existing cut ({os.path.basename(clip_final_path)})", flush=True)
+                            print(f"✂️ Clip {clip_num} cut: {clip_final_path}", flush=True)
+                            continue
+                    tasks.append({
                         'index': i,
                         'clip': clip,
                         'video_title': video_title,
                         'output_dir': output_dir,
                         'input_video': input_video,
                         'output_format': output_format,
-                    }
-                    for i, clip in enumerate(shorts)
-                ]
+                    })
 
-                mode_label = f"multiprocessing (processes={max_w}, workers_queue={clip_workers})" if use_multiprocess else f"threading (workers={max_w})"
-                print(f"\n🚀 [Phase 1/2] Cutting and reframing {len(shorts)} clips with {max_w} active worker(s) ({mode_label})...", flush=True)
+                if tasks:
+                    max_w = min(active_workers, len(tasks))
+                    mode_label = f"multiprocessing (processes={max_w}, workers_queue={clip_workers})" if use_multiprocess else f"threading (workers={max_w})"
+                    print(f"\n🚀 [Phase 1/2] Cutting and reframing {len(tasks)} clip(s) (reused {skipped_p1}) with {max_w} active worker(s) ({mode_label})...", flush=True)
 
-                ExecutorClass = ProcessPoolExecutor if use_multiprocess else ThreadPoolExecutor
+                    ExecutorClass = ProcessPoolExecutor if use_multiprocess else ThreadPoolExecutor
 
-                with ExecutorClass(max_workers=max_w) as pool:
-                    futures = {pool.submit(cut_and_reframe_clip_task, t): t['index'] for t in tasks}
-                    for future in as_completed(futures):
-                        i = futures[future]
-                        try:
-                            res = future.result()
-                            if res and res.get('success'):
-                                staged_clips[i] = res
-                                # Save clean raw backup before Phase 2 burns subtitles/hooks
-                                try:
-                                    clip_fp = res.get('clip_final_path')
-                                    if clip_fp and os.path.isfile(clip_fp):
-                                        raw_backup = os.path.join(output_dir, f"raw_clip_{i+1}.mp4")
-                                        shutil.copy2(clip_fp, raw_backup)
-                                except Exception as _be:
-                                    print(f"   ⚠️ Clip {i+1} raw backup skipped: {_be}", flush=True)
-                        except Exception as e:
-                            print(f"   ❌ Clip {i+1} cutting failed: {type(e).__name__}: {e}", flush=True)
+                    with ExecutorClass(max_workers=max_w) as pool:
+                        futures = {pool.submit(cut_and_reframe_clip_task, t): t['index'] for t in tasks}
+                        for future in as_completed(futures):
+                            i = futures[future]
+                            try:
+                                res = future.result()
+                                if res and res.get('success'):
+                                    staged_clips[i] = res
+                                    try:
+                                        clip_fp = res.get('clip_final_path')
+                                        if clip_fp and os.path.isfile(clip_fp):
+                                            raw_backup = os.path.join(output_dir, f"raw_clip_{i+1}.mp4")
+                                            shutil.copy2(clip_fp, raw_backup)
+                                    except Exception as _be:
+                                        print(f"   ⚠️ Clip {i+1} raw backup skipped: {_be}", flush=True)
+                            except Exception as e:
+                                print(f"   ❌ Clip {i+1} cutting failed: {type(e).__name__}: {e}", flush=True)
 
                 print(f"✅ [Phase 1/2] All clip cutting & reframing completed! ({len(staged_clips)}/{len(shorts)} ready)\n", flush=True)
 
@@ -2619,6 +2650,23 @@ if __name__ == '__main__':
                 start = staged['start']
                 end = staged['end']
                 deliver_path = clip_final_path
+                clip_num = i + 1
+
+                if (clip_num < start_clip) or (from_phase == "remotion" and skip_existing_clips):
+                    sub_matches = sorted(
+                        [
+                            p for p in glob.glob(os.path.join(output_dir, f"subtitled_*_clip_{clip_num}.mp4"))
+                            if os.path.isfile(p) and os.path.getsize(p) > 0
+                        ],
+                        key=os.path.getmtime,
+                        reverse=True,
+                    )
+                    if sub_matches:
+                        existing_sub = sub_matches[0]
+                        print(f"   ⏩ Clip {clip_num}: reusing rendered Remotion output ({os.path.basename(existing_sub)})", flush=True)
+                        print(f"   ✅ Clip {clip_num} ready: {existing_sub}", flush=True)
+                        print(f"CLIP_READY {i} {os.path.basename(existing_sub)}", flush=True)
+                        return True
 
                 if os.environ.get("WATERMARK") == "1":
                     apply_watermark(clip_final_path)

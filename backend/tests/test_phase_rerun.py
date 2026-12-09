@@ -283,17 +283,28 @@ def test_rerun_enqueues_with_from_phase_and_env_overrides(tmp_path: Path, monkey
         assert env["AUTO_HOOK_STYLE"] == "classic"
         assert enqueued == [(job_id, 2)]
 
-        # 2. Rerun from remotion -> clears stale result so newly rendered clips appear one by one
+        # 2. Rerun from remotion -> clears stale result and forwards start_clip / skip_existing
         state_jobs[job_id]["status"] = "completed"
         state_jobs[job_id]["result"] = {"clips": [{"video_url": "/videos/existing.mp4"}]}
         res_remotion = _request(
             app,
             "POST",
             f"/api/jobs/{job_id}/rerun",
-            {"from_phase": "remotion", "caption_preset": "karaoke"},
+            {
+                "from_phase": "remotion",
+                "caption_preset": "karaoke",
+                "start_clip": 2,
+                "skip_existing": True,
+            },
         )
         assert res_remotion.status_code == 200
         assert state_jobs[job_id]["result"] is None
+        rem_cmd = state_jobs[job_id]["cmd"]
+        assert "--start-clip" in rem_cmd and rem_cmd[rem_cmd.index("--start-clip") + 1] == "2"
+        assert "--skip-existing-clips" in rem_cmd
+        rem_body = res_remotion.json()
+        assert rem_body["clip_progress"]["total"] == 1
+        assert rem_body["clip_progress"]["cut_done"] == [1]
         assert state_jobs[job_id]["cmd"][state_jobs[job_id]["cmd"].index("--from-phase") + 1] == "remotion"
         assert state_jobs[job_id]["env"]["CAPTION_PRESET"] == "karaoke"
         assert len(enqueued) == 2

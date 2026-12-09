@@ -377,6 +377,7 @@ export default function StudioClip({
   minutes,
   billingEnabled,
   availablePhases = null,
+  clipProgress = null,
   onRerunPhase,
   onCancel,
   onReset,
@@ -441,21 +442,37 @@ export default function StudioClip({
 
   const targetClipCount = useMemo(() => {
     const detectedFromLogs = logs.reduce((max, log) => {
-      const match = String(log).match(/_clip_(\d+)\.mp4|clip\s+(\d+)/i);
-      return match ? Math.max(max, Number(match[1] || match[2])) : max;
+      const s = String(log);
+      let best = max;
+      const mTotal = s.match(/(?:found|reusing)\s+(\d+)\s+(?:existing\s+)?clips?|(\d+)\/(\d+)\s+clip/i);
+      if (mTotal) {
+        best = Math.max(best, Number(mTotal[1] || mTotal[3] || mTotal[2] || 0));
+      }
+      const mClip = s.match(/_clip_(\d+)\.mp4|clip\s+(\d+)/i);
+      if (mClip) {
+        best = Math.max(best, Number(mClip[1] || mClip[2] || 0));
+      }
+      return best;
     }, 0);
+    const progressTotal = Number(clipProgress?.total || 0);
     const val = Number(
       media?.targetClips ||
       media?.clipCount ||
       media?.payload?.clipCount ||
       media?.payload?.targetClips ||
+      progressTotal ||
       rankedClips.length ||
       detectedFromLogs ||
       4
     );
-    const resolved = Math.max(detectedFromLogs, rankedClips.length, Number.isFinite(val) && val > 0 ? val : 4);
+    const resolved = Math.max(
+      detectedFromLogs,
+      progressTotal,
+      rankedClips.length,
+      Number.isFinite(val) && val > 0 ? val : 4
+    );
     return Math.max(3, Math.min(12, resolved));
-  }, [media, rankedClips, logs]);
+  }, [media, rankedClips, logs, clipProgress]);
 
   const [phaseOverrides, setPhaseOverrides] = useState(() => ({
     language: (media?.clipLang && media.clipLang !== 'bilingual') ? media.clipLang : 'auto',
@@ -467,10 +484,12 @@ export default function StudioClip({
     captionPreset: CAPTION_PRESET_OPTIONS.some((o) => o.value === media?.captionPreset) ? media.captionPreset : 'multi_style',
     autoHook: Boolean(media?.autoHook),
     hookStyle: HOOK_STYLE_OPTIONS.some((o) => o.value === media?.autoHookStyle) ? media.autoHookStyle : 'classic',
+    clipsScope: 'remaining',
+    remotionScope: 'remaining',
   }));
 
   useEffect(() => {
-    setPhaseOverrides({
+    setPhaseOverrides((prev) => ({
       language: (media?.clipLang && media.clipLang !== 'bilingual') ? media.clipLang : 'auto',
       targetClips: Math.max(4, Math.min(12, Number(media?.targetClips || targetClipCount || 6) || 6)),
       duration: normalizeDuration(media?.clipLength),
@@ -480,7 +499,9 @@ export default function StudioClip({
       captionPreset: CAPTION_PRESET_OPTIONS.some((o) => o.value === media?.captionPreset) ? media.captionPreset : 'multi_style',
       autoHook: Boolean(media?.autoHook),
       hookStyle: HOOK_STYLE_OPTIONS.some((o) => o.value === media?.autoHookStyle) ? media.autoHookStyle : 'classic',
-    });
+      clipsScope: prev.clipsScope || 'remaining',
+      remotionScope: prev.remotionScope || 'remaining',
+    }));
   }, [
     jobId,
     media?.clipLang,
@@ -619,15 +640,21 @@ export default function StudioClip({
         if (resolvedLayout === 'speaker') {
           resolvedLayout = phaseOverrides.sidePunch ? 'side_punch' : 'none';
         }
+        const scope = phaseOverrides.clipsScope || 'all';
         overrides = {
           layouts: resolvedLayout,
           side_punch: phaseOverrides.sidePunch,
+          ...(scope === 'remaining' ? { skip_existing: true } : {}),
+          ...(scope.startsWith('from:') ? { start_clip: Number(scope.slice(5)) } : {}),
         };
       } else if (config.phaseKey === 'remotion') {
+        const scope = phaseOverrides.remotionScope || 'all';
         overrides = {
           caption_preset: phaseOverrides.captionPreset,
           auto_hook: phaseOverrides.autoHook,
           auto_hook_style: phaseOverrides.autoHook ? phaseOverrides.hookStyle : 'classic',
+          ...(scope === 'remaining' ? { skip_existing: true } : {}),
+          ...(scope.startsWith('from:') ? { start_clip: Number(scope.slice(5)) } : {}),
         };
       }
       await onRerunPhase(config.phaseKey, overrides);
@@ -669,7 +696,10 @@ export default function StudioClip({
         ...String(log).matchAll(/(?:clip\s+(\d+)\s+(?:ready|cut|rendered|saved)|rendered clip\s+(\d+)|clip saved to.*?[\\/].*?_clip_(\d+)\.mp4)/gi)
       ]).map(m => m[1] || m[2] || m[3]).filter(Boolean)
     );
-    const workerReadyCount = Math.min(targetClipCount, Math.max(rankedClips.length, workerReadySet.size));
+    const hasPhase1Completed = /\[phase 1\/2\].*(?:skipped|completed)|all clip cutting & reframing completed/i.test(allLogs);
+    const workerReadyCount = hasPhase1Completed
+      ? targetClipCount
+      : Math.min(targetClipCount, Math.max(rankedClips.length, workerReadySet.size));
 
     const subsActiveSet = new Set(
       logs.flatMap(log => [
@@ -697,7 +727,11 @@ export default function StudioClip({
       currentStage = 5;
       progress = 1.0;
       title = 'Process completed';
-    } else if (subsReadyCount >= targetClipCount || (workerReadyCount >= targetClipCount && (subsReadyCount > 0 || /remotion|subtitle|subtitles|burning captions/.test(allLogs)))) {
+    } else if (
+      subsReadyCount >= targetClipCount ||
+      hasPhase1Completed ||
+      (workerReadyCount >= targetClipCount && (subsReadyCount > 0 || /remotion|subtitle|subtitles|burning captions/.test(allLogs)))
+    ) {
       currentStage = 4;
       progress = Math.min(0.96, 0.75 + (subsReadyCount / targetClipCount) * 0.2);
       title = 'Generating subtitles';
@@ -1657,80 +1691,132 @@ export default function StudioClip({
                     </>
                   )}
 
-                  {config.phaseKey === 'clips' && (
-                    <div className="phase-field-row phase-field-row-toggle phase-field-row-align">
-                      <div className="phase-field">
-                        <label htmlFor="phase-override-layout">Layout</label>
-                        <select
-                          id="phase-override-layout"
-                          value={phaseOverrides.layout}
-                          onChange={(e) => updateOverride('layout', e.target.value)}
-                        >
-                          {LAYOUT_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value}>{opt.label}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="phase-toggle-field">
-                        <span className="phase-toggle-label">Side-Punch</span>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={phaseOverrides.sidePunch}
-                          aria-label="Toggle Side-Punch"
-                          className={`phase-switch${phaseOverrides.sidePunch ? ' is-on' : ''}`}
-                          onClick={() => updateOverride('sidePunch', !phaseOverrides.sidePunch)}
-                        >
-                          <span className="phase-switch-thumb" />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {config.phaseKey === 'remotion' && (
-                    <>
-                      <div className="phase-field">
-                        <label htmlFor="phase-override-preset">Caption Preset</label>
-                        <select
-                          id="phase-override-preset"
-                          value={phaseOverrides.captionPreset}
-                          onChange={(e) => updateOverride('captionPreset', e.target.value)}
-                        >
-                          {CAPTION_PRESET_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value}>{opt.label}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="phase-field-row phase-field-row-toggle phase-field-row-align">
-                        <div className="phase-toggle-field">
-                          <span className="phase-toggle-label">Auto-Hook</span>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={phaseOverrides.autoHook}
-                            aria-label="Toggle Auto-Hook"
-                            className={`phase-switch${phaseOverrides.autoHook ? ' is-on' : ''}`}
-                            onClick={() => updateOverride('autoHook', !phaseOverrides.autoHook)}
+                  {config.phaseKey === 'clips' && (() => {
+                    const cutDone = clipProgress?.cut_done || [];
+                    const hasPartialCut = cutDone.length > 0 && cutDone.length < targetClipCount;
+                    const remainingNums = Array.from({ length: targetClipCount }, (_, idx) => idx + 1)
+                      .filter((n) => !cutDone.includes(n));
+                    const remainingLabel = remainingNums.length
+                      ? `Remaining only (C${remainingNums[0]}${remainingNums.length > 1 ? `–C${remainingNums[remainingNums.length - 1]}` : ''})`
+                      : 'Remaining only (skip completed)';
+                    return (
+                      <>
+                        <div className="phase-field">
+                          <label htmlFor="phase-override-clips-scope">Clips Scope</label>
+                          <select
+                            id="phase-override-clips-scope"
+                            value={phaseOverrides.clipsScope}
+                            onChange={(e) => updateOverride('clipsScope', e.target.value)}
                           >
-                            <span className="phase-switch-thumb" />
-                          </button>
+                            <option value="remaining">
+                              {hasPartialCut ? remainingLabel : 'Remaining only (skip completed)'}
+                            </option>
+                            <option value="all">All clips (Rebuild C1–C{targetClipCount})</option>
+                            {Array.from({ length: Math.max(0, targetClipCount - 1) }, (_, idx) => idx + 2).map((n) => (
+                              <option key={n} value={`from:${n}`}>Start from C{n} (keep C1–C{n - 1})</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="phase-field-row phase-field-row-toggle phase-field-row-align">
+                          <div className="phase-field">
+                            <label htmlFor="phase-override-layout">Layout</label>
+                            <select
+                              id="phase-override-layout"
+                              value={phaseOverrides.layout}
+                              onChange={(e) => updateOverride('layout', e.target.value)}
+                            >
+                              {LAYOUT_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="phase-toggle-field">
+                            <span className="phase-toggle-label">Side-Punch</span>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={phaseOverrides.sidePunch}
+                              aria-label="Toggle Side-Punch"
+                              className={`phase-switch${phaseOverrides.sidePunch ? ' is-on' : ''}`}
+                              onClick={() => updateOverride('sidePunch', !phaseOverrides.sidePunch)}
+                            >
+                              <span className="phase-switch-thumb" />
+                            </button>
+                          </div>
+                        </div>
+                      </>
+                    );
+                  })()}
+
+                  {config.phaseKey === 'remotion' && (() => {
+                    const remDone = clipProgress?.remotion_done || [];
+                    const hasPartialRem = remDone.length > 0 && remDone.length < targetClipCount;
+                    const remainingNums = Array.from({ length: targetClipCount }, (_, idx) => idx + 1)
+                      .filter((n) => !remDone.includes(n));
+                    const remainingLabel = remainingNums.length
+                      ? `Remaining only (C${remainingNums[0]}${remainingNums.length > 1 ? `–C${remainingNums[remainingNums.length - 1]}` : ''})`
+                      : 'Remaining only (skip completed)';
+                    return (
+                      <>
+                        <div className="phase-field">
+                          <label htmlFor="phase-override-remotion-scope">Clips Scope</label>
+                          <select
+                            id="phase-override-remotion-scope"
+                            value={phaseOverrides.remotionScope}
+                            onChange={(e) => updateOverride('remotionScope', e.target.value)}
+                          >
+                            <option value="remaining">
+                              {hasPartialRem ? remainingLabel : 'Remaining only (skip completed)'}
+                            </option>
+                            <option value="all">All clips (Re-render C1–C{targetClipCount})</option>
+                            {Array.from({ length: Math.max(0, targetClipCount - 1) }, (_, idx) => idx + 2).map((n) => (
+                              <option key={n} value={`from:${n}`}>Start from C{n} (keep C1–C{n - 1})</option>
+                            ))}
+                          </select>
                         </div>
                         <div className="phase-field">
-                          <label htmlFor="phase-override-hook-style">Hook Style</label>
+                          <label htmlFor="phase-override-preset">Caption Preset</label>
                           <select
-                            id="phase-override-hook-style"
-                            value={phaseOverrides.hookStyle}
-                            disabled={!phaseOverrides.autoHook}
-                            onChange={(e) => updateOverride('hookStyle', e.target.value)}
+                            id="phase-override-preset"
+                            value={phaseOverrides.captionPreset}
+                            onChange={(e) => updateOverride('captionPreset', e.target.value)}
                           >
-                            {HOOK_STYLE_OPTIONS.map((opt) => (
+                            {CAPTION_PRESET_OPTIONS.map((opt) => (
                               <option key={opt.value} value={opt.value}>{opt.label}</option>
                             ))}
                           </select>
                         </div>
-                      </div>
-                    </>
-                  )}
+                        <div className="phase-field-row phase-field-row-toggle phase-field-row-align">
+                          <div className="phase-toggle-field">
+                            <span className="phase-toggle-label">Auto-Hook</span>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={phaseOverrides.autoHook}
+                              aria-label="Toggle Auto-Hook"
+                              className={`phase-switch${phaseOverrides.autoHook ? ' is-on' : ''}`}
+                              onClick={() => updateOverride('autoHook', !phaseOverrides.autoHook)}
+                            >
+                              <span className="phase-switch-thumb" />
+                            </button>
+                          </div>
+                          <div className="phase-field">
+                            <label htmlFor="phase-override-hook-style">Hook Style</label>
+                            <select
+                              id="phase-override-hook-style"
+                              value={phaseOverrides.hookStyle}
+                              disabled={!phaseOverrides.autoHook}
+                              onChange={(e) => updateOverride('hookStyle', e.target.value)}
+                            >
+                              {HOOK_STYLE_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 {rerunError && (

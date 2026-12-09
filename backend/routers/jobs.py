@@ -2674,6 +2674,66 @@ def _detect_available_phases(job_id: str, job_output_dir: str, job: dict) -> dic
     }
 
 
+def _detect_clip_progress(job_output_dir: str) -> dict:
+    """Return 1-based per-clip completion lists for Phase 1 (cut) and Phase 2 (remotion)."""
+    total = 0
+    cut_done = set()
+    remotion_done = set()
+
+    if job_output_dir and os.path.isdir(job_output_dir):
+        meta_files = sorted(
+            glob.glob(os.path.join(job_output_dir, "*_metadata.json")),
+            key=os.path.getmtime,
+            reverse=True,
+        )
+        for mf in meta_files:
+            try:
+                with open(mf, 'r', encoding='utf-8') as f:
+                    meta = json.load(f)
+                if isinstance(meta, dict) and isinstance(meta.get("shorts"), list) and len(meta["shorts"]) > 0:
+                    total = len(meta["shorts"])
+                    break
+            except Exception:
+                continue
+
+        if total == 0:
+            ov_path = os.path.join(job_output_dir, "agent_clips_override.json")
+            if os.path.isfile(ov_path):
+                try:
+                    with open(ov_path, 'r', encoding='utf-8') as f:
+                        ov = json.load(f)
+                    if isinstance(ov, dict) and isinstance(ov.get("shorts"), list):
+                        total = len(ov["shorts"])
+                except Exception:
+                    pass
+
+        for p in glob.glob(os.path.join(job_output_dir, "*.mp4")):
+            if not os.path.isfile(p) or os.path.getsize(p) <= 0:
+                continue
+            bn = os.path.basename(p)
+            m_raw = re.match(r"^raw_clip_(\d+)\.mp4$", bn)
+            if m_raw:
+                cut_done.add(int(m_raw.group(1)))
+                continue
+            m_sub = re.match(r"^subtitled_.*_clip_(\d+)\.mp4$", bn)
+            if m_sub:
+                remotion_done.add(int(m_sub.group(1)))
+                continue
+            if not bn.startswith(("temp_", "subtitled_", "hooked_", "hook_", "recut_", "raw_clip_")):
+                m_cut = re.search(r"_clip_(\d+)\.mp4$", bn)
+                if m_cut:
+                    cut_done.add(int(m_cut.group(1)))
+
+    if total == 0 and (cut_done or remotion_done):
+        total = max(max(cut_done or {0}), max(remotion_done or {0}))
+
+    return {
+        "total": total,
+        "cut_done": sorted(c for c in cut_done if total == 0 or c <= total),
+        "remotion_done": sorted(c for c in remotion_done if total == 0 or c <= total),
+    }
+
+
 @router.get("/api/status/{job_id}")
 async def get_status(
     job_id: str,
@@ -2706,6 +2766,7 @@ async def get_status(
         "logs": _visible_logs(job['logs']),
         "result": job.get('result'),
         "available_phases": _detect_available_phases(job_id, job_output_dir, job),
+        "clip_progress": _detect_clip_progress(job_output_dir),
     }
 
 
@@ -2763,6 +2824,25 @@ async def rerun_job_from_phase(
         raise HTTPException(status_code=400, detail="Source video not found on disk.")
 
     cmd.extend(["-o", job_output_dir, "--from-phase", from_phase])
+
+    raw_start_clip = body.get("start_clip")
+    if raw_start_clip is not None and str(raw_start_clip).strip() != "":
+        try:
+            sc_val = max(1, int(raw_start_clip))
+            if sc_val > 1:
+                cmd.extend(["--start-clip", str(sc_val)])
+        except (TypeError, ValueError):
+            pass
+
+    raw_skip_existing = body.get("skip_existing")
+    if raw_skip_existing is not None:
+        skip_flag = (
+            raw_skip_existing
+            if isinstance(raw_skip_existing, bool)
+            else str(raw_skip_existing).strip().lower() in ("1", "true", "yes")
+        )
+        if skip_flag:
+            cmd.append("--skip-existing-clips")
 
     # Preserve --format from previous cmd or metadata if set
     prev_cmd = job.get("cmd") or []
@@ -2880,6 +2960,7 @@ async def rerun_job_from_phase(
         "status": "queued",
         "from_phase": from_phase,
         "available_phases": available_phases,
+        "clip_progress": _detect_clip_progress(job_output_dir),
     }
 
 

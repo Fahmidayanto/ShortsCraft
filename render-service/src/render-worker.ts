@@ -118,8 +118,10 @@ export async function executeRender(params: RenderParams): Promise<void> {
       if (type !== "stitcher") return args;
       const out: string[] = [];
       let replacedEncoder = false;
+      let hasMovflags = false;
       for (let i = 0; i < args.length; i++) {
         const token = args[i];
+        if (token === "-movflags") hasMovflags = true;
         if ((token === "-c:v" || token === "-vcodec") && args[i + 1] === "libx264") {
           out.push(token, "h264_nvenc", "-preset", resolvedNvencPreset, "-rc", "vbr", "-cq", "23", "-b:v", "0");
           replacedEncoder = true;
@@ -131,6 +133,10 @@ export async function executeRender(params: RenderParams): Promise<void> {
           continue;
         }
         out.push(token);
+      }
+      if (!hasMovflags && out.length > 0) {
+        const outputArg = out.pop()!;
+        out.push("-movflags", "+faststart", outputArg);
       }
       return out;
     };
