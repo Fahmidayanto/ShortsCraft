@@ -267,6 +267,24 @@ export async function executeRender(params: RenderParams): Promise<void> {
           id: "ShortVideo",
           inputProps: { ...props, overlayOnly: true },
         });
+        const vp8FastOverride = ({ args }: { type: "pre-stitcher" | "stitcher"; args: string[] }) => {
+          const out: string[] = [];
+          let injected = false;
+          for (let i = 0; i < args.length; i++) {
+            const tok = args[i];
+            if (tok === "-deadline" || tok === "-cpu-used") {
+              i++;
+              continue;
+            }
+            out.push(tok);
+            if (!injected && (tok === "libvpx" || tok === "libvpx-vp9")) {
+              out.push("-deadline", "realtime", "-cpu-used", "8", "-auto-alt-ref", "0");
+              injected = true;
+            }
+          }
+          return out;
+        };
+
         await renderMedia({
           composition: overlayComposition,
           serveUrl: bundleLocation,
@@ -279,6 +297,7 @@ export async function executeRender(params: RenderParams): Promise<void> {
           concurrency: resolvedConcurrency,
           timeoutInMilliseconds: 120000,
           hardwareAcceleration: useGpu ? "if-possible" : "disable",
+          ffmpegOverride: vp8FastOverride,
           chromiumOptions: {
             disableWebSecurity: true,
             ...(useGpu ? { gl: resolvedGl } : {}),
