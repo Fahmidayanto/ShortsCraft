@@ -29,8 +29,8 @@ import pipeline.punch_in as punch_in
 import pipeline.screencast_layout as screencast_layout
 import pipeline.layout_ranges as layout_ranges
 import pipeline.split_layout as split_layout
-from pipeline.ffmpeg_utils import (video_encode_args, escape_filter_value, QUALITY_FAST,
-                          METADATA_SCRUB)
+from pipeline.ffmpeg_utils import (video_encode_args, hwaccel_decode_args,
+                          escape_filter_value, QUALITY_FAST, METADATA_SCRUB)
 
 ANALYSIS_MAX_WIDTH = 640
 TRACKING_TELEMETRY_HZ = 5
@@ -391,7 +391,7 @@ def advance_preview_crop(cameraman, frame_steps, force_snap=False):
 
 def _analyze_trajectory(input_video, scenes_boundaries, scene_strategies,
                         fps, orig_w, orig_h, cameraman, tracker,
-                        telemetry_context=None):
+                        telemetry_context=None, _allow_hwaccel=True):
     """Replays v1's per-frame decision loop on a downscaled ffmpeg-decoded
     stream. Returns xs: crop x per frame (None on GENERAL frames)."""
     import numpy as np
@@ -406,8 +406,9 @@ def _analyze_trajectory(input_video, scenes_boundaries, scene_strategies,
     scale = orig_w / small_w
     frame_bytes = small_w * small_h * 3
 
+    hw_args = hwaccel_decode_args() if _allow_hwaccel else []
     proc = subprocess.Popen(
-        ["ffmpeg", "-loglevel", "error", "-i", input_video,
+        ["ffmpeg", "-loglevel", "error", *hw_args, "-i", input_video,
          "-vf", f"scale={small_w}:{small_h}",
          "-f", "rawvideo", "-pix_fmt", "bgr24", "-"],
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=frame_bytes * 4)
@@ -484,6 +485,13 @@ def _analyze_trajectory(input_video, scenes_boundaries, scene_strategies,
         proc.stdout.close()
         proc.wait()
 
+    if not xs and hw_args:
+        return _analyze_trajectory(
+            input_video, scenes_boundaries, scene_strategies,
+            fps, orig_w, orig_h, cameraman, tracker,
+            telemetry_context=telemetry_context, _allow_hwaccel=False,
+        )
+
     return xs
 
 
@@ -492,6 +500,19 @@ def _analyze_trajectory(input_video, scenes_boundaries, scene_strategies,
 def _run(cmd):
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL,
                    stderr=subprocess.PIPE, timeout=1800)
+
+
+def _run_with_hwaccel(build_cmd):
+    """Run an FFmpeg command with optional hardware decode, falling back to CPU
+    decode automatically if the source codec is unsupported by NVDEC."""
+    hw_args = hwaccel_decode_args()
+    if hw_args:
+        try:
+            _run(build_cmd(hw_args))
+            return
+        except subprocess.CalledProcessError:
+            pass
+    _run(build_cmd([]))
 
 
 def render(input_video, final_output_video, aspect_ratio, content_ranges=None,
@@ -745,8 +766,8 @@ def render(input_video, final_output_video, aspect_ratio, content_ranges=None,
                                 f"[0:v]crop@c={init},"
                                 f"scale={out_w}:{out_h},setsar=1[v]"
                             )
-                        _run([
-                            "ffmpeg", "-y", "-loglevel", "error",
+                        _run_with_hwaccel(lambda hw: [
+                            "ffmpeg", "-y", "-loglevel", "error", *hw,
                             "-ss", f"{sub_ss:.4f}", "-t", f"{sub_dur:.4f}", "-i", input_video,
                             "-filter_complex", sub_graph, "-map", "[v]",
                             *video_encode_args(QUALITY_FAST), "-an", sub_seg_path,
@@ -788,8 +809,8 @@ def render(input_video, final_output_video, aspect_ratio, content_ranges=None,
                     f"scale={out_w}:{out_h},setsar=1[v]"
                 )
 
-            _run([
-                "ffmpeg", "-y", "-loglevel", "error",
+            _run_with_hwaccel(lambda hw: [
+                "ffmpeg", "-y", "-loglevel", "error", *hw,
                 "-ss", f"{ss:.4f}", "-t", f"{dur:.4f}", "-i", input_video,
                 "-filter_complex", graph, "-map", "[v]",
                 *video_encode_args(QUALITY_FAST), "-an", seg_path,

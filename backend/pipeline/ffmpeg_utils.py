@@ -274,7 +274,32 @@ def video_encode_args(tier=QUALITY):
         print(f"🎞️ [Encoder] video encoder: {encoder_choice} "
               f"(FFMPEG_ENCODER={mode})", flush=True)
 
-    return list(selected_args[tier])
+    args = list(selected_args[tier])
+    if encoder_choice == "h264_nvenc":
+        nvenc_preset = os.environ.get("FFMPEG_NVENC_PRESET", "").strip().lower()
+        if nvenc_preset in {"p1", "p2", "p3", "p4", "p5", "p6", "p7"}:
+            try:
+                p_idx = args.index("-preset")
+                args[p_idx + 1] = nvenc_preset
+            except (ValueError, IndexError):
+                pass
+    return args
+
+
+def hwaccel_decode_args():
+    """Return optional FFmpeg input hardware-decode args based on FFMPEG_HWACCEL.
+
+    Defaults to empty (CPU decode) unless FFMPEG_HWACCEL is explicitly set to
+    'cuda' or 'auto' (which enables CUDA decode when NVENC/GPU is available).
+    """
+    mode = os.environ.get("FFMPEG_HWACCEL", "").strip().lower()
+    if mode in ("", "none", "0", "false", "off"):
+        return []
+    if mode == "cuda":
+        return ["-hwaccel", "cuda"] if nvenc_available() else []
+    if mode == "auto":
+        return ["-hwaccel", "cuda"] if nvenc_available() else []
+    return []
 
 
 def escape_filter_value(value):

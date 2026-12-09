@@ -86,38 +86,58 @@ export async function executeRender(params: RenderParams): Promise<void> {
 
     console.log(`[render-worker] Concurrency resolved to: ${resolvedConcurrency}`);
 
-    // Render the video
-    await renderMedia({
+    const useGpu = ["1", "true", "yes"].includes(
+      (process.env.REMOTION_USE_GPU || "").trim().toLowerCase()
+    );
+    const validGl = new Set([
+      "angle",
+      "angle-egl",
+      "egl",
+      "swangle",
+      "swiftshader",
+      "vulkan",
+    ]);
+    const rawGl = (process.env.REMOTION_GL || "angle-egl").trim().toLowerCase();
+    const resolvedGl = validGl.has(rawGl) ? (rawGl as any) : "angle-egl";
+    const parsedHeapMb = parseInt(process.env.REMOTION_JS_MAX_OLD_SPACE_MB || "4096", 10);
+    const heapMb = !isNaN(parsedHeapMb) && parsedHeapMb >= 512 ? parsedHeapMb : 4096;
+
+    const baseArgs = [
+      "--no-sandbox",
+      "--disable-setuid-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-web-security",
+      "--disable-background-networking",
+      "--disable-default-apps",
+      "--disable-extensions",
+      "--disable-sync",
+      "--disable-translate",
+      "--hide-scrollbars",
+      "--metrics-recording-only",
+      "--mute-audio",
+      "--no-first-run",
+      `--js-flags=--max-old-space-size=${heapMb}`,
+    ];
+
+    const buildRenderOptions = (enableGpu: boolean) => ({
       composition,
       serveUrl: bundleLocation,
-      codec: "h264",
+      codec: "h264" as const,
       crf: 22,
       outputLocation,
       concurrency: resolvedConcurrency,
-      imageFormat: "jpeg",
+      imageFormat: "jpeg" as const,
       jpegQuality: 90,
       timeoutInMilliseconds: 120000,
+      hardwareAcceleration: enableGpu ? ("if-possible" as const) : ("disable" as const),
       chromiumOptions: {
-        args: [
-          "--no-sandbox",
-          "--disable-setuid-sandbox",
-          "--disable-dev-shm-usage",
-          "--disable-gpu",
-          "--disable-accelerated-2d-canvas",
-          "--disable-web-security",
-          "--disable-background-networking",
-          "--disable-default-apps",
-          "--disable-extensions",
-          "--disable-sync",
-          "--disable-translate",
-          "--hide-scrollbars",
-          "--metrics-recording-only",
-          "--mute-audio",
-          "--no-first-run",
-          "--js-flags=--max-old-space-size=4096",
-        ],
+        disableWebSecurity: true,
+        ...(enableGpu ? { gl: resolvedGl } : {}),
+        args: enableGpu
+          ? baseArgs
+          : [...baseArgs, "--disable-gpu", "--disable-accelerated-2d-canvas"],
       } as any,
-      onProgress: ({ progress }) => {
+      onProgress: ({ progress }: { progress: number }) => {
         const percent = Math.round(progress * 100);
         job.progress = percent;
 
@@ -126,6 +146,24 @@ export async function executeRender(params: RenderParams): Promise<void> {
         }
       },
     });
+
+    if (useGpu) {
+      console.log(
+        `[render-worker] GPU acceleration enabled (gl=${resolvedGl}, heap=${heapMb}MB)`
+      );
+      try {
+        await renderMedia(buildRenderOptions(true));
+      } catch (gpuErr) {
+        console.warn(
+          `[render-worker] GPU render failed for ${renderId}, falling back to CPU:`,
+          gpuErr instanceof Error ? gpuErr.message : String(gpuErr)
+        );
+        job.progress = 0;
+        await renderMedia(buildRenderOptions(false));
+      }
+    } else {
+      await renderMedia(buildRenderOptions(false));
+    }
 
     // Success
     job.status = "done";
