@@ -881,7 +881,9 @@ def download_youtube_video(url, output_dir="."):
             'cookiefile': cookies_path if (cookies and cookies_path) else None,
             'proxy': proxy, 'socket_timeout': 30, 'retries': 10, 'fragment_retries': 10,
             'nocheckcertificate': True, 'cachedir': False,
-            'extractor_args': extractor_args,
+            'js_runtimes': {'node': {}, 'deno': {}},
+            'remote_components': {'ejs:github'},
+            'extractor_args': extractor_args or {},
             'http_headers': {
                 'User-Agent': (
                     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
@@ -970,6 +972,14 @@ def download_youtube_video(url, output_dir="."):
         for label, capped, proxy in plan_download_attempts(
             _direct_first, _statics, _proxy, bool(hd_args), youtube=is_youtube_url(url))
     ]
+    if is_youtube_url(url) and cookies_path:
+        attempts.append((
+            'fallback-hls-cookies',
+            {'youtube': {'player_client': ['web_safari', 'tv']}},
+            _hd_fmt_for(False),
+            None,
+            True,
+        ))
     if not is_youtube_url(url):
         print("🌐 Direct file URL: downloading from the server's own IP (no proxy).")
 
