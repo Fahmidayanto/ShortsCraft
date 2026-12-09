@@ -1123,7 +1123,7 @@ function App() {
         }
 
         const safeName = data.sourceName || data.payload?.name || 'source_video.mp4';
-        const CHUNK_SIZE = 20 * 1024 * 1024;
+        const CHUNK_SIZE = 80 * 1024 * 1024;
         const totalBytes = fileBlob.size;
         const totalMb = (totalBytes / (1024 * 1024)).toFixed(1);
 
