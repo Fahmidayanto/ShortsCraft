@@ -2734,6 +2734,30 @@ def _detect_clip_progress(job_output_dir: str) -> dict:
     }
 
 
+def _extract_job_settings(job: Optional[dict]) -> dict:
+    """Return the active pipeline settings stored on the job's env so UI rerun bubbles reflect original setup."""
+    env = (job or {}).get("env") or {}
+    out: dict = {}
+    if env.get("CAPTION_PRESET"):
+        out["caption_preset"] = str(env["CAPTION_PRESET"]).strip().lower()
+    if "AUTO_HOOK" in env:
+        out["auto_hook"] = str(env["AUTO_HOOK"]).strip().lower() in ("1", "true", "yes")
+    if env.get("AUTO_HOOK_STYLE"):
+        out["auto_hook_style"] = str(env["AUTO_HOOK_STYLE"]).strip()
+    if env.get("WHISPER_LANGUAGE"):
+        out["language"] = str(env["WHISPER_LANGUAGE"]).strip().lower()
+    if env.get("TARGET_CLIPS"):
+        try:
+            out["target_clips"] = int(env["TARGET_CLIPS"])
+        except (TypeError, ValueError):
+            pass
+    if env.get("CURATION_FOCUS"):
+        out["curation_focus"] = str(env["CURATION_FOCUS"]).strip().lower()
+    if "SIDE_PUNCH" in env:
+        out["side_punch"] = str(env["SIDE_PUNCH"]).strip().lower() in ("1", "true", "yes")
+    return out
+
+
 @router.get("/api/status/{job_id}")
 async def get_status(
     job_id: str,
@@ -2767,6 +2791,7 @@ async def get_status(
         "result": job.get('result'),
         "available_phases": _detect_available_phases(job_id, job_output_dir, job),
         "clip_progress": _detect_clip_progress(job_output_dir),
+        "job_settings": _extract_job_settings(job),
     }
 
 
@@ -2961,6 +2986,7 @@ async def rerun_job_from_phase(
         "from_phase": from_phase,
         "available_phases": available_phases,
         "clip_progress": _detect_clip_progress(job_output_dir),
+        "job_settings": _extract_job_settings(job),
     }
 
 

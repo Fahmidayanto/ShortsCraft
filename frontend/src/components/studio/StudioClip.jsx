@@ -378,6 +378,7 @@ export default function StudioClip({
   billingEnabled,
   availablePhases = null,
   clipProgress = null,
+  jobSettings = null,
   onRerunPhase,
   onCancel,
   onReset,
@@ -474,36 +475,74 @@ export default function StudioClip({
     return Math.max(3, Math.min(12, resolved));
   }, [media, rankedClips, logs, clipProgress]);
 
+  const [dirtyOverrides, setDirtyOverrides] = useState({});
+
   const [phaseOverrides, setPhaseOverrides] = useState(() => ({
-    language: (media?.clipLang && media.clipLang !== 'bilingual') ? media.clipLang : 'auto',
-    targetClips: Math.max(4, Math.min(12, Number(media?.targetClips || 6) || 6)),
+    language: jobSettings?.language || ((media?.clipLang && media.clipLang !== 'bilingual') ? media.clipLang : 'auto'),
+    targetClips: Math.max(4, Math.min(12, Number(jobSettings?.target_clips || media?.targetClips || 6) || 6)),
     duration: normalizeDuration(media?.clipLength),
-    focus: FOCUS_OPTIONS.some((o) => o.value === media?.clipTone) ? media.clipTone : 'hook',
+    focus: FOCUS_OPTIONS.some((o) => o.value === (jobSettings?.curation_focus || media?.clipTone))
+      ? (jobSettings?.curation_focus || media?.clipTone)
+      : 'hook',
     layout: normalizeLayout(media?.layout),
-    sidePunch: Boolean(media?.sidePunch || media?.side_punch || media?.layout === 'side_punch'),
-    captionPreset: CAPTION_PRESET_OPTIONS.some((o) => o.value === media?.captionPreset) ? media.captionPreset : 'multi_style',
-    autoHook: Boolean(media?.autoHook),
-    hookStyle: HOOK_STYLE_OPTIONS.some((o) => o.value === media?.autoHookStyle) ? media.autoHookStyle : 'classic',
+    sidePunch: jobSettings?.side_punch !== undefined
+      ? Boolean(jobSettings.side_punch)
+      : Boolean(media?.sidePunch || media?.side_punch || media?.layout === 'side_punch'),
+    captionPreset: CAPTION_PRESET_OPTIONS.some((o) => o.value === (jobSettings?.caption_preset || media?.captionPreset))
+      ? (jobSettings?.caption_preset || media?.captionPreset)
+      : 'multi_style',
+    autoHook: jobSettings?.auto_hook !== undefined
+      ? Boolean(jobSettings.auto_hook)
+      : Boolean(media?.autoHook),
+    hookStyle: HOOK_STYLE_OPTIONS.some((o) => o.value === (jobSettings?.auto_hook_style || media?.autoHookStyle))
+      ? (jobSettings?.auto_hook_style || media?.autoHookStyle)
+      : 'classic',
     clipsScope: 'remaining',
     remotionScope: 'remaining',
   }));
 
   useEffect(() => {
-    setPhaseOverrides((prev) => ({
-      language: (media?.clipLang && media.clipLang !== 'bilingual') ? media.clipLang : 'auto',
-      targetClips: Math.max(4, Math.min(12, Number(media?.targetClips || targetClipCount || 6) || 6)),
-      duration: normalizeDuration(media?.clipLength),
-      focus: FOCUS_OPTIONS.some((o) => o.value === media?.clipTone) ? media.clipTone : 'hook',
-      layout: normalizeLayout(media?.layout),
-      sidePunch: Boolean(media?.sidePunch || media?.side_punch || media?.layout === 'side_punch'),
-      captionPreset: CAPTION_PRESET_OPTIONS.some((o) => o.value === media?.captionPreset) ? media.captionPreset : 'multi_style',
-      autoHook: Boolean(media?.autoHook),
-      hookStyle: HOOK_STYLE_OPTIONS.some((o) => o.value === media?.autoHookStyle) ? media.autoHookStyle : 'classic',
-      clipsScope: prev.clipsScope || 'remaining',
-      remotionScope: prev.remotionScope || 'remaining',
-    }));
+    setDirtyOverrides({});
+  }, [jobId]);
+
+  useEffect(() => {
+    setPhaseOverrides((prev) => {
+      const resolvedLang = jobSettings?.language || ((media?.clipLang && media.clipLang !== 'bilingual') ? media.clipLang : 'auto');
+      const resolvedClips = Math.max(4, Math.min(12, Number(jobSettings?.target_clips || media?.targetClips || targetClipCount || 6) || 6));
+      const resolvedFocus = FOCUS_OPTIONS.some((o) => o.value === (jobSettings?.curation_focus || media?.clipTone))
+        ? (jobSettings?.curation_focus || media?.clipTone)
+        : 'hook';
+      const resolvedSidePunch = jobSettings?.side_punch !== undefined
+        ? Boolean(jobSettings.side_punch)
+        : Boolean(media?.sidePunch || media?.side_punch || media?.layout === 'side_punch');
+      const resolvedPreset = CAPTION_PRESET_OPTIONS.some((o) => o.value === (jobSettings?.caption_preset || media?.captionPreset))
+        ? (jobSettings?.caption_preset || media?.captionPreset)
+        : 'multi_style';
+      const resolvedAutoHook = jobSettings?.auto_hook !== undefined
+        ? Boolean(jobSettings.auto_hook)
+        : Boolean(media?.autoHook);
+      const resolvedHookStyle = HOOK_STYLE_OPTIONS.some((o) => o.value === (jobSettings?.auto_hook_style || media?.autoHookStyle))
+        ? (jobSettings?.auto_hook_style || media?.autoHookStyle)
+        : 'classic';
+
+      return {
+        language: dirtyOverrides.language ? prev.language : resolvedLang,
+        targetClips: dirtyOverrides.targetClips ? prev.targetClips : resolvedClips,
+        duration: dirtyOverrides.duration ? prev.duration : normalizeDuration(media?.clipLength),
+        focus: dirtyOverrides.focus ? prev.focus : resolvedFocus,
+        layout: dirtyOverrides.layout ? prev.layout : normalizeLayout(media?.layout),
+        sidePunch: dirtyOverrides.sidePunch ? prev.sidePunch : resolvedSidePunch,
+        captionPreset: dirtyOverrides.captionPreset ? prev.captionPreset : resolvedPreset,
+        autoHook: dirtyOverrides.autoHook ? prev.autoHook : resolvedAutoHook,
+        hookStyle: dirtyOverrides.hookStyle ? prev.hookStyle : resolvedHookStyle,
+        clipsScope: prev.clipsScope || 'remaining',
+        remotionScope: prev.remotionScope || 'remaining',
+      };
+    });
   }, [
     jobId,
+    jobSettings,
+    dirtyOverrides,
     media?.clipLang,
     media?.targetClips,
     media?.clipLength,
@@ -613,6 +652,7 @@ export default function StudioClip({
 
   const updateOverride = (key, value) => {
     setPhaseOverrides((prev) => ({ ...prev, [key]: value }));
+    setDirtyOverrides((prev) => ({ ...prev, [key]: true }));
   };
 
   const handleSubmitRerun = async (stageId) => {
@@ -622,42 +662,43 @@ export default function StudioClip({
     setRerunError('');
     setActionError('');
     try {
-      let overrides = {};
+      const overrides = {};
       if (config.phaseKey === 'transcribe') {
-        overrides = {
-          language: phaseOverrides.language === 'auto' ? 'auto' : phaseOverrides.language,
-        };
+        if (dirtyOverrides.language) {
+          overrides.language = phaseOverrides.language === 'auto' ? 'auto' : phaseOverrides.language;
+        }
       } else if (config.phaseKey === 'analysis') {
-        const dur = DURATION_OPTIONS.find((d) => d.value === phaseOverrides.duration) || DURATION_OPTIONS[0];
-        overrides = {
-          target_clips: Number(phaseOverrides.targetClips),
-          clip_min_seconds: dur.min,
-          clip_max_seconds: dur.max,
-          curation_focus: phaseOverrides.focus,
-        };
+        if (dirtyOverrides.targetClips) overrides.target_clips = Number(phaseOverrides.targetClips);
+        if (dirtyOverrides.duration) {
+          const dur = DURATION_OPTIONS.find((d) => d.value === phaseOverrides.duration) || DURATION_OPTIONS[0];
+          overrides.clip_min_seconds = dur.min;
+          overrides.clip_max_seconds = dur.max;
+        }
+        if (dirtyOverrides.focus) overrides.curation_focus = phaseOverrides.focus;
       } else if (config.phaseKey === 'clips') {
-        let resolvedLayout = phaseOverrides.layout;
-        if (resolvedLayout === 'speaker') {
-          resolvedLayout = phaseOverrides.sidePunch ? 'side_punch' : 'none';
+        if (dirtyOverrides.layout || dirtyOverrides.sidePunch) {
+          let resolvedLayout = phaseOverrides.layout;
+          if (resolvedLayout === 'speaker') {
+            resolvedLayout = phaseOverrides.sidePunch ? 'side_punch' : 'none';
+          }
+          overrides.layouts = resolvedLayout;
+          overrides.side_punch = phaseOverrides.sidePunch;
         }
         const scope = phaseOverrides.clipsScope || 'all';
-        overrides = {
-          layouts: resolvedLayout,
-          side_punch: phaseOverrides.sidePunch,
-          ...(scope === 'remaining' ? { skip_existing: true } : {}),
-          ...(scope.startsWith('from:') ? { start_clip: Number(scope.slice(5)) } : {}),
-        };
+        if (scope === 'remaining') overrides.skip_existing = true;
+        else if (scope.startsWith('from:')) overrides.start_clip = Number(scope.slice(5));
       } else if (config.phaseKey === 'remotion') {
+        if (dirtyOverrides.captionPreset) overrides.caption_preset = phaseOverrides.captionPreset;
+        if (dirtyOverrides.autoHook) overrides.auto_hook = phaseOverrides.autoHook;
+        if (dirtyOverrides.hookStyle || (dirtyOverrides.autoHook && phaseOverrides.autoHook)) {
+          overrides.auto_hook_style = phaseOverrides.autoHook ? phaseOverrides.hookStyle : 'classic';
+        }
         const scope = phaseOverrides.remotionScope || 'all';
-        overrides = {
-          caption_preset: phaseOverrides.captionPreset,
-          auto_hook: phaseOverrides.autoHook,
-          auto_hook_style: phaseOverrides.autoHook ? phaseOverrides.hookStyle : 'classic',
-          ...(scope === 'remaining' ? { skip_existing: true } : {}),
-          ...(scope.startsWith('from:') ? { start_clip: Number(scope.slice(5)) } : {}),
-        };
+        if (scope === 'remaining') overrides.skip_existing = true;
+        else if (scope.startsWith('from:')) overrides.start_clip = Number(scope.slice(5));
       }
       await onRerunPhase(config.phaseKey, overrides);
+      setDirtyOverrides({});
       setActivePhaseId(null);
     } catch (error) {
       const msg = error?.message || 'Failed to start phase re-run.';

@@ -269,6 +269,7 @@ function App() {
   const [results, setResults] = useState(null);
   const [availablePhases, setAvailablePhases] = useState(null);
   const [clipProgress, setClipProgress] = useState(null);
+  const [jobSettings, setJobSettings] = useState(null);
   const [lastProcessRequest, setLastProcessRequest] = useState(null);
 
   const [historyVideos, setHistoryVideos] = useState([]);
@@ -839,6 +840,7 @@ function App() {
         if (data.result) setResults(data.result);
         if (data.available_phases) setAvailablePhases(data.available_phases);
         if (data.clip_progress) setClipProgress(data.clip_progress);
+        if (data.job_settings) setJobSettings(data.job_settings);
         if (Array.isArray(data.logs)) setLogs(data.logs);
         if (data.status === 'completed') {
           setStatus('complete');
@@ -870,6 +872,7 @@ function App() {
         if (!cancelled && data?.available_phases) {
           setAvailablePhases(data.available_phases);
         if (data.clip_progress) setClipProgress(data.clip_progress);
+        if (data.job_settings) setJobSettings(data.job_settings);
         }
       })
       .catch(() => {});
@@ -1065,6 +1068,7 @@ function App() {
     setResults(null);
     setAvailablePhases(null);
     setClipProgress(null);
+    setJobSettings(null);
     // Studio handovers have no local media object; the preview switches to the
     // backend-served source once the job id is known.
     setProcessingMedia(data.type === 'thumbnail_session' ? null : data);
@@ -1438,6 +1442,7 @@ function App() {
 
     if (resData?.available_phases) setAvailablePhases(resData.available_phases);
     if (resData?.clip_progress) setClipProgress(resData.clip_progress);
+    if (resData?.job_settings) setJobSettings(resData.job_settings);
     setResults(null);
     setLogs([`Re-running pipeline from ${fromPhase}...`]);
     setStatus('processing');
@@ -1515,6 +1520,7 @@ function App() {
     setResults(null);
     setAvailablePhases(null);
     setClipProgress(null);
+    setJobSettings(null);
     setLogs([]);
     setProcessingMedia(null);
     setProjectState(null);
@@ -2634,6 +2640,7 @@ function App() {
               onRetry={handleRetryProcess}
               availablePhases={availablePhases}
               clipProgress={clipProgress}
+              jobSettings={jobSettings}
               onRerunPhase={handleRerunPhase}
               onDownloadAll={handleDownloadAll}
               downloadingAll={downloadingAll}
