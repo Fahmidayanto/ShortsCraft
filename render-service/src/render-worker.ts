@@ -1,8 +1,9 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { selectComposition, renderMedia } from "@remotion/renderer";
+import { selectComposition, renderMedia, renderFrames } from "@remotion/renderer";
 import { getBundleLocation } from "./bundle.js";
 import { renderJobs } from "./server.js";
 
@@ -27,22 +28,46 @@ function resolveLocalVideoPath(videoUrl: string, outputDir: string, jobId: strin
   return null;
 }
 
-async function compositeOverlayWithFfmpeg(
+function detectPngSequencePattern(framesDir: string): { pattern: string; startNumber: number } {
+  const pngs = fs.readdirSync(framesDir).filter((f) => f.endsWith(".png")).sort();
+  if (pngs.length === 0) {
+    throw new Error(`No PNG frames generated in ${framesDir}`);
+  }
+  const m = pngs[0].match(/^(.*?)(\d+)\.png$/);
+  if (!m) {
+    throw new Error(`Unexpected frame filename format: ${pngs[0]}`);
+  }
+  const prefix = m[1];
+  const digits = m[2].length;
+  const startNumber = parseInt(m[2], 10);
+  return {
+    pattern: path.join(framesDir, `${prefix}%0${digits}d.png`),
+    startNumber: isNaN(startNumber) ? 0 : startNumber,
+  };
+}
+
+async function compositePngOverlayWithFfmpeg(
   baseVideoPath: string,
-  overlayWebmPath: string,
+  framesDir: string,
+  fps: number,
   outputLocation: string,
   nvencPreset: string
 ): Promise<"h264_nvenc" | "libx264"> {
+  const { pattern, startNumber } = detectPngSequencePattern(framesDir);
   const filter = "[0:v][1:v]overlay=0:0:shortest=1:format=auto[v]";
-  const nvencArgs = [
+  const commonInputs = [
     "-y",
     "-loglevel", "error",
     "-i", baseVideoPath,
-    "-c:v", "libvpx",
-    "-i", overlayWebmPath,
+    "-framerate", String(fps),
+    "-start_number", String(startNumber),
+    "-i", pattern,
     "-filter_complex", filter,
     "-map", "[v]",
     "-map", "0:a?",
+  ];
+  const nvencArgs = [
+    ...commonInputs,
     "-c:v", "h264_nvenc",
     "-preset", nvencPreset,
     "-rc", "vbr",
@@ -58,18 +83,11 @@ async function compositeOverlayWithFfmpeg(
     return "h264_nvenc";
   } catch (nvencErr) {
     console.warn(
-      `[render-worker] NVENC overlay composite failed, falling back to libx264:`,
+      `[render-worker] NVENC PNG overlay composite failed, falling back to libx264:`,
       nvencErr instanceof Error ? nvencErr.message : String(nvencErr)
     );
     const x264Args = [
-      "-y",
-      "-loglevel", "error",
-      "-i", baseVideoPath,
-      "-c:v", "libvpx",
-      "-i", overlayWebmPath,
-      "-filter_complex", filter,
-      "-map", "[v]",
-      "-map", "0:a?",
+      ...commonInputs,
       "-c:v", "libx264",
       "-preset", "ultrafast",
       "-crf", "20",
@@ -257,47 +275,28 @@ export async function executeRender(params: RenderParams): Promise<void> {
 
     let renderedViaOverlay = false;
     if (localBaseVideo) {
-      const overlayLocation = path.join(jobOutputDir, `overlay_${clipIndex}_${timestamp}.webm`);
+      const framesDir = fs.mkdtempSync(path.join(os.tmpdir(), `remotion-frames-${clipIndex}-`));
       console.log(
-        `[render-worker] Transparent overlay-only mode active (base=${path.basename(localBaseVideo)}, gl=${useGpu ? resolvedGl : "cpu"})`
+        `[render-worker] Direct PNG renderFrames -> NVENC mode active (base=${path.basename(localBaseVideo)}, gl=${useGpu ? resolvedGl : "cpu"})`
       );
       try {
+        const overlayProps = { ...props, overlayOnly: true };
         const overlayComposition = await selectComposition({
           serveUrl: bundleLocation,
           id: "ShortVideo",
-          inputProps: { ...props, overlayOnly: true },
+          inputProps: overlayProps,
         });
-        const vp8FastOverride = ({ args }: { type: "pre-stitcher" | "stitcher"; args: string[] }) => {
-          const out: string[] = [];
-          let injected = false;
-          for (let i = 0; i < args.length; i++) {
-            const tok = args[i];
-            if (tok === "-deadline" || tok === "-cpu-used") {
-              i++;
-              continue;
-            }
-            out.push(tok);
-            if (!injected && (tok === "libvpx" || tok === "libvpx-vp9")) {
-              out.push("-deadline", "realtime", "-cpu-used", "8", "-auto-alt-ref", "0");
-              injected = true;
-            }
-          }
-          return out;
-        };
-
-        await renderMedia({
+        const totalFrames = Math.max(1, overlayComposition.durationInFrames || props.durationInFrames);
+        let lastLoggedDecile = -1;
+        await renderFrames({
           composition: overlayComposition,
           serveUrl: bundleLocation,
-          codec: "vp8",
+          inputProps: overlayProps,
+          outputDir: framesDir,
           imageFormat: "png",
-          pixelFormat: "yuva420p",
           muted: true,
-          overwrite: true,
-          outputLocation: overlayLocation,
           concurrency: resolvedConcurrency,
           timeoutInMilliseconds: 120000,
-          hardwareAcceleration: useGpu ? "if-possible" : "disable",
-          ffmpegOverride: vp8FastOverride,
           chromiumOptions: {
             disableWebSecurity: true,
             ...(useGpu ? { gl: resolvedGl } : {}),
@@ -305,36 +304,42 @@ export async function executeRender(params: RenderParams): Promise<void> {
               ? baseArgs
               : [...baseArgs, "--disable-gpu", "--disable-accelerated-2d-canvas"],
           } as any,
-          onProgress: ({ progress }: { progress: number }) => {
-            const percent = Math.min(85, Math.round(progress * 85));
+          onStart: () => {
+            job.progress = 1;
+          },
+          onFrameUpdate: (framesRendered: number) => {
+            const percent = Math.min(88, Math.round((framesRendered / totalFrames) * 88));
             job.progress = percent;
-            if (percent % 10 === 0) {
-              console.log(`[render-worker] ${renderId} overlay progress: ${percent}%`);
+            const decile = Math.floor(percent / 10);
+            if (decile > lastLoggedDecile && percent > 0) {
+              lastLoggedDecile = decile;
+              console.log(`[render-worker] ${renderId} PNG overlay progress: ${percent}% (${framesRendered}/${totalFrames})`);
             }
           },
         });
 
-        job.progress = 88;
+        job.progress = 90;
         const t0 = Date.now();
-        const encoderUsed = await compositeOverlayWithFfmpeg(
+        const encoderUsed = await compositePngOverlayWithFfmpeg(
           localBaseVideo,
-          overlayLocation,
+          framesDir,
+          overlayComposition.fps || props.fps,
           outputLocation,
           nvencPreset
         );
         console.log(
-          `[render-worker] Overlay composited via ${encoderUsed} in ${((Date.now() - t0) / 1000).toFixed(1)}s`
+          `[render-worker] Direct PNG overlay composited via ${encoderUsed} in ${((Date.now() - t0) / 1000).toFixed(1)}s`
         );
         renderedViaOverlay = true;
       } catch (overlayErr) {
         console.warn(
-          `[render-worker] Transparent overlay mode failed for ${renderId}, falling back to full render:`,
+          `[render-worker] Direct PNG overlay mode failed for ${renderId}, falling back to full render:`,
           overlayErr instanceof Error ? overlayErr.message : String(overlayErr)
         );
         job.progress = 0;
       } finally {
         try {
-          if (fs.existsSync(overlayLocation)) fs.unlinkSync(overlayLocation);
+          fs.rmSync(framesDir, { recursive: true, force: true });
         } catch {}
       }
     }
