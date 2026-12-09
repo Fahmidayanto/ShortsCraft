@@ -2870,8 +2870,7 @@ async def rerun_job_from_phase(
     job["from_phase"] = from_phase
     job.pop("error", None)
     job.pop("ready_files", None)
-    if from_phase != "remotion":
-        job["result"] = None
+    job["result"] = None
 
     priority = int(job.get("priority", 2))
     _enqueue_job(job_id, priority)

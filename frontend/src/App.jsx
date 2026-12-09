@@ -1433,7 +1433,8 @@ function App() {
     });
 
     if (resData?.available_phases) setAvailablePhases(resData.available_phases);
-    setLogs((prev) => [...prev, `Re-running pipeline from ${fromPhase}...`]);
+    setResults(null);
+    setLogs([`Re-running pipeline from ${fromPhase}...`]);
     setStatus('processing');
     refreshActiveJobs();
     return resData;

@@ -283,7 +283,7 @@ def test_rerun_enqueues_with_from_phase_and_env_overrides(tmp_path: Path, monkey
         assert env["AUTO_HOOK_STYLE"] == "classic"
         assert enqueued == [(job_id, 2)]
 
-        # 2. Rerun from remotion -> preserves existing result while re-queuing
+        # 2. Rerun from remotion -> clears stale result so newly rendered clips appear one by one
         state_jobs[job_id]["status"] = "completed"
         state_jobs[job_id]["result"] = {"clips": [{"video_url": "/videos/existing.mp4"}]}
         res_remotion = _request(
@@ -293,7 +293,7 @@ def test_rerun_enqueues_with_from_phase_and_env_overrides(tmp_path: Path, monkey
             {"from_phase": "remotion", "caption_preset": "karaoke"},
         )
         assert res_remotion.status_code == 200
-        assert state_jobs[job_id]["result"] == {"clips": [{"video_url": "/videos/existing.mp4"}]}
+        assert state_jobs[job_id]["result"] is None
         assert state_jobs[job_id]["cmd"][state_jobs[job_id]["cmd"].index("--from-phase") + 1] == "remotion"
         assert state_jobs[job_id]["env"]["CAPTION_PRESET"] == "karaoke"
         assert len(enqueued) == 2

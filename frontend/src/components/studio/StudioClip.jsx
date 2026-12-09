@@ -515,7 +515,8 @@ export default function StudioClip({
     const el = triggerRefs.current[stageId];
     if (!el || typeof window === 'undefined') return null;
     const rect = el.getBoundingClientRect();
-    const bubbleWidth = busy ? 196 : 272;
+    const bubbleWidth = busy ? 204 : 296;
+    const estHeight = busy ? 58 : 260;
     const margin = 12;
     const rawCenterX = rect.left + rect.width / 2;
     const clampedCenterX = Math.max(
@@ -526,9 +527,14 @@ export default function StudioClip({
       -bubbleWidth / 2 + 18,
       Math.min(bubbleWidth / 2 - 18, rawCenterX - clampedCenterX)
     );
+    const fitsAbove = rect.top >= estHeight + 18;
+    const placement = fitsAbove ? 'top' : 'bottom';
     return {
+      placement,
       left: clampedCenterX,
-      bottom: Math.max(12, window.innerHeight - rect.top + 12),
+      ...(placement === 'top'
+        ? { bottom: Math.max(12, window.innerHeight - rect.top + 12) }
+        : { top: Math.min(window.innerHeight - margin - 80, rect.bottom + 12) }),
       caretOffset,
       width: bubbleWidth,
     };
@@ -1565,10 +1571,12 @@ export default function StudioClip({
             ref={bubbleRef}
             role="dialog"
             aria-label={busy ? `${config.title} status` : `Re-run from ${config.title}`}
-            className={`phase-rerun-bubble${busy ? ' is-readonly' : ''}`}
+            className={`phase-rerun-bubble${busy ? ' is-readonly' : ''}${bubblePos.placement === 'bottom' ? ' is-bottom' : ''}`}
             style={{
               left: `${bubblePos.left}px`,
-              bottom: `${bubblePos.bottom}px`,
+              ...(bubblePos.placement === 'bottom'
+                ? { top: `${bubblePos.top}px` }
+                : { bottom: `${bubblePos.bottom}px` }),
               width: `${bubblePos.width}px`,
               '--caret-offset': `${bubblePos.caretOffset}px`,
             }}
@@ -1650,7 +1658,7 @@ export default function StudioClip({
                   )}
 
                   {config.phaseKey === 'clips' && (
-                    <div className="phase-field-row phase-field-row-align">
+                    <div className="phase-field-row phase-field-row-toggle phase-field-row-align">
                       <div className="phase-field">
                         <label htmlFor="phase-override-layout">Layout</label>
                         <select
@@ -1693,7 +1701,7 @@ export default function StudioClip({
                           ))}
                         </select>
                       </div>
-                      <div className="phase-field-row phase-field-row-align">
+                      <div className="phase-field-row phase-field-row-toggle phase-field-row-align">
                         <div className="phase-toggle-field">
                           <span className="phase-toggle-label">Auto-Hook</span>
                           <button
