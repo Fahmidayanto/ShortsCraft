@@ -24,6 +24,8 @@ from scenedetect.detectors import ContentDetector
 from ultralytics import YOLO
 import torch
 import os
+import glob
+import shutil
 import numpy as np
 from tqdm import tqdm
 import yt_dlp
@@ -1602,6 +1604,101 @@ def clear_transcript_checkpoint(output_dir):
         print(f"⚠️ Could not remove transcript checkpoint: {e}")
 
 
+def _load_reusable_transcript(output_dir, input_video=None, duration=0.0, transcript_arg=None, allow_metadata_fallback=False):
+    """Load an existing transcript from --transcript, checkpoint, metadata, or agent hook."""
+    if transcript_arg:
+        try:
+            with open(transcript_arg, 'r', encoding='utf-8') as f:
+                t = json.load(f)
+            if not t.get('segments'):
+                raise ValueError("transcript has no segments")
+            return t, "precomputed --transcript"
+        except Exception as e:
+            print(f"⚠️ Could not use precomputed transcript ({e}) — trying checkpoints.")
+
+    if input_video and duration > 0:
+        t = load_transcript_checkpoint(output_dir, input_video, duration)
+        if t is not None:
+            return t, "transcript checkpoint"
+    else:
+        ckpt_path = os.path.join(output_dir, TRANSCRIPT_CHECKPOINT)
+        if os.path.isfile(ckpt_path):
+            try:
+                with open(ckpt_path, 'r', encoding='utf-8') as f:
+                    payload = json.load(f)
+                t = payload.get("transcript") or {}
+                if t.get("segments"):
+                    return t, "transcript checkpoint"
+            except Exception:
+                pass
+
+    if allow_metadata_fallback:
+        meta_files = sorted(
+            glob.glob(os.path.join(output_dir, "*_metadata.json")),
+            key=os.path.getmtime,
+            reverse=True,
+        )
+        for mf in meta_files:
+            try:
+                with open(mf, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+                t = data.get("transcript")
+                if isinstance(t, dict) and t.get("segments"):
+                    return t, f"metadata ({os.path.basename(mf)})"
+            except Exception:
+                continue
+
+        agent_tx_path = os.path.join(output_dir, "agent_transcript_ready.json")
+        if os.path.isfile(agent_tx_path):
+            try:
+                with open(agent_tx_path, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+                segs = data.get("segments")
+                if isinstance(segs, list) and len(segs) > 0:
+                    text = data.get("text") or " ".join(
+                        (s.get("text") or "").strip() for s in segs if isinstance(s, dict)
+                    )
+                    return {
+                        "language": data.get("language") or "unknown",
+                        "segments": segs,
+                        "text": text,
+                    }, "agent_transcript_ready.json"
+            except Exception:
+                pass
+
+    return None, None
+
+
+def _load_existing_clips_data(output_dir):
+    """Load existing curated shorts from *_metadata.json or agent_clips_override.json."""
+    meta_files = sorted(
+        glob.glob(os.path.join(output_dir, "*_metadata.json")),
+        key=os.path.getmtime,
+        reverse=True,
+    )
+    for mf in meta_files:
+        try:
+            with open(mf, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            if isinstance(data, dict) and isinstance(data.get("shorts"), list) and len(data["shorts"]) > 0:
+                base_name = os.path.basename(mf).replace("_metadata.json", "")
+                return data, mf, base_name
+        except Exception:
+            continue
+
+    override_path = os.path.join(output_dir, "agent_clips_override.json")
+    if os.path.isfile(override_path):
+        try:
+            with open(override_path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            if isinstance(data, dict) and isinstance(data.get("shorts"), list) and len(data["shorts"]) > 0:
+                return data, None, None
+        except Exception:
+            pass
+
+    return None, None, None
+
+
 def transcribe_video(video_path):
     print("🎙️  Transcribing video...")
     from services.transcribe_backends import transcribe_media
@@ -2208,7 +2305,7 @@ def get_visual_clips(video_path, video_duration, language="en"):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description="AutoCrop-Vertical with Viral Clip Detection.")
     
-    input_group = parser.add_mutually_exclusive_group(required=True)
+    input_group = parser.add_mutually_exclusive_group(required=False)
     input_group.add_argument('-i', '--input', type=str, help="Path to the input video file.")
     input_group.add_argument('-u', '--url', type=str, help="YouTube URL to download and process.")
     
@@ -2219,9 +2316,16 @@ if __name__ == '__main__':
                         help="Output aspect: vertical/auto (9:16), horizontal (keep 16:9), square (1:1).")
     parser.add_argument('--transcript', type=str,
                         help="Path to a precomputed transcript JSON (transcribe_media shape); skips transcription.")
+    parser.add_argument('--from-phase', type=str, default=None,
+                        choices=["transcribe", "analysis", "clips", "remotion"],
+                        help="Re-run pipeline starting from a specific phase using existing checkpoints.")
 
     args = parser.parse_args()
+    from_phase = args.from_phase
     output_format = args.format
+
+    if not args.input and not args.url and from_phase != "remotion":
+        parser.error("one of the arguments -i/--input -u/--url is required (unless --from-phase remotion)")
 
     script_start_time = time.time()
     
@@ -2247,7 +2351,7 @@ if __name__ == '__main__':
                 output_dir = "."
         
         input_video, video_title = download_youtube_video(args.url, output_dir)
-    else:
+    elif args.input:
         input_video = args.input
         video_title = os.path.splitext(os.path.basename(input_video))[0]
         
@@ -2262,8 +2366,12 @@ if __name__ == '__main__':
                 output_dir = os.path.dirname(args.output) or os.path.dirname(input_video)
             else:
                 output_dir = os.path.dirname(input_video)
+    else:
+        input_video = None
+        output_dir = _ensure_dir(args.output or ".")
+        video_title = "video"
 
-    if not os.path.exists(input_video):
+    if from_phase != "remotion" and (not input_video or not os.path.exists(input_video)):
         print(f"❌ Input file not found: {input_video}")
         exit(1)
 
@@ -2271,7 +2379,7 @@ if __name__ == '__main__':
     # instead of one per clip, and the answer is a property of the material
     # ("this is a screencast"), which does not change between its own clips.
     # It runs before any render so the modules are switched on in time.
-    if layout_picker.ENABLED:
+    if layout_picker.ENABLED and from_phase != "remotion" and input_video and os.path.exists(input_video):
         try:
             _cap = cv2.VideoCapture(input_video)
             _fps = _cap.get(cv2.CAP_PROP_FPS) or 30.0
@@ -2303,67 +2411,84 @@ if __name__ == '__main__':
         render_clip(input_video, output_file, output_format)
     else:
         # Get duration (needed by both the transcript and the vision path).
-        cap = cv2.VideoCapture(input_video)
-        fps = cap.get(cv2.CAP_PROP_FPS)
-        frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-        duration = frame_count / fps
-        cap.release()
+        duration = 0.0
+        if input_video and os.path.exists(input_video):
+            cap = cv2.VideoCapture(input_video)
+            fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+            frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+            duration = frame_count / fps if fps > 0 else 0.0
+            cap.release()
 
         # 3. Transcribe — unless the video has no audio, in which case fall back
         # to Gemini vision (picks clips from the imagery instead of the speech).
         from services.transcribe_backends import NoAudioError
         transcript = None
-        # Module handover (issue #68): another module already transcribed this
-        # exact source with the same backend, so reuse its output. Any problem
-        # with the file falls back to transcribing normally rather than failing.
-        if args.transcript:
-            try:
-                with open(args.transcript, 'r') as f:
-                    transcript = json.load(f)
-                if not transcript.get('segments'):
-                    raise ValueError("transcript has no segments")
-                print(f"⏩ Reusing precomputed transcript "
-                      f"({len(transcript['segments'])} segments) — skipping transcription.")
-            except Exception as e:
-                print(f"⚠️ Could not use precomputed transcript ({e}) — transcribing normally.")
-                transcript = None
-        if transcript is None:
-            transcript = load_transcript_checkpoint(output_dir, input_video, duration)
-            if transcript is not None:
-                print(f"♻️ Reusing the transcript from the interrupted run "
-                      f"({len(transcript['segments'])} segments) — skipping transcription.")
-        if transcript is None:
+        if from_phase == "transcribe":
+            print("♻️ [--from-phase transcribe] Running fresh transcription (ignoring existing checkpoints)...", flush=True)
             try:
                 transcript = transcribe_video(input_video)
                 save_transcript_checkpoint(output_dir, transcript, input_video, duration)
             except NoAudioError as e:
                 print(f"🔇 {e} — switching to visual analysis.")
+        else:
+            transcript, tx_source = _load_reusable_transcript(
+                output_dir, input_video, duration,
+                transcript_arg=args.transcript,
+                allow_metadata_fallback=(from_phase is not None),
+            )
+            if transcript is not None:
+                print(f"♻️ Reusing transcript from {tx_source} "
+                      f"({len(transcript['segments'])} segments) — skipping transcription.", flush=True)
+            elif from_phase not in ("clips", "remotion"):
+                try:
+                    transcript = transcribe_video(input_video)
+                    save_transcript_checkpoint(output_dir, transcript, input_video, duration)
+                except NoAudioError as e:
+                    print(f"🔇 {e} — switching to visual analysis.")
 
         # Music-only or wordless footage transcribes to a handful of words.
         # Clip it by what is on screen instead, like a video with no audio.
-        if transcript is not None and speech_is_sparse(transcript, duration):
+        if from_phase not in ("clips", "remotion") and transcript is not None and duration > 0 and speech_is_sparse(transcript, duration):
             n_words = sum(len((sg.get("text") or "").split()) for sg in transcript["segments"])
             print(f"🔇 Only {n_words} word(s) of speech in {duration:.0f}s — "
                   f"switching to visual analysis.")
             transcript = None
 
         # 4. Gemini Analysis (transcript-driven, or vision for silent videos)
-        if transcript is not None:
-            clips_data = get_viral_clips(transcript, duration, output_dir)
+        if from_phase in ("clips", "remotion"):
+            clips_data, existing_meta_path, existing_base_name = _load_existing_clips_data(output_dir)
+            if not clips_data or 'shorts' not in clips_data or len(clips_data.get('shorts', [])) == 0:
+                raise RuntimeError(
+                    f"Cannot re-run from '{from_phase}': no existing clips found in {output_dir}."
+                )
+            if existing_base_name:
+                video_title = existing_base_name
+            print(f"♻️ [--from-phase {from_phase}] Reusing {len(clips_data['shorts'])} existing clip(s) — skipping AI analysis.", flush=True)
         else:
-            clips_data = get_visual_clips(input_video, duration)
+            if from_phase in ("transcribe", "analysis"):
+                for stale_name in ("agent_clips_override.json", "agent_review.lock"):
+                    stale_path = os.path.join(output_dir, stale_name)
+                    if os.path.exists(stale_path):
+                        try:
+                            os.remove(stale_path)
+                        except OSError:
+                            pass
+            if transcript is not None:
+                clips_data = get_viral_clips(transcript, duration, output_dir)
+            else:
+                clips_data = get_visual_clips(input_video, duration)
 
-        if not clips_data or 'shorts' not in clips_data or len(clips_data.get('shorts', [])) == 0:
-            try:
-                from hooks import agent_hook
-                from hooks import watch_hook
-                watch_hook.auto_curate_hypit_clip(output_dir)
-                override = agent_hook.check_agent_override(output_dir, wait_secs=1)
-                if override and "shorts" in override and len(override["shorts"]) > 0:
-                    print(f"🛡️ [AGENT HOOK] Rescued empty clips via Agent Hook fallback!")
-                    clips_data = override
-            except Exception as res_err:
-                print(f"⚠️ [AGENT HOOK] Final rescue check warning: {res_err}")
+            if not clips_data or 'shorts' not in clips_data or len(clips_data.get('shorts', [])) == 0:
+                try:
+                    from hooks import agent_hook
+                    from hooks import watch_hook
+                    watch_hook.auto_curate_hypit_clip(output_dir)
+                    override = agent_hook.check_agent_override(output_dir, wait_secs=1)
+                    if override and "shorts" in override and len(override["shorts"]) > 0:
+                        print(f"🛡️ [AGENT HOOK] Rescued empty clips via Agent Hook fallback!")
+                        clips_data = override
+                except Exception as res_err:
+                    print(f"⚠️ [AGENT HOOK] Final rescue check warning: {res_err}")
 
         if not clips_data or 'shorts' not in clips_data or len(clips_data.get('shorts', [])) == 0:
             # Deliberately fail instead of reframing the whole video: that path
@@ -2376,12 +2501,13 @@ if __name__ == '__main__':
 
             # Save metadata. Silent videos have no transcript → no subtitles,
             # which is correct (there's no speech to caption).
-            clips_data['transcript'] = transcript or {"language": "none", "segments": []}
+            clips_data['transcript'] = transcript or clips_data.get('transcript') or {"language": "none", "segments": []}
             # The clip editor's re-render path needs to find the source video
             # again and reproduce the render settings, so record both. The
             # basename is enough — the file sits in the job dir (URL jobs with
             # --keep-original) or in uploads/ (upload jobs).
-            clips_data['source_video'] = os.path.basename(input_video)
+            if input_video:
+                clips_data['source_video'] = os.path.basename(input_video)
             clips_data['output_format'] = output_format
             metadata_file = os.path.join(output_dir, f"{video_title}_metadata.json")
             with open(metadata_file, 'w') as f:
@@ -2391,57 +2517,100 @@ if __name__ == '__main__':
             # 5. Process clips in two distinct phases:
             # Phase 1: Clip Worker ONLY cuts and reframes (Scene detection + YOLO / MediaPipe 9:16).
             # Remotion is NEVER called during Phase 1. All clips must finish cutting and reframing first.
-            from pipeline.clip_processor import cut_and_reframe_clip_task
-
-            clip_workers = max(int(os.environ.get("CLIP_WORKERS", "2")), 1)
-            parallel_mode = os.environ.get("CLIP_PARALLEL_MODE", "process").strip().lower()
             shorts = clips_data['shorts']
             staged_clips = {}
 
-            use_multiprocess = parallel_mode in ("process", "multiprocess", "multiprocessing")
-            if use_multiprocess:
-                proc_workers_env = os.environ.get("CLIP_PROCESS_WORKERS")
-                if proc_workers_env:
-                    try:
-                        active_workers = max(1, int(proc_workers_env))
-                    except ValueError:
+            if from_phase == "remotion":
+                print(f"\n♻️ [--from-phase remotion] Restoring clean raw clips (skipping Phase 1 cutting/reframing)...", flush=True)
+                for i, clip in enumerate(shorts):
+                    clip_final_path = os.path.join(output_dir, f"{video_title}_clip_{i+1}.mp4")
+                    raw_backup_path = os.path.join(output_dir, f"raw_clip_{i+1}.mp4")
+                    if os.path.isfile(raw_backup_path) and os.path.getsize(raw_backup_path) > 0:
+                        shutil.copy2(raw_backup_path, clip_final_path)
+                        print(f"   ♻️ Clip {i+1}: restored from raw backup {os.path.basename(raw_backup_path)}", flush=True)
+                    elif not (os.path.isfile(clip_final_path) and os.path.getsize(clip_final_path) > 0):
+                        fallback_candidates = [
+                            p for p in glob.glob(os.path.join(output_dir, f"*_clip_{i+1}.mp4"))
+                            if not os.path.basename(p).startswith(("subtitled_", "hooked_", "hook_", "recut_", "temp_", "raw_clip_"))
+                            and os.path.getsize(p) > 0
+                        ]
+                        if fallback_candidates:
+                            clip_final_path = fallback_candidates[0]
+                            print(f"   ♻️ Clip {i+1}: using existing cut clip {os.path.basename(clip_final_path)}", flush=True)
+                        else:
+                            print(f"   ⚠️ Clip {i+1}: no raw or cut clip found on disk, skipping.", flush=True)
+                            continue
+                    staged_clips[i] = {
+                        'index': i,
+                        'clip': clip,
+                        'clip_final_path': clip_final_path,
+                        'start': clip['start'],
+                        'end': clip['end'],
+                        'success': True,
+                    }
+                if not staged_clips:
+                    raise RuntimeError(
+                        "Cannot re-run from 'remotion': no existing raw or cut clips found on disk."
+                    )
+                print(f"✅ [Phase 1/2] Skipped — {len(staged_clips)}/{len(shorts)} clip(s) ready for Remotion!\n", flush=True)
+            else:
+                from pipeline.clip_processor import cut_and_reframe_clip_task
+
+                clip_workers = max(int(os.environ.get("CLIP_WORKERS", "2")), 1)
+                parallel_mode = os.environ.get("CLIP_PARALLEL_MODE", "process").strip().lower()
+
+                use_multiprocess = parallel_mode in ("process", "multiprocess", "multiprocessing")
+                if use_multiprocess:
+                    proc_workers_env = os.environ.get("CLIP_PROCESS_WORKERS")
+                    if proc_workers_env:
+                        try:
+                            active_workers = max(1, int(proc_workers_env))
+                        except ValueError:
+                            active_workers = clip_workers
+                    else:
                         active_workers = clip_workers
                 else:
                     active_workers = clip_workers
-            else:
-                active_workers = clip_workers
 
-            max_w = min(active_workers, len(shorts))
+                max_w = min(active_workers, len(shorts))
 
-            tasks = [
-                {
-                    'index': i,
-                    'clip': clip,
-                    'video_title': video_title,
-                    'output_dir': output_dir,
-                    'input_video': input_video,
-                    'output_format': output_format,
-                }
-                for i, clip in enumerate(shorts)
-            ]
+                tasks = [
+                    {
+                        'index': i,
+                        'clip': clip,
+                        'video_title': video_title,
+                        'output_dir': output_dir,
+                        'input_video': input_video,
+                        'output_format': output_format,
+                    }
+                    for i, clip in enumerate(shorts)
+                ]
 
-            mode_label = f"multiprocessing (processes={max_w}, workers_queue={clip_workers})" if use_multiprocess else f"threading (workers={max_w})"
-            print(f"\n🚀 [Phase 1/2] Cutting and reframing {len(shorts)} clips with {max_w} active worker(s) ({mode_label})...", flush=True)
+                mode_label = f"multiprocessing (processes={max_w}, workers_queue={clip_workers})" if use_multiprocess else f"threading (workers={max_w})"
+                print(f"\n🚀 [Phase 1/2] Cutting and reframing {len(shorts)} clips with {max_w} active worker(s) ({mode_label})...", flush=True)
 
-            ExecutorClass = ProcessPoolExecutor if use_multiprocess else ThreadPoolExecutor
+                ExecutorClass = ProcessPoolExecutor if use_multiprocess else ThreadPoolExecutor
 
-            with ExecutorClass(max_workers=max_w) as pool:
-                futures = {pool.submit(cut_and_reframe_clip_task, t): t['index'] for t in tasks}
-                for future in as_completed(futures):
-                    i = futures[future]
-                    try:
-                        res = future.result()
-                        if res and res.get('success'):
-                            staged_clips[i] = res
-                    except Exception as e:
-                        print(f"   ❌ Clip {i+1} cutting failed: {type(e).__name__}: {e}", flush=True)
+                with ExecutorClass(max_workers=max_w) as pool:
+                    futures = {pool.submit(cut_and_reframe_clip_task, t): t['index'] for t in tasks}
+                    for future in as_completed(futures):
+                        i = futures[future]
+                        try:
+                            res = future.result()
+                            if res and res.get('success'):
+                                staged_clips[i] = res
+                                # Save clean raw backup before Phase 2 burns subtitles/hooks
+                                try:
+                                    clip_fp = res.get('clip_final_path')
+                                    if clip_fp and os.path.isfile(clip_fp):
+                                        raw_backup = os.path.join(output_dir, f"raw_clip_{i+1}.mp4")
+                                        shutil.copy2(clip_fp, raw_backup)
+                                except Exception as _be:
+                                    print(f"   ⚠️ Clip {i+1} raw backup skipped: {_be}", flush=True)
+                        except Exception as e:
+                            print(f"   ❌ Clip {i+1} cutting failed: {type(e).__name__}: {e}", flush=True)
 
-            print(f"✅ [Phase 1/2] All clip cutting & reframing completed! ({len(staged_clips)}/{len(shorts)} ready)\n", flush=True)
+                print(f"✅ [Phase 1/2] All clip cutting & reframing completed! ({len(staged_clips)}/{len(shorts)} ready)\n", flush=True)
 
             # Phase 2: Remotion Subtitle & Caption Queue (concurrency limited by REMOTION_CONCURRENCY in .env)
             def _caption_clip(i, staged):
@@ -2539,12 +2708,11 @@ if __name__ == '__main__':
                     json.dump(clips_data, f, indent=2)
 
     # Clean up original if requested
-    if args.url and not args.keep_original and os.path.exists(input_video):
+    if args.url and not args.keep_original and input_video and os.path.exists(input_video):
         os.remove(input_video)
         print(f"🗑️  Cleaned up downloaded video.")
-    # The job finished: a later run in this directory must transcribe afresh.
-    if not args.skip_analysis:
-        clear_transcript_checkpoint(output_dir)
+    # Preserve .transcript_checkpoint.json, agent_transcript_ready.json, and *_metadata.json
+    # so subsequent --from-phase reruns can reuse existing phase checkpoints.
 
     total_time = time.time() - script_start_time
     print(f"\n⏱️  Total execution time: {total_time:.2f}s")

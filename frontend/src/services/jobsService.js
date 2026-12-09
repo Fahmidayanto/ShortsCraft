@@ -145,3 +145,22 @@ export async function downloadAllClips(jobId, options = {}) {
     headers: options.headers,
   });
 }
+
+/**
+ * Re-runs an existing job starting from a specific pipeline phase with optional setting overrides.
+ *
+ * @param {string} jobId - Unique job identifier.
+ * @param {Object} payload - Rerun configuration including `from_phase` and phase overrides.
+ * @param {Object} [options={}] - Request options.
+ * @param {HeadersInit} [options.headers] - Custom request headers.
+ * @param {AbortSignal} [options.signal] - Abort signal.
+ * @returns {Promise<{ job_id: string, status: string, [key: string]: any }>}
+ */
+export async function rerunJobPhase(jobId, payload, options = {}) {
+  return apiJson(`/api/jobs/${encodeURIComponent(jobId)}/rerun`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options.headers },
+    body: JSON.stringify(payload),
+    signal: options.signal,
+  });
+}

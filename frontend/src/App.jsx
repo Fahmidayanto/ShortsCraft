@@ -38,6 +38,7 @@ import CustomSelect from './components/ui/CustomSelect';
 import PageTransition from './components/ui/PageTransition';
 import { useAuth } from './contexts/AuthContext';
 import { apiFetch, apiJson, QuotaError } from './lib/api';
+import { rerunJobPhase } from './services/jobsService';
 import { track } from './lib/analytics';
 import { getApiUrl } from './config';
 import { loadUserPreferences, saveUserPreferences, loadUserKeys, saveUserKey, loadUserJobs } from './lib/userStore';
@@ -266,6 +267,7 @@ function App() {
   const [jobId, setJobId] = useState(null);
   const [status, setStatus] = useState('idle'); // idle, processing, complete, error
   const [results, setResults] = useState(null);
+  const [availablePhases, setAvailablePhases] = useState(null);
   const [lastProcessRequest, setLastProcessRequest] = useState(null);
 
   const [historyVideos, setHistoryVideos] = useState([]);
@@ -834,6 +836,7 @@ function App() {
         const data = await pollJob(jobId);
         if (cancelled) return;
         if (data.result) setResults(data.result);
+        if (data.available_phases) setAvailablePhases(data.available_phases);
         if (Array.isArray(data.logs)) setLogs(data.logs);
         if (data.status === 'completed') {
           setStatus('complete');
@@ -856,6 +859,19 @@ function App() {
     const interval = setInterval(checkStatus, 2000);
     return () => { cancelled = true; clearInterval(interval); };
   }, [status, jobId, refreshMe]);
+
+  useEffect(() => {
+    if (!jobId || (status !== 'complete' && status !== 'error')) return;
+    let cancelled = false;
+    pollJob(jobId)
+      .then((data) => {
+        if (!cancelled && data?.available_phases) {
+          setAvailablePhases(data.available_phases);
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [jobId, status]);
 
 
   // silent: background auto-fetch — never alert(), just log. Managed users need
@@ -1044,6 +1060,7 @@ function App() {
     setStatus('processing');
     setLogs(["Starting process..."]);
     setResults(null);
+    setAvailablePhases(null);
     // Studio handovers have no local media object; the preview switches to the
     // backend-served source once the job id is known.
     setProcessingMedia(data.type === 'thumbnail_session' ? null : data);
@@ -1370,6 +1387,58 @@ function App() {
     }
   };
 
+  const handleRerunPhase = async (fromPhase, overrides = {}) => {
+    if (!jobId) return;
+    const curProvider = llmProvider || localStorage.getItem('llm_provider') || 'gemini';
+    const curBaseUrl = (llmBaseUrl || localStorage.getItem('llm_base_url') || '').trim();
+    const curModel = (llmModel || localStorage.getItem('llm_model') || '').trim();
+    const curApiKey = (llmApiKey || localStorage.getItem('llm_api_key') || '').trim();
+    const curGeminiKey = (apiKey || localStorage.getItem('gemini_key') || '').trim();
+
+    const cleanHeader = (s) => (s ? String(s).replace(/[^\x00-\xFF]/g, '').trim() : '');
+    const headers = {};
+    const safeGeminiKey = cleanHeader(curGeminiKey);
+    if (safeGeminiKey) headers['X-Gemini-Key'] = safeGeminiKey;
+    if (curProvider && curProvider !== 'gemini') {
+      headers['X-LLM-Provider'] = cleanHeader(curProvider);
+      if (curBaseUrl) headers['X-LLM-Base-Url'] = cleanHeader(curBaseUrl);
+      if (curModel) headers['X-LLM-Model'] = cleanHeader(curModel);
+      if (curApiKey) headers['X-LLM-Api-Key'] = cleanHeader(curApiKey);
+    }
+
+    const payload = {
+      from_phase: fromPhase,
+      ...Object.fromEntries(Object.entries(overrides).filter(([, v]) => v !== undefined)),
+    };
+
+    const resData = await rerunJobPhase(jobId, payload, { headers });
+
+    setProcessingMedia((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev };
+      if (overrides.language !== undefined) next.clipLang = overrides.language || 'auto';
+      if (overrides.target_clips !== undefined) next.targetClips = overrides.target_clips;
+      if (overrides.clip_min_seconds && overrides.clip_max_seconds) {
+        next.clipLength = `${overrides.clip_min_seconds}-${overrides.clip_max_seconds}`;
+        next.clipMinSeconds = overrides.clip_min_seconds;
+        next.clipMaxSeconds = overrides.clip_max_seconds;
+      }
+      if (overrides.curation_focus !== undefined) next.clipTone = overrides.curation_focus;
+      if (overrides.layouts !== undefined) next.layout = overrides.layouts;
+      if (overrides.side_punch !== undefined) next.sidePunch = overrides.side_punch === '1' || overrides.side_punch === true;
+      if (overrides.caption_preset !== undefined) next.captionPreset = overrides.caption_preset;
+      if (overrides.auto_hook !== undefined) next.autoHook = overrides.auto_hook === '1' || overrides.auto_hook === true;
+      if (overrides.auto_hook_style !== undefined) next.autoHookStyle = overrides.auto_hook_style;
+      return next;
+    });
+
+    if (resData?.available_phases) setAvailablePhases(resData.available_phases);
+    setLogs((prev) => [...prev, `Re-running pipeline from ${fromPhase}...`]);
+    setStatus('processing');
+    refreshActiveJobs();
+    return resData;
+  };
+
   const handleRetryProcess = () => {
     if (lastProcessRequest?.data) {
       handleProcess(lastProcessRequest.data, lastProcessRequest.forceLowQuality);
@@ -1438,6 +1507,7 @@ function App() {
     setStatus('idle');
     setJobId(null);
     setResults(null);
+    setAvailablePhases(null);
     setLogs([]);
     setProcessingMedia(null);
     setProjectState(null);
@@ -2555,6 +2625,8 @@ function App() {
               onCancel={handleCancelJob}
               onReset={() => setClipSubView('generator')}
               onRetry={handleRetryProcess}
+              availablePhases={availablePhases}
+              onRerunPhase={handleRerunPhase}
               onDownloadAll={handleDownloadAll}
               downloadingAll={downloadingAll}
               onSchedule={() => setShowScheduleWeek(true)}

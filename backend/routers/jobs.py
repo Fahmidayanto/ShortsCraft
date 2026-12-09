@@ -16,6 +16,7 @@ import functools
 import asyncio
 import signal
 import socket
+from urllib.parse import quote as _url_quote
 from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, Optional, List
 
@@ -91,6 +92,11 @@ if AUTH_ENABLED and not BILLING_ENABLED:
     import cloud
 
 THUMBNAILS_DIR = os.path.join(OUTPUT_DIR, "thumbnails")
+
+
+def _clip_video_url(job_id: str, filename: str) -> str:
+    """Build a percent-encoded /videos/ URL so filenames with '#', '%', '?' or spaces never break playback."""
+    return f"/videos/{_url_quote(str(job_id), safe='')}/{_url_quote(str(filename or ''), safe='')}"
 
 router = APIRouter(tags=["Jobs & Queue"])
 
@@ -451,7 +457,7 @@ def _recover_jobs_from_disk():
             for i, clip in enumerate(clips):
                 clip_filename = _canonical_clip_file(job_path, base_name, i)
                 if not clip.get('video_url'):
-                    clip['video_url'] = f"/videos/{job_id}/{clip_filename}"
+                    clip['video_url'] = _clip_video_url(job_id, clip_filename)
                 thumb_path = os.path.join(job_path, f"thumb_clip_{i + 1}.jpg")
                 if not os.path.isfile(thumb_path) or os.path.getsize(thumb_path) == 0:
                     mp4_full = os.path.join(job_path, clip_filename) if clip_filename else None
@@ -1618,7 +1624,7 @@ async def run_job(job_id, job_data):
                                 continue
                             clip_path = os.path.join(output_dir, clip_filename)
                             if os.path.exists(clip_path) and os.path.getsize(clip_path) > 0:
-                                clip['video_url'] = f"/videos/{job_id}/{clip_filename}"
+                                clip['video_url'] = _clip_video_url(job_id, clip_filename)
                                 ready_clips.append(clip)
 
                         if ready_clips:
@@ -1651,7 +1657,7 @@ async def run_job(job_id, job_data):
 
                 for i, clip in enumerate(clips):
                     clip_filename = _canonical_clip_file(output_dir, base_name, i)
-                    clip['video_url'] = f"/videos/{job_id}/{clip_filename}"
+                    clip['video_url'] = _clip_video_url(job_id, clip_filename)
                     mp4_full = os.path.join(output_dir, clip_filename) if clip_filename else None
                     thumb = _get_or_create_thumbnail(output_dir, job_id, i, mp4_full)
                     clip['thumbnail_url'] = thumb or f"/videos/{job_id}/thumb_clip_{i + 1}.jpg"
@@ -2509,6 +2515,165 @@ async def get_active_jobs(request: Request):
     }
 
 
+VALID_RERUN_PHASES = ("transcribe", "analysis", "clips", "remotion")
+
+
+def _resolve_job_source(job_id: str, job_output_dir: str, job: Optional[dict] = None):
+    """Return ``(source_video_path, source_url)`` for a job if available."""
+    job = job or {}
+    source_video = None
+    source_url = job.get("url") or None
+
+    cmd = job.get("cmd") or []
+    for idx, tok in enumerate(cmd):
+        if tok in ("-i", "--input") and idx + 1 < len(cmd):
+            cand = str(cmd[idx + 1])
+            if os.path.isfile(cand):
+                source_video = cand
+        elif tok in ("-u", "--url") and idx + 1 < len(cmd):
+            if not source_url:
+                source_url = str(cmd[idx + 1])
+
+    if not source_video and job_output_dir and os.path.isdir(job_output_dir):
+        meta_files = sorted(
+            glob.glob(os.path.join(job_output_dir, "*_metadata.json")),
+            key=os.path.getmtime,
+            reverse=True,
+        )
+        for mf in meta_files:
+            try:
+                with open(mf, 'r', encoding='utf-8') as f:
+                    meta = json.load(f)
+                sv_name = meta.get("source_video")
+                if sv_name:
+                    base = os.path.basename(str(sv_name))
+                    for cand in (
+                        os.path.join(job_output_dir, base),
+                        os.path.join(UPLOAD_DIR, base),
+                        os.path.join(UPLOAD_DIR, f"{job_id}_{base}"),
+                    ):
+                        if os.path.isfile(cand) and os.path.getsize(cand) > 0:
+                            source_video = cand
+                            break
+                if source_video:
+                    break
+            except Exception:
+                continue
+
+    if not source_video:
+        located = _locate_source(job_id)
+        if located and os.path.isfile(located):
+            source_video = located
+
+    if not source_video and job_output_dir and os.path.isdir(job_output_dir):
+        try:
+            for fname in os.listdir(job_output_dir):
+                if not fname.endswith('.mp4'):
+                    continue
+                if fname.startswith(('clip_', 'raw_clip_', 'subtitled_', 'hook_', 'hooked_', 'temp_', 'thumb_', 'recut_', 'edited_')):
+                    continue
+                if re.search(r'_clip_\d+\.mp4$', fname, re.IGNORECASE):
+                    continue
+                if re.search(r'\.f\d+\.mp4$', fname, re.IGNORECASE) or fname.endswith(('.part', '.temp.mp4')):
+                    continue
+                cand = os.path.join(job_output_dir, fname)
+                if os.path.isfile(cand) and os.path.getsize(cand) > 0:
+                    source_video = cand
+                    break
+        except OSError:
+            pass
+
+    return source_video, source_url
+
+
+def _detect_available_phases(job_id: str, job_output_dir: str, job: dict) -> dict:
+    """Inspect checkpoint artifacts on disk to determine which phases can be re-run."""
+    source_video, source_url = _resolve_job_source(job_id, job_output_dir, job)
+    has_source = bool(source_video or source_url)
+
+    has_transcript = False
+    has_shorts = False
+    has_cut_clips = False
+
+    if job_output_dir and os.path.isdir(job_output_dir):
+        # 1. Transcript checkpoint artifacts
+        ckpt_path = os.path.join(job_output_dir, ".transcript_checkpoint.json")
+        if os.path.isfile(ckpt_path) and os.path.getsize(ckpt_path) > 0:
+            try:
+                with open(ckpt_path, 'r', encoding='utf-8') as f:
+                    payload = json.load(f)
+                if ((payload.get("transcript") or {}).get("segments")):
+                    has_transcript = True
+            except Exception:
+                pass
+
+        if not has_transcript:
+            for tx_name in ("agent_transcript_ready.json", "source_transcript.json"):
+                tx_path = os.path.join(job_output_dir, tx_name)
+                if os.path.isfile(tx_path) and os.path.getsize(tx_path) > 0:
+                    try:
+                        with open(tx_path, 'r', encoding='utf-8') as f:
+                            tx_data = json.load(f)
+                        if isinstance(tx_data, dict) and tx_data.get("segments"):
+                            has_transcript = True
+                            break
+                    except Exception:
+                        pass
+
+        # 2. Metadata / curated shorts artifacts
+        meta_files = sorted(
+            glob.glob(os.path.join(job_output_dir, "*_metadata.json")),
+            key=os.path.getmtime,
+            reverse=True,
+        )
+        for mf in meta_files:
+            if os.path.getsize(mf) <= 0:
+                continue
+            try:
+                with open(mf, 'r', encoding='utf-8') as f:
+                    meta = json.load(f)
+                if isinstance(meta, dict):
+                    if not has_transcript and isinstance(meta.get("transcript"), dict) and meta["transcript"].get("segments"):
+                        has_transcript = True
+                    if isinstance(meta.get("shorts"), list) and len(meta["shorts"]) > 0:
+                        has_shorts = True
+            except Exception:
+                continue
+
+        if not has_shorts:
+            override_path = os.path.join(job_output_dir, "agent_clips_override.json")
+            if os.path.isfile(override_path) and os.path.getsize(override_path) > 0:
+                try:
+                    with open(override_path, 'r', encoding='utf-8') as f:
+                        ov = json.load(f)
+                    if isinstance(ov, dict) and isinstance(ov.get("shorts"), list) and len(ov["shorts"]) > 0:
+                        has_shorts = True
+                except Exception:
+                    pass
+
+        # 3. Cut / raw reframed clips on disk
+        for raw_p in glob.glob(os.path.join(job_output_dir, "raw_clip_*.mp4")):
+            if os.path.isfile(raw_p) and os.path.getsize(raw_p) > 0:
+                has_cut_clips = True
+                break
+
+        if not has_cut_clips:
+            for clip_p in glob.glob(os.path.join(job_output_dir, "*_clip_*.mp4")):
+                bn = os.path.basename(clip_p)
+                if bn.startswith(("temp_", "subtitled_", "hooked_", "hook_", "recut_")):
+                    continue
+                if os.path.isfile(clip_p) and os.path.getsize(clip_p) > 0:
+                    has_cut_clips = True
+                    break
+
+    return {
+        "transcribe": has_source,
+        "analysis": has_source and has_transcript,
+        "clips": has_source and has_shorts,
+        "remotion": has_shorts and has_cut_clips,
+    }
+
+
 @router.get("/api/status/{job_id}")
 async def get_status(
     job_id: str,
@@ -2535,10 +2700,187 @@ async def get_status(
         raise HTTPException(status_code=404, detail="Job not found")
 
     await _resolve_guard(request, job_guard)(job)
+    job_output_dir = job.get('output_dir') or os.path.join(OUTPUT_DIR, job_id)
     return {
         "status": _presented_status(job_id, job),
         "logs": _visible_logs(job['logs']),
-        "result": job.get('result')
+        "result": job.get('result'),
+        "available_phases": _detect_available_phases(job_id, job_output_dir, job),
+    }
+
+
+@router.post("/api/jobs/{job_id}/rerun")
+async def rerun_job_from_phase(
+    job_id: str,
+    request: Request,
+    job_guard: JobOwnerGuard = Depends(get_current_job_owner),
+):
+    """Re-run a finished or failed job starting from a specific pipeline phase."""
+    job = jobs.get(job_id)
+    if job is None:
+        job = _job_view_from_disk(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    await _resolve_guard(request, job_guard)(job)
+
+    current_status = _presented_status(job_id, job)
+    if current_status in ("queued", "processing"):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Job {job_id} is currently {current_status}. Wait or cancel before re-running.",
+        )
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+
+    from_phase = str(body.get("from_phase") or "").strip().lower()
+    if from_phase not in VALID_RERUN_PHASES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid from_phase '{from_phase}'. Must be one of: {', '.join(VALID_RERUN_PHASES)}.",
+        )
+
+    job_output_dir = job.get("output_dir") or os.path.join(OUTPUT_DIR, job_id)
+    available_phases = _detect_available_phases(job_id, job_output_dir, job)
+    if not available_phases.get(from_phase):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot re-run from phase '{from_phase}': required checkpoint artifact is missing on disk.",
+        )
+
+    source_video, source_url = _resolve_job_source(job_id, job_output_dir, job)
+    cmd = [sys.executable, "-u", "main.py"]
+    if source_video:
+        cmd.extend(["-i", source_video])
+    elif source_url:
+        cmd.extend(["-u", source_url, "--keep-original"])
+    elif from_phase != "remotion":
+        raise HTTPException(status_code=400, detail="Source video not found on disk.")
+
+    cmd.extend(["-o", job_output_dir, "--from-phase", from_phase])
+
+    # Preserve --format from previous cmd or metadata if set
+    prev_cmd = job.get("cmd") or []
+    prev_format = None
+    for idx, tok in enumerate(prev_cmd):
+        if tok == "--format" and idx + 1 < len(prev_cmd):
+            prev_format = str(prev_cmd[idx + 1])
+            break
+    if not prev_format and os.path.isdir(job_output_dir):
+        meta_files = sorted(glob.glob(os.path.join(job_output_dir, "*_metadata.json")), key=os.path.getmtime, reverse=True)
+        if meta_files:
+            try:
+                with open(meta_files[0], 'r', encoding='utf-8') as f:
+                    prev_format = json.load(f).get("output_format")
+            except Exception:
+                pass
+    if prev_format in ("vertical", "horizontal", "square"):
+        cmd.extend(["--format", prev_format])
+
+    env = dict(job.get("env") or os.environ.copy())
+    env["PYTHONUNBUFFERED"] = "1"
+    env.setdefault("PYTHONIOENCODING", "utf-8")
+
+    # Apply optional overrides
+    def _opt_num(raw, name, lo, hi, integer=False):
+        if raw in (None, ""):
+            return None
+        try:
+            val = float(raw)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail=f"{name} must be a number")
+        if integer and val != int(val):
+            raise HTTPException(status_code=400, detail=f"{name} must be an integer")
+        if not (lo <= val <= hi):
+            raise HTTPException(status_code=400, detail=f"{name} must be between {lo:g} and {hi:g}")
+        return int(val) if integer else val
+
+    language = body.get("language")
+    if language is not None:
+        lang_s = str(language).strip().lower()
+        if lang_s in ("", "auto", "bilingual"):
+            env.pop("WHISPER_LANGUAGE", None)
+        else:
+            env["WHISPER_LANGUAGE"] = lang_s
+
+    n_clips = _opt_num(body.get("target_clips"), "target_clips", 1, 15, integer=True)
+    min_secs = _opt_num(body.get("clip_min_seconds"), "clip_min_seconds", 5, 175)
+    max_secs = _opt_num(body.get("clip_max_seconds"), "clip_max_seconds", 10, 180)
+    if min_secs is not None and max_secs is not None and max_secs < min_secs + 5:
+        raise HTTPException(status_code=400, detail="clip_max_seconds must be at least 5s above clip_min_seconds")
+    if n_clips is not None:
+        env["TARGET_CLIPS"] = env["CLIP_TARGET_MIN"] = env["CLIP_TARGET_MAX"] = str(n_clips)
+    if min_secs is not None:
+        env["CLIP_MIN_SECONDS"] = str(min_secs)
+    if max_secs is not None:
+        env["CLIP_MAX_SECONDS"] = str(max_secs)
+
+    curation_focus = body.get("curation_focus")
+    if curation_focus is not None:
+        cf = str(curation_focus).strip().lower()
+        if cf:
+            env["CURATION_FOCUS"] = cf
+        else:
+            env.pop("CURATION_FOCUS", None)
+
+    topic_focus = body.get("topic_focus")
+    if topic_focus is not None:
+        tf = str(topic_focus).strip()
+        if tf:
+            env["TOPIC_FOCUS"] = tf
+        else:
+            env.pop("TOPIC_FOCUS", None)
+
+    if "layouts" in body or "side_punch" in body:
+        for _k in set(LAYOUT_ENV.values()) | {"AUTO_LAYOUT", "SPEAKER_SIGNAL"}:
+            env.pop(_k, None)
+        chosen = layout_env(body.get("layouts"), side_punch=body.get("side_punch"))
+        env.update(chosen)
+
+    caption_preset = body.get("caption_preset")
+    if caption_preset is not None and str(caption_preset).strip():
+        env["CAPTION_PRESET"] = str(caption_preset).strip().lower()
+
+    if "auto_hook" in body and body.get("auto_hook") is not None:
+        is_hook = str(body.get("auto_hook")).strip().lower() in ("1", "true", "yes") if not isinstance(body.get("auto_hook"), bool) else body.get("auto_hook")
+        env["AUTO_HOOK"] = "1" if is_hook else "0"
+
+    auto_hook_style = body.get("auto_hook_style")
+    if auto_hook_style is not None and str(auto_hook_style).strip():
+        ahs = str(auto_hook_style).strip()
+        try:
+            from engine.hooks import HOOK_STYLES
+            if ahs in HOOK_STYLES:
+                env["AUTO_HOOK_STYLE"] = ahs
+        except ImportError:
+            env["AUTO_HOOK_STYLE"] = ahs
+
+    # Ensure job record is stored in memory and reset for queue execution
+    jobs[job_id] = job
+    job["status"] = "queued"
+    job["logs"] = [f"♻️ Re-running job {job_id} from phase: {from_phase}..."]
+    job["cmd"] = cmd
+    job["env"] = env
+    job["output_dir"] = job_output_dir
+    job["from_phase"] = from_phase
+    job.pop("error", None)
+    job.pop("ready_files", None)
+    if from_phase != "remotion":
+        job["result"] = None
+
+    priority = int(job.get("priority", 2))
+    _enqueue_job(job_id, priority)
+
+    return {
+        "job_id": job_id,
+        "status": "queued",
+        "from_phase": from_phase,
+        "available_phases": available_phases,
     }
 
 
@@ -2661,7 +3003,9 @@ def _locate_source(job_id: str):
         job_dir = os.path.join(OUTPUT_DIR, job_id)
         if os.path.isdir(job_dir):
             for f in os.listdir(job_dir):
-                if f.endswith('.mp4') and not f.startswith(('clip_', 'subtitled_', 'hook_', 'temp_', 'thumb_', 'recut_', 'edited_')):
+                if f.endswith('.mp4') and not f.startswith(('clip_', 'raw_clip_', 'subtitled_', 'hook_', 'hooked_', 'temp_', 'thumb_', 'recut_', 'edited_')):
+                    if re.search(r'_clip_\d+\.mp4$', f, re.IGNORECASE):
+                        continue
                     if re.search(r'\.f\d+\.mp4$', f, re.IGNORECASE) or f.endswith(('.part', '.temp.mp4')):
                         continue
                     candidate = os.path.join(job_dir, f)
@@ -2986,9 +3330,8 @@ async def _restore_job_files(job_id: str, proj, user_id: str) -> bool:
         clips = data.get('shorts', [])
         for i, clip in enumerate(clips):
             if not clip.get('video_url'):
-                clip['video_url'] = (
-                    f"/videos/{job_id}/"
-                    f"{_canonical_clip_file(job_dir, base_name, i)}")
+                clip['video_url'] = _clip_video_url(
+                    job_id, _canonical_clip_file(job_dir, base_name, i))
         jobs[job_id] = {
             'status': 'completed',
             'logs': ["♻️ Project restored from your library."],

@@ -101,6 +101,39 @@ export async function executeRender(params: RenderParams): Promise<void> {
     const resolvedGl = validGl.has(rawGl) ? (rawGl as any) : "angle-egl";
     const parsedHeapMb = parseInt(process.env.REMOTION_JS_MAX_OLD_SPACE_MB || "4096", 10);
     const heapMb = !isNaN(parsedHeapMb) && parsedHeapMb >= 512 ? parsedHeapMb : 4096;
+    const parsedJpegQuality = parseInt(process.env.REMOTION_JPEG_QUALITY || (useGpu ? "80" : "90"), 10);
+    const jpegQuality = !isNaN(parsedJpegQuality) && parsedJpegQuality >= 50 && parsedJpegQuality <= 100
+      ? parsedJpegQuality
+      : 80;
+    const nvencPreset = (process.env.FFMPEG_NVENC_PRESET || "p3").trim().toLowerCase();
+    const resolvedNvencPreset = /^p[1-7]$/.test(nvencPreset) ? nvencPreset : "p3";
+    const systemFfmpegDir = (process.env.REMOTION_FFMPEG_BIN_DIR || "/usr/bin").trim();
+    const canUseSystemNvenc =
+      useGpu &&
+      process.platform === "linux" &&
+      fs.existsSync(path.join(systemFfmpegDir, "ffmpeg")) &&
+      fs.existsSync(path.join(systemFfmpegDir, "ffprobe"));
+
+    const nvencFfmpegOverride = ({ type, args }: { type: "pre-stitcher" | "stitcher"; args: string[] }) => {
+      if (type !== "stitcher") return args;
+      const out: string[] = [];
+      let replacedEncoder = false;
+      for (let i = 0; i < args.length; i++) {
+        const token = args[i];
+        if ((token === "-c:v" || token === "-vcodec") && args[i + 1] === "libx264") {
+          out.push(token, "h264_nvenc", "-preset", resolvedNvencPreset, "-rc", "vbr", "-cq", "23", "-b:v", "0");
+          replacedEncoder = true;
+          i++;
+          continue;
+        }
+        if ((token === "-crf" || token === "-preset") && replacedEncoder) {
+          i++;
+          continue;
+        }
+        out.push(token);
+      }
+      return out;
+    };
 
     const baseArgs = [
       "--no-sandbox",
@@ -124,12 +157,16 @@ export async function executeRender(params: RenderParams): Promise<void> {
       serveUrl: bundleLocation,
       codec: "h264" as const,
       crf: 22,
+      x264Preset: "ultrafast" as const,
       outputLocation,
       concurrency: resolvedConcurrency,
       imageFormat: "jpeg" as const,
-      jpegQuality: 90,
+      jpegQuality,
       timeoutInMilliseconds: 120000,
       hardwareAcceleration: enableGpu ? ("if-possible" as const) : ("disable" as const),
+      ...(enableGpu && canUseSystemNvenc
+        ? { binariesDirectory: systemFfmpegDir, ffmpegOverride: nvencFfmpegOverride }
+        : {}),
       chromiumOptions: {
         disableWebSecurity: true,
         ...(enableGpu ? { gl: resolvedGl } : {}),
@@ -149,7 +186,7 @@ export async function executeRender(params: RenderParams): Promise<void> {
 
     if (useGpu) {
       console.log(
-        `[render-worker] GPU acceleration enabled (gl=${resolvedGl}, heap=${heapMb}MB)`
+        `[render-worker] GPU acceleration enabled (gl=${resolvedGl}, nvenc=${canUseSystemNvenc ? resolvedNvencPreset : "off"}, jpegQ=${jpegQuality}, heap=${heapMb}MB)`
       );
       try {
         await renderMedia(buildRenderOptions(true));

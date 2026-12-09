@@ -1,0 +1,301 @@
+import asyncio
+import importlib.util
+import json
+import sys
+import types
+from pathlib import Path
+
+import httpx
+from fastapi import FastAPI
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+if importlib.util.find_spec("boto3") is None and "services.s3_uploader" not in sys.modules:
+    _s3_stub = types.ModuleType("services.s3_uploader")
+    _s3_stub.upload_job_artifacts = lambda *_a, **_kw: {}
+    sys.modules["services.s3_uploader"] = _s3_stub
+
+from core.state import jobs as state_jobs
+import routers.jobs as jobs_mod
+from routers.jobs import _detect_available_phases, router as jobs_router
+
+
+def _request(app: FastAPI, method: str, path: str, json_body=None) -> httpx.Response:
+    async def _run():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as c:
+            return await c.request(method, path, json=json_body)
+
+    return asyncio.run(_run())
+
+
+def _write_json(path: Path, data: dict) -> None:
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def _write_bytes(path: Path, payload: bytes = b"0" * 2048) -> None:
+    path.write_bytes(payload)
+
+
+def test_detect_available_phases_partial_and_complete(tmp_path: Path):
+    job_id = "job-ckpt-1"
+    job_dir = tmp_path / job_id
+    job_dir.mkdir()
+
+    # 1. Nothing on disk
+    assert _detect_available_phases(job_id, str(job_dir), {}) == {
+        "transcribe": False,
+        "analysis": False,
+        "clips": False,
+        "remotion": False,
+    }
+
+    # 2. Source video only
+    src_video = tmp_path / f"{job_id}_source.mp4"
+    _write_bytes(src_video)
+    job = {"cmd": ["python", "main.py", "-i", str(src_video), "-o", str(job_dir)]}
+    assert _detect_available_phases(job_id, str(job_dir), job) == {
+        "transcribe": True,
+        "analysis": False,
+        "clips": False,
+        "remotion": False,
+    }
+
+    # 3. Source + transcript checkpoint
+    _write_json(
+        job_dir / ".transcript_checkpoint.json",
+        {"source": {"name": src_video.name, "duration": 60.0}, "transcript": {"language": "id", "segments": [{"start": 0.0, "end": 5.0, "text": "hello"}]}},
+    )
+    assert _detect_available_phases(job_id, str(job_dir), job) == {
+        "transcribe": True,
+        "analysis": True,
+        "clips": False,
+        "remotion": False,
+    }
+
+    # 4. Source + transcript + metadata with shorts (no cut clips yet)
+    _write_json(
+        job_dir / "source_metadata.json",
+        {
+            "source_video": src_video.name,
+            "transcript": {"language": "id", "segments": [{"start": 0.0, "end": 5.0, "text": "hello"}]},
+            "shorts": [{"start": 0.0, "end": 15.0, "video_title_for_youtube_short": "Clip 1"}],
+        },
+    )
+    assert _detect_available_phases(job_id, str(job_dir), job) == {
+        "transcribe": True,
+        "analysis": True,
+        "clips": True,
+        "remotion": False,
+    }
+
+    # 5. Complete checkpoints including raw_clip_1.mp4
+    _write_bytes(job_dir / "raw_clip_1.mp4")
+    assert _detect_available_phases(job_id, str(job_dir), job) == {
+        "transcribe": True,
+        "analysis": True,
+        "clips": True,
+        "remotion": True,
+    }
+
+    # 6. Source deleted, but metadata + raw clip remain -> remotion still available
+    src_video.unlink()
+    assert _detect_available_phases(job_id, str(job_dir), job) == {
+        "transcribe": False,
+        "analysis": False,
+        "clips": False,
+        "remotion": True,
+    }
+
+
+def test_get_status_includes_available_phases(tmp_path: Path):
+    app = FastAPI()
+    app.include_router(jobs_router)
+
+    job_id = "job-status-phases"
+    job_dir = tmp_path / job_id
+    job_dir.mkdir()
+    src_video = tmp_path / f"{job_id}_talk.mp4"
+    _write_bytes(src_video)
+    _write_json(
+        job_dir / "agent_transcript_ready.json",
+        {"language": "en", "segments": [{"start": 0.0, "end": 3.0, "text": "hi"}]},
+    )
+
+    state_jobs.clear()
+    state_jobs[job_id] = {
+        "status": "completed",
+        "logs": ["Process finished successfully."],
+        "output_dir": str(job_dir),
+        "cmd": ["python", "main.py", "-i", str(src_video), "-o", str(job_dir)],
+        "user_id": None,
+        "result": {"clips": []},
+    }
+
+    try:
+        res = _request(app, "GET", f"/api/status/{job_id}")
+        assert res.status_code == 200
+        body = res.json()
+        assert body["status"] == "completed"
+        assert body["available_phases"] == {
+            "transcribe": True,
+            "analysis": True,
+            "clips": False,
+            "remotion": False,
+        }
+    finally:
+        state_jobs.clear()
+
+
+def test_rerun_rejects_busy_invalid_and_missing_checkpoints(tmp_path: Path):
+    app = FastAPI()
+    app.include_router(jobs_router)
+
+    job_id = "job-rerun-guards"
+    job_dir = tmp_path / job_id
+    job_dir.mkdir()
+    src_video = tmp_path / f"{job_id}_demo.mp4"
+    _write_bytes(src_video)
+
+    state_jobs.clear()
+    try:
+        # Busy (processing) -> 409
+        state_jobs[job_id] = {
+            "status": "processing",
+            "logs": ["Working..."],
+            "output_dir": str(job_dir),
+            "cmd": ["python", "main.py", "-i", str(src_video), "-o", str(job_dir)],
+            "user_id": None,
+        }
+        res_busy = _request(app, "POST", f"/api/jobs/{job_id}/rerun", {"from_phase": "transcribe"})
+        assert res_busy.status_code == 409
+
+        # Busy (queued) -> 409
+        state_jobs[job_id]["status"] = "queued"
+        res_queued = _request(app, "POST", f"/api/jobs/{job_id}/rerun", {"from_phase": "transcribe"})
+        assert res_queued.status_code == 409
+
+        # Invalid phase -> 400
+        state_jobs[job_id]["status"] = "failed"
+        res_invalid = _request(app, "POST", f"/api/jobs/{job_id}/rerun", {"from_phase": "invalid_phase"})
+        assert res_invalid.status_code == 400
+
+        # Missing checkpoint (analysis without transcript, remotion without clips) -> 400
+        res_no_tx = _request(app, "POST", f"/api/jobs/{job_id}/rerun", {"from_phase": "analysis"})
+        assert res_no_tx.status_code == 400
+        res_no_clips = _request(app, "POST", f"/api/jobs/{job_id}/rerun", {"from_phase": "remotion"})
+        assert res_no_clips.status_code == 400
+    finally:
+        state_jobs.clear()
+
+
+def test_rerun_enqueues_with_from_phase_and_env_overrides(tmp_path: Path, monkeypatch):
+    app = FastAPI()
+    app.include_router(jobs_router)
+
+    job_id = "job-rerun-ok"
+    job_dir = tmp_path / job_id
+    job_dir.mkdir()
+    src_video = tmp_path / f"{job_id}_podcast.mp4"
+    _write_bytes(src_video)
+    _write_json(
+        job_dir / "podcast_metadata.json",
+        {
+            "source_video": src_video.name,
+            "output_format": "vertical",
+            "transcript": {"language": "id", "segments": [{"start": 0.0, "end": 4.0, "text": "test"}]},
+            "shorts": [{"start": 0.0, "end": 20.0, "video_title_for_youtube_short": "Hook 1"}],
+        },
+    )
+    _write_bytes(job_dir / "raw_clip_1.mp4")
+
+    enqueued = []
+    monkeypatch.setattr(jobs_mod, "_enqueue_job", lambda jid, prio=2: enqueued.append((jid, prio)))
+
+    state_jobs.clear()
+    state_jobs[job_id] = {
+        "status": "completed",
+        "logs": ["Done"],
+        "output_dir": str(job_dir),
+        "cmd": ["python", "main.py", "-i", str(src_video), "-o", str(job_dir)],
+        "user_id": None,
+        "error": "old error",
+        "result": {"clips": [{"video_url": "/videos/old.mp4"}]},
+    }
+
+    try:
+        # 1. Rerun from analysis with overrides -> clears stale result & error
+        res = _request(
+            app,
+            "POST",
+            f"/api/jobs/{job_id}/rerun",
+            {
+                "from_phase": "analysis",
+                "language": "id",
+                "target_clips": 5,
+                "clip_min_seconds": 20,
+                "clip_max_seconds": 60,
+                "curation_focus": "hook",
+                "topic_focus": "AI automation",
+                "layouts": ["split"],
+                "side_punch": True,
+                "caption_preset": "hormozi",
+                "auto_hook": True,
+                "auto_hook_style": "classic",
+            },
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["job_id"] == job_id
+        assert body["status"] == "queued"
+        assert body["from_phase"] == "analysis"
+        assert body["available_phases"] == {
+            "transcribe": True,
+            "analysis": True,
+            "clips": True,
+            "remotion": True,
+        }
+
+        updated = state_jobs[job_id]
+        assert updated["status"] == "queued"
+        assert updated["result"] is None
+        assert "error" not in updated
+        assert updated["logs"] == [f"♻️ Re-running job {job_id} from phase: analysis..."]
+        assert "--from-phase" in updated["cmd"]
+        assert updated["cmd"][updated["cmd"].index("--from-phase") + 1] == "analysis"
+        assert updated["cmd"][updated["cmd"].index("-o") + 1] == str(job_dir)
+        assert "--format" in updated["cmd"]
+
+        env = updated["env"]
+        assert env["WHISPER_LANGUAGE"] == "id"
+        assert env["TARGET_CLIPS"] == "5"
+        assert env["CLIP_TARGET_MIN"] == "5"
+        assert env["CLIP_TARGET_MAX"] == "5"
+        assert env["CLIP_MIN_SECONDS"] == "20.0"
+        assert env["CLIP_MAX_SECONDS"] == "60.0"
+        assert env["CURATION_FOCUS"] == "hook"
+        assert env["TOPIC_FOCUS"] == "AI automation"
+        assert env["SPLIT_LAYOUT"] == "1"
+        assert env["SIDE_PUNCH"] == "1"
+        assert env["PUNCH_IN"] == "1"
+        assert env["CAPTION_PRESET"] == "hormozi"
+        assert env["AUTO_HOOK"] == "1"
+        assert env["AUTO_HOOK_STYLE"] == "classic"
+        assert enqueued == [(job_id, 2)]
+
+        # 2. Rerun from remotion -> preserves existing result while re-queuing
+        state_jobs[job_id]["status"] = "completed"
+        state_jobs[job_id]["result"] = {"clips": [{"video_url": "/videos/existing.mp4"}]}
+        res_remotion = _request(
+            app,
+            "POST",
+            f"/api/jobs/{job_id}/rerun",
+            {"from_phase": "remotion", "caption_preset": "karaoke"},
+        )
+        assert res_remotion.status_code == 200
+        assert state_jobs[job_id]["result"] == {"clips": [{"video_url": "/videos/existing.mp4"}]}
+        assert state_jobs[job_id]["cmd"][state_jobs[job_id]["cmd"].index("--from-phase") + 1] == "remotion"
+        assert state_jobs[job_id]["env"]["CAPTION_PRESET"] == "karaoke"
+        assert len(enqueued) == 2
+    finally:
+        state_jobs.clear()

@@ -344,7 +344,7 @@
 
 .studio-main {
   padding: 22px;
-  overflow: hidden;
+  overflow: visible;
   background: var(--studio-bg);
 }
 
@@ -377,7 +377,7 @@
   --ease-out: cubic-bezier(.23, 1, .32, 1);
   --ease-move: cubic-bezier(.77, 0, .175, 1);
   position: relative;
-  overflow: hidden;
+  overflow: visible;
   border-radius: var(--radius-card, 16px);
   border: 1px solid #26364b;
   background:
@@ -394,6 +394,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
+  overflow: hidden;
   background-image:
     linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
@@ -1489,5 +1490,342 @@
   .studio-reframe-box,
   .studio-face-box {
     transition: opacity 120ms ease;
+  }
+}
+
+/* Interactive phase circles and Re-run from Phase hover bubble */
+.studio-progress-pro .dot.phase-dot-interactive {
+  padding: 0;
+  font: inherit;
+  appearance: none;
+  cursor: pointer;
+}
+
+.studio-progress-pro .dot.phase-dot-interactive.is-rerun-ready:hover,
+.studio-progress-pro .dot.phase-dot-interactive.is-open {
+  border-color: #7dd3fc;
+  transform: scale(1.14);
+}
+
+.studio-progress-pro .dot.phase-dot-interactive:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 3px;
+}
+
+.phase-rerun-bubble {
+  position: fixed;
+  transform: translateX(-50%);
+  z-index: 120;
+  padding: 11px 12px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(125, 211, 252, 0.22);
+  background: linear-gradient(180deg, #0e2238 0%, #0a1929 100%);
+  box-shadow: 0 14px 32px rgba(2, 8, 20, 0.6), 0 3px 10px rgba(2, 8, 20, 0.42);
+  color: #f1f5f9;
+  font-family: inherit;
+  animation: phase-bubble-enter 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.phase-rerun-bubble.is-readonly {
+  padding: 9px 11px;
+}
+
+/* Invisible hover bridge connecting the bubble bottom to the phase circle */
+.phase-rerun-bubble::after {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 18px;
+  content: "";
+}
+
+.phase-rerun-caret {
+  position: absolute;
+  bottom: -6px;
+  left: calc(50% + var(--caret-offset, 0px));
+  width: 10px;
+  height: 10px;
+  background: #0a1929;
+  border-right: 1px solid rgba(125, 211, 252, 0.22);
+  border-bottom: 1px solid rgba(125, 211, 252, 0.22);
+  transform: translateX(-50%) rotate(45deg);
+  pointer-events: none;
+}
+
+.phase-rerun-readonly-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.phase-rerun-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(125, 211, 252, 0.14);
+}
+
+.phase-rerun-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f1f5f9;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.phase-rerun-skip-badge {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #7dd3fc;
+  background: #071320;
+  border: 1px solid rgba(125, 211, 252, 0.2);
+  border-radius: 4px;
+  padding: 2px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.phase-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid rgba(125, 211, 252, 0.22);
+  background: #071320;
+  color: #94c5e8;
+}
+
+.phase-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.phase-status-pill.is-running {
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.36);
+}
+
+.phase-status-pill.is-queued {
+  color: #fcd34d;
+  border-color: rgba(252, 211, 77, 0.32);
+}
+
+.phase-status-pill.is-done {
+  color: #6ee7b7;
+  border-color: rgba(110, 231, 183, 0.32);
+}
+
+.phase-status-pill.is-waiting {
+  color: #94c5e8;
+  border-color: rgba(148, 197, 232, 0.24);
+}
+
+.phase-rerun-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.phase-field-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.phase-field-row-align {
+  align-items: end;
+}
+
+.phase-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.phase-field label,
+.phase-toggle-label {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  font-weight: 600;
+  color: #94c5e8;
+  letter-spacing: 0.01em;
+}
+
+.phase-field select {
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(125, 211, 252, 0.22);
+  background: #071320;
+  color: #f1f5f9;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.phase-field select:hover:not(:disabled) {
+  border-color: rgba(125, 211, 252, 0.45);
+}
+
+.phase-field select:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 1px;
+  border-color: #38bdf8;
+}
+
+.phase-field select:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.phase-toggle-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 29px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(125, 211, 252, 0.18);
+  background: #071320;
+}
+
+.phase-switch {
+  position: relative;
+  width: 30px;
+  height: 16px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(125, 211, 252, 0.3);
+  background: #142a42;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.phase-switch.is-on {
+  background: #38bdf8;
+  border-color: #7dd3fc;
+}
+
+.phase-switch:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.phase-switch-thumb {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #f1f5f9;
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.phase-switch.is-on .phase-switch-thumb {
+  background: #041221;
+  transform: translateX(14px);
+}
+
+.phase-rerun-cta {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid #7dd3fc;
+  background: #38bdf8;
+  color: #041221;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.phase-rerun-cta:hover:not(:disabled) {
+  background: #7dd3fc;
+  border-color: #bae6fd;
+}
+
+.phase-rerun-cta:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.phase-rerun-cta:focus-visible {
+  outline: 2px solid #bae6fd;
+  outline-offset: 2px;
+}
+
+.phase-rerun-cta:disabled {
+  background: #13253a;
+  border-color: rgba(125, 211, 252, 0.16);
+  color: #88a4be;
+  cursor: not-allowed;
+}
+
+.phase-rerun-helper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin: 7px 0 0;
+  font-size: 10.5px;
+  color: #94c5e8;
+}
+
+.phase-rerun-error {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(251, 113, 133, 0.36);
+  background: rgba(190, 24, 93, 0.22);
+  color: #fecdd3;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+@keyframes phase-bubble-enter {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phase-rerun-bubble {
+    animation: none;
+  }
+  .phase-switch,
+  .phase-switch-thumb,
+  .phase-rerun-cta,
+  .phase-field select {
+    transition-duration: 0ms;
   }
 }

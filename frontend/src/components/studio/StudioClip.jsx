@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
-import { Scissors, Download, Calendar, Film, Loader2, RefreshCw, Square, Play, Pause, ChevronLeft, ChevronRight, Scan, Check } from 'lucide-react';
+import { Scissors, Download, Calendar, Film, Loader2, RefreshCw, RotateCcw, Lock, Square, Play, Pause, ChevronLeft, ChevronRight, Scan, Check } from 'lucide-react';
 import { apiJson } from '../../lib/api';
 import { activeTrackingFaces, stableTrackingSample, updateTrackingLock } from '../../lib/tracking';
 import { getApiUrl } from '../../config';
@@ -275,6 +276,94 @@ function StageBranchSvg({ clipCount, clipStates }) {
   );
 }
 
+const RERUN_PHASE_CONFIG = {
+  transcribe: {
+    phaseKey: 'transcribe',
+    title: 'Transcribing',
+    skipBadge: 'Skips upload & download',
+  },
+  analyze: {
+    phaseKey: 'analysis',
+    title: 'AI Analysis',
+    skipBadge: 'Skips transcription',
+  },
+  worker: {
+    phaseKey: 'clips',
+    title: 'Worker Clips',
+    skipBadge: 'Reuses AI curation',
+  },
+  subs: {
+    phaseKey: 'remotion',
+    title: 'Remotion Subs',
+    skipBadge: 'Keeps cut clips',
+  },
+};
+
+const LANGUAGE_OPTIONS = [
+  { value: 'auto', label: 'Auto detect' },
+  { value: 'en', label: 'English (en)' },
+  { value: 'id', label: 'Indonesian (id)' },
+  { value: 'es', label: 'Spanish (es)' },
+  { value: 'fr', label: 'French (fr)' },
+  { value: 'de', label: 'German (de)' },
+  { value: 'ja', label: 'Japanese (ja)' },
+  { value: 'ko', label: 'Korean (ko)' },
+];
+
+const DURATION_OPTIONS = [
+  { value: '30-60s', label: '30-60s', min: 30, max: 60 },
+  { value: '60-90s', label: '60-90s', min: 60, max: 90 },
+  { value: '90-120s', label: '90-120s', min: 90, max: 120 },
+];
+
+const FOCUS_OPTIONS = [
+  { value: 'hook', label: 'Hook' },
+  { value: 'story', label: 'Story' },
+  { value: 'educational', label: 'Educational' },
+  { value: 'debate', label: 'Debate' },
+];
+
+const LAYOUT_OPTIONS = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'speaker', label: 'Speaker' },
+  { value: 'split', label: 'Split' },
+  { value: 'screencast', label: 'Screencast' },
+];
+
+const CAPTION_PRESET_OPTIONS = [
+  { value: 'multi_style', label: 'Multi-Style' },
+  { value: 'cinematic_split', label: 'Cinematic Split' },
+  { value: 'beveled_cutout', label: 'Beveled Cutout' },
+  { value: 'slime_drip', label: 'Slime Drip' },
+  { value: 'neon_scribble', label: 'Neon Scribble' },
+  { value: 'classic', label: 'Classic' },
+  { value: 'none', label: 'None' },
+];
+
+const HOOK_STYLE_OPTIONS = [
+  { value: 'classic', label: 'Classic' },
+  { value: 'headline', label: 'Headline' },
+  { value: 'badge', label: 'Badge' },
+  { value: 'minimal', label: 'Minimal' },
+];
+
+const TARGET_CLIP_OPTIONS = [4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+const normalizeDuration = (raw) => {
+  if (!raw) return '30-60s';
+  const s = String(raw).replace(/\s+/g, '').toLowerCase();
+  if (s.startsWith('60-90')) return '60-90s';
+  if (s.startsWith('90-120')) return '90-120s';
+  return '30-60s';
+};
+
+const normalizeLayout = (raw) => {
+  if (!raw) return 'auto';
+  if (raw === 'side_punch' || raw === 'none') return 'speaker';
+  if (['auto', 'speaker', 'split', 'screencast'].includes(raw)) return raw;
+  return 'auto';
+};
+
 export default function StudioClip({
   jobId,
   status,
@@ -287,6 +376,8 @@ export default function StudioClip({
   plan,
   minutes,
   billingEnabled,
+  availablePhases = null,
+  onRerunPhase,
   onCancel,
   onReset,
   onRetry,
@@ -324,14 +415,20 @@ export default function StudioClip({
   const [cancelling, setCancelling] = useState(false);
 
   const [actionError, setActionError] = useState('');
+  const [activePhaseId, setActivePhaseId] = useState(null);
+  const [bubblePos, setBubblePos] = useState(null);
+  const [rerunningPhase, setRerunningPhase] = useState(null);
+  const [rerunError, setRerunError] = useState('');
 
   const sourceRef = useRef(null);
   const trackingLockRef = useRef({ tracking: null, misses: 0 });
-
   const rootRef = useRef(null);
+  const closeTimerRef = useRef(null);
+  const triggerRefs = useRef({});
+  const bubbleRef = useRef(null);
 
   const selected = rankedClips.find(c => c.index === selectedIndex) || rankedClips[0];
-  const busy = status === 'processing';
+  const busy = status === 'processing' || status === 'queued';
   const firstClipTitle = firstClipObj?.video_title_for_youtube_short || firstClipObj?.title;
   const sourceName = media?.payload?.name || media?.sourceName || (media?.type === 'url' ? media.payload : '') || firstClipTitle || 'Source media';
 
@@ -340,44 +437,7 @@ export default function StudioClip({
     ['Subtitle', media?.captionPreset], ['Language', media?.clipLang], ['Target duration', media?.clipLength],
   ].filter(([, value]) => value);
 
-  const [progressVisible, setProgressVisible] = useState(() => status === 'processing');
-
-  const prevStatusRef = useRef(status);
-
-  useEffect(() => {
-    let timer = null;
-    if (status === 'processing') {
-      setProgressVisible(true);
-    } else if (status === 'error') {
-      setProgressVisible(true);
-    } else if (status === 'complete') {
-      if (prevStatusRef.current === 'processing') {
-
-        setProgressVisible(true);
-
-        timer = setTimeout(() => {
-
-          setProgressVisible(false);
-
-        }, 5000);
-
-      } else {
-
-        setProgressVisible(false);
-
-      }
-
-    }
-
-    prevStatusRef.current = status;
-
-    return () => {
-
-      if (timer) clearTimeout(timer);
-
-    };
-
-  }, [status]);
+  const progressVisible = status !== 'idle';
 
   const targetClipCount = useMemo(() => {
     const detectedFromLogs = logs.reduce((max, log) => {
@@ -396,6 +456,184 @@ export default function StudioClip({
     const resolved = Math.max(detectedFromLogs, rankedClips.length, Number.isFinite(val) && val > 0 ? val : 4);
     return Math.max(3, Math.min(12, resolved));
   }, [media, rankedClips, logs]);
+
+  const [phaseOverrides, setPhaseOverrides] = useState(() => ({
+    language: (media?.clipLang && media.clipLang !== 'bilingual') ? media.clipLang : 'auto',
+    targetClips: Math.max(4, Math.min(12, Number(media?.targetClips || 6) || 6)),
+    duration: normalizeDuration(media?.clipLength),
+    focus: FOCUS_OPTIONS.some((o) => o.value === media?.clipTone) ? media.clipTone : 'hook',
+    layout: normalizeLayout(media?.layout),
+    sidePunch: Boolean(media?.sidePunch || media?.side_punch || media?.layout === 'side_punch'),
+    captionPreset: CAPTION_PRESET_OPTIONS.some((o) => o.value === media?.captionPreset) ? media.captionPreset : 'multi_style',
+    autoHook: Boolean(media?.autoHook),
+    hookStyle: HOOK_STYLE_OPTIONS.some((o) => o.value === media?.autoHookStyle) ? media.autoHookStyle : 'classic',
+  }));
+
+  useEffect(() => {
+    setPhaseOverrides({
+      language: (media?.clipLang && media.clipLang !== 'bilingual') ? media.clipLang : 'auto',
+      targetClips: Math.max(4, Math.min(12, Number(media?.targetClips || targetClipCount || 6) || 6)),
+      duration: normalizeDuration(media?.clipLength),
+      focus: FOCUS_OPTIONS.some((o) => o.value === media?.clipTone) ? media.clipTone : 'hook',
+      layout: normalizeLayout(media?.layout),
+      sidePunch: Boolean(media?.sidePunch || media?.side_punch || media?.layout === 'side_punch'),
+      captionPreset: CAPTION_PRESET_OPTIONS.some((o) => o.value === media?.captionPreset) ? media.captionPreset : 'multi_style',
+      autoHook: Boolean(media?.autoHook),
+      hookStyle: HOOK_STYLE_OPTIONS.some((o) => o.value === media?.autoHookStyle) ? media.autoHookStyle : 'classic',
+    });
+  }, [
+    jobId,
+    media?.clipLang,
+    media?.targetClips,
+    media?.clipLength,
+    media?.clipTone,
+    media?.layout,
+    media?.sidePunch,
+    media?.side_punch,
+    media?.captionPreset,
+    media?.autoHook,
+    media?.autoHookStyle,
+    targetClipCount,
+  ]);
+
+  const cancelCloseTimer = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleClose = useCallback(() => {
+    cancelCloseTimer();
+    closeTimerRef.current = setTimeout(() => {
+      setActivePhaseId(null);
+      setRerunError('');
+    }, 160);
+  }, [cancelCloseTimer]);
+
+  const computeBubblePosition = useCallback((stageId) => {
+    const el = triggerRefs.current[stageId];
+    if (!el || typeof window === 'undefined') return null;
+    const rect = el.getBoundingClientRect();
+    const bubbleWidth = busy ? 196 : 272;
+    const margin = 12;
+    const rawCenterX = rect.left + rect.width / 2;
+    const clampedCenterX = Math.max(
+      margin + bubbleWidth / 2,
+      Math.min(window.innerWidth - margin - bubbleWidth / 2, rawCenterX)
+    );
+    const caretOffset = Math.max(
+      -bubbleWidth / 2 + 18,
+      Math.min(bubbleWidth / 2 - 18, rawCenterX - clampedCenterX)
+    );
+    return {
+      left: clampedCenterX,
+      bottom: Math.max(12, window.innerHeight - rect.top + 12),
+      caretOffset,
+      width: bubbleWidth,
+    };
+  }, [busy]);
+
+  const openPhaseBubble = useCallback((stageId) => {
+    if (!RERUN_PHASE_CONFIG[stageId] || !jobId) return;
+    cancelCloseTimer();
+    setRerunError('');
+    const pos = computeBubblePosition(stageId);
+    if (pos) setBubblePos(pos);
+    setActivePhaseId(stageId);
+  }, [cancelCloseTimer, computeBubblePosition, jobId]);
+
+  useEffect(() => {
+    return () => cancelCloseTimer();
+  }, [cancelCloseTimer]);
+
+  useEffect(() => {
+    if (!activePhaseId) return;
+    const updatePosition = () => {
+      const pos = computeBubblePosition(activePhaseId);
+      if (pos) setBubblePos(pos);
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        cancelCloseTimer();
+        const trigger = triggerRefs.current[activePhaseId];
+        setActivePhaseId(null);
+        setRerunError('');
+        if (trigger && typeof trigger.focus === 'function') {
+          trigger.focus();
+        }
+      }
+    };
+    const onPointerDown = (e) => {
+      const trigger = triggerRefs.current[activePhaseId];
+      if (bubbleRef.current?.contains(e.target) || trigger?.contains(e.target)) return;
+      cancelCloseTimer();
+      setActivePhaseId(null);
+      setRerunError('');
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onPointerDown);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onPointerDown);
+    };
+  }, [activePhaseId, cancelCloseTimer, computeBubblePosition]);
+
+  const updateOverride = (key, value) => {
+    setPhaseOverrides((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleSubmitRerun = async (stageId) => {
+    const config = RERUN_PHASE_CONFIG[stageId];
+    if (!config || !onRerunPhase || busy) return;
+    setRerunningPhase(config.phaseKey);
+    setRerunError('');
+    setActionError('');
+    try {
+      let overrides = {};
+      if (config.phaseKey === 'transcribe') {
+        overrides = {
+          language: phaseOverrides.language === 'auto' ? 'auto' : phaseOverrides.language,
+        };
+      } else if (config.phaseKey === 'analysis') {
+        const dur = DURATION_OPTIONS.find((d) => d.value === phaseOverrides.duration) || DURATION_OPTIONS[0];
+        overrides = {
+          target_clips: Number(phaseOverrides.targetClips),
+          clip_min_seconds: dur.min,
+          clip_max_seconds: dur.max,
+          curation_focus: phaseOverrides.focus,
+        };
+      } else if (config.phaseKey === 'clips') {
+        let resolvedLayout = phaseOverrides.layout;
+        if (resolvedLayout === 'speaker') {
+          resolvedLayout = phaseOverrides.sidePunch ? 'side_punch' : 'none';
+        }
+        overrides = {
+          layouts: resolvedLayout,
+          side_punch: phaseOverrides.sidePunch,
+        };
+      } else if (config.phaseKey === 'remotion') {
+        overrides = {
+          caption_preset: phaseOverrides.captionPreset,
+          auto_hook: phaseOverrides.autoHook,
+          auto_hook_style: phaseOverrides.autoHook ? phaseOverrides.hookStyle : 'classic',
+        };
+      }
+      await onRerunPhase(config.phaseKey, overrides);
+      setActivePhaseId(null);
+    } catch (error) {
+      const msg = error?.message || 'Failed to start phase re-run.';
+      setRerunError(msg);
+      setActionError(msg);
+    } finally {
+      setRerunningPhase(null);
+    }
+  };
 
   const stageData = useMemo(() => {
     const stageDefs = [
@@ -994,9 +1232,13 @@ export default function StudioClip({
                       const isDone = stage.state === 'done-green' || stage.state === 'done';
                       const isCurrent = stage.state === 'current';
                       const percentText = Math.round(stageData.progress * 100);
+                      const rerunConfig = RERUN_PHASE_CONFIG[stage.id] || null;
+                      const isInteractivePhase = Boolean(rerunConfig && jobId);
+                      const isBubbleOpen = activePhaseId === stage.id;
+                      const canRerunStage = isInteractivePhase && !busy && (!availablePhases || availablePhases[rerunConfig.phaseKey] !== false);
 
                       return (
-                        <li key={stage.id} id={`post-${idx + 1}`} className={`stage ${stage.state}`} data-stage={idx}>
+                        <li key={stage.id} id={`post-${idx + 1}`} className={`stage ${stage.state}${isBubbleOpen ? ' is-bubble-open' : ''}`} data-stage={idx}>
                           <div className="stage-node-container">
                             {isBranchStage && (
                               <StageBranchSvg
@@ -1030,15 +1272,48 @@ export default function StudioClip({
                               </div>
                             )}
 
-                            <span className="dot">
-                              {isDone ? (
-                                <Check className="dot-check" aria-hidden="true" />
-                              ) : (
-                                <span className="dot-text">
-                                  {isCurrent ? `${percentText}%` : stage.index}
-                                </span>
-                              )}
-                            </span>
+                            {isInteractivePhase ? (
+                              <button
+                                type="button"
+                                ref={(el) => { triggerRefs.current[stage.id] = el; }}
+                                className={`dot phase-dot-interactive${canRerunStage ? ' is-rerun-ready' : ''}${isBubbleOpen ? ' is-open' : ''}`}
+                                aria-label={busy ? `${stage.label} status` : `Re-run options for ${stage.label}`}
+                                aria-haspopup="dialog"
+                                aria-expanded={isBubbleOpen}
+                                onMouseEnter={() => openPhaseBubble(stage.id)}
+                                onMouseLeave={scheduleClose}
+                                onFocus={() => openPhaseBubble(stage.id)}
+                                onClick={() => openPhaseBubble(stage.id)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowUp') {
+                                    e.preventDefault();
+                                    openPhaseBubble(stage.id);
+                                    requestAnimationFrame(() => {
+                                      const firstFocusable = bubbleRef.current?.querySelector('select, button:not(:disabled), input');
+                                      firstFocusable?.focus();
+                                    });
+                                  }
+                                }}
+                              >
+                                {isDone ? (
+                                  <Check className="dot-check" aria-hidden="true" />
+                                ) : (
+                                  <span className="dot-text">
+                                    {isCurrent ? `${percentText}%` : stage.index}
+                                  </span>
+                                )}
+                              </button>
+                            ) : (
+                              <span className="dot">
+                                {isDone ? (
+                                  <Check className="dot-check" aria-hidden="true" />
+                                ) : (
+                                  <span className="dot-text">
+                                    {isCurrent ? `${percentText}%` : stage.index}
+                                  </span>
+                                )}
+                              </span>
+                            )}
 
                             {isBranchStage && (
                               <div className="branch-wing-bottom">
@@ -1205,9 +1480,9 @@ export default function StudioClip({
               )}
             </div>
             <div className="studio-playback">
-              <button aria-label="Mundur 5 detik" disabled={!metadata || !!sourceError} onClick={() => seek(currentTime - 5)}><ChevronLeft size={18} /></button>
-              <button aria-label={playing ? 'Jeda sumber' : 'Putar sumber'} disabled={!metadata || !!sourceError} onClick={() => { const video = sourceRef.current; if (!video) return; if (video.paused) video.play().catch(() => setActionError('Playback gagal. Gunakan kontrol video untuk mencoba lagi.')); else video.pause(); }}>{playing ? <Pause size={18} /> : <Play size={18} />}</button>
-              <button aria-label="Maju 5 detik" disabled={!metadata || !!sourceError} onClick={() => seek(currentTime + 5)}><ChevronRight size={18} /></button>
+              <button aria-label="Rewind 5 seconds" disabled={!metadata || !!sourceError} onClick={() => seek(currentTime - 5)}><ChevronLeft size={18} /></button>
+              <button aria-label={playing ? 'Pause source' : 'Play source'} disabled={!metadata || !!sourceError} onClick={() => { const video = sourceRef.current; if (!video) return; if (video.paused) video.play().catch(() => setActionError('Playback failed. Use the video controls to try again.')); else video.pause(); }}>{playing ? <Pause size={18} /> : <Play size={18} />}</button>
+              <button aria-label="Forward 5 seconds" disabled={!metadata || !!sourceError} onClick={() => seek(currentTime + 5)}><ChevronRight size={18} /></button>
               <span className="studio-mono">{timecode(currentTime)} / {timecode(metadata?.duration)}</span>
             </div>
           </div>
@@ -1274,6 +1549,217 @@ export default function StudioClip({
           )}
         </aside>
       </div>
+
+      {activePhaseId && bubblePos && RERUN_PHASE_CONFIG[activePhaseId] && typeof document !== 'undefined' && createPortal((() => {
+        const config = RERUN_PHASE_CONFIG[activePhaseId];
+        const activeStage = stageData.stages.find((s) => s.id === activePhaseId);
+        const stageDone = activeStage?.state === 'done-green' || activeStage?.state === 'done';
+        const stageCurrent = activeStage?.state === 'current';
+        const busyPillLabel = stageCurrent ? 'Running' : (status === 'queued' ? 'Queued' : (stageDone ? 'Completed' : 'Waiting'));
+        const busyPillTone = stageCurrent ? 'is-running' : (status === 'queued' ? 'is-queued' : (stageDone ? 'is-done' : 'is-waiting'));
+        const phaseAvailable = !availablePhases || availablePhases[config.phaseKey] !== false;
+        const isSubmitting = rerunningPhase === config.phaseKey;
+
+        return (
+          <div
+            ref={bubbleRef}
+            role="dialog"
+            aria-label={busy ? `${config.title} status` : `Re-run from ${config.title}`}
+            className={`phase-rerun-bubble${busy ? ' is-readonly' : ''}`}
+            style={{
+              left: `${bubblePos.left}px`,
+              bottom: `${bubblePos.bottom}px`,
+              width: `${bubblePos.width}px`,
+              '--caret-offset': `${bubblePos.caretOffset}px`,
+            }}
+            onMouseEnter={cancelCloseTimer}
+            onMouseLeave={scheduleClose}
+          >
+            {busy ? (
+              <div className="phase-rerun-readonly-row">
+                <span className="phase-rerun-title">{config.title}</span>
+                <span className={`phase-status-pill ${busyPillTone}`}>
+                  <span className="phase-status-dot" aria-hidden="true" />
+                  {busyPillLabel}
+                </span>
+              </div>
+            ) : (
+              <>
+                <div className="phase-rerun-header">
+                  <span className="phase-rerun-title">{config.title}</span>
+                  <span className="phase-rerun-skip-badge">{config.skipBadge}</span>
+                </div>
+
+                <div className="phase-rerun-controls">
+                  {config.phaseKey === 'transcribe' && (
+                    <div className="phase-field">
+                      <label htmlFor="phase-override-lang">Language</label>
+                      <select
+                        id="phase-override-lang"
+                        value={phaseOverrides.language}
+                        onChange={(e) => updateOverride('language', e.target.value)}
+                      >
+                        {LANGUAGE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {config.phaseKey === 'analysis' && (
+                    <>
+                      <div className="phase-field-row">
+                        <div className="phase-field">
+                          <label htmlFor="phase-override-clips">Target Clips</label>
+                          <select
+                            id="phase-override-clips"
+                            value={phaseOverrides.targetClips}
+                            onChange={(e) => updateOverride('targetClips', Number(e.target.value))}
+                          >
+                            {TARGET_CLIP_OPTIONS.map((count) => (
+                              <option key={count} value={count}>{count} clips</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="phase-field">
+                          <label htmlFor="phase-override-duration">Duration</label>
+                          <select
+                            id="phase-override-duration"
+                            value={phaseOverrides.duration}
+                            onChange={(e) => updateOverride('duration', e.target.value)}
+                          >
+                            {DURATION_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>{opt.label}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                      <div className="phase-field">
+                        <label htmlFor="phase-override-focus">Focus</label>
+                        <select
+                          id="phase-override-focus"
+                          value={phaseOverrides.focus}
+                          onChange={(e) => updateOverride('focus', e.target.value)}
+                        >
+                          {FOCUS_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </>
+                  )}
+
+                  {config.phaseKey === 'clips' && (
+                    <div className="phase-field-row phase-field-row-align">
+                      <div className="phase-field">
+                        <label htmlFor="phase-override-layout">Layout</label>
+                        <select
+                          id="phase-override-layout"
+                          value={phaseOverrides.layout}
+                          onChange={(e) => updateOverride('layout', e.target.value)}
+                        >
+                          {LAYOUT_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="phase-toggle-field">
+                        <span className="phase-toggle-label">Side-Punch</span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={phaseOverrides.sidePunch}
+                          aria-label="Toggle Side-Punch"
+                          className={`phase-switch${phaseOverrides.sidePunch ? ' is-on' : ''}`}
+                          onClick={() => updateOverride('sidePunch', !phaseOverrides.sidePunch)}
+                        >
+                          <span className="phase-switch-thumb" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {config.phaseKey === 'remotion' && (
+                    <>
+                      <div className="phase-field">
+                        <label htmlFor="phase-override-preset">Caption Preset</label>
+                        <select
+                          id="phase-override-preset"
+                          value={phaseOverrides.captionPreset}
+                          onChange={(e) => updateOverride('captionPreset', e.target.value)}
+                        >
+                          {CAPTION_PRESET_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="phase-field-row phase-field-row-align">
+                        <div className="phase-toggle-field">
+                          <span className="phase-toggle-label">Auto-Hook</span>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={phaseOverrides.autoHook}
+                            aria-label="Toggle Auto-Hook"
+                            className={`phase-switch${phaseOverrides.autoHook ? ' is-on' : ''}`}
+                            onClick={() => updateOverride('autoHook', !phaseOverrides.autoHook)}
+                          >
+                            <span className="phase-switch-thumb" />
+                          </button>
+                        </div>
+                        <div className="phase-field">
+                          <label htmlFor="phase-override-hook-style">Hook Style</label>
+                          <select
+                            id="phase-override-hook-style"
+                            value={phaseOverrides.hookStyle}
+                            disabled={!phaseOverrides.autoHook}
+                            onChange={(e) => updateOverride('hookStyle', e.target.value)}
+                          >
+                            {HOOK_STYLE_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>{opt.label}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {rerunError && (
+                  <p className="phase-rerun-error" role="alert">{rerunError}</p>
+                )}
+
+                <button
+                  type="button"
+                  className="phase-rerun-cta"
+                  disabled={!phaseAvailable || isSubmitting || !onRerunPhase}
+                  onClick={() => handleSubmitRerun(activePhaseId)}
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                      <span>Starting re-run...</span>
+                    </>
+                  ) : (
+                    <>
+                      <RotateCcw size={13} aria-hidden="true" />
+                      <span>Re-run from {config.title}</span>
+                    </>
+                  )}
+                </button>
+
+                {!phaseAvailable && (
+                  <p className="phase-rerun-helper">
+                    <Lock size={11} aria-hidden="true" />
+                    <span>Requires previous phase output</span>
+                  </p>
+                )}
+              </>
+            )}
+            <span className="phase-rerun-caret" aria-hidden="true" />
+          </div>
+        );
+      })(), document.body)}
     </section>
   );
 }
