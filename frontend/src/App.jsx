@@ -218,6 +218,8 @@ function App() {
   // Durable R2 URLs (per clip index) for the current job — used as a fallback when
   // the ephemeral local /videos/ files have been cleaned up (e.g. after a reload).
   const [durableClips, setDurableClips] = useState({});
+  const uploadAbortRef = useRef(null);
+  const activeUploadIdRef = useRef(null);
 
   const userName = user?.name || (user?.email ? user.email.split('@')[0] : (localStorage.getItem('os_user_name') || 'Creator'));
   const workspaceName = localStorage.getItem('os_workspace_name') || (user?.email ? `${userName}'s Studio` : 'Personal Studio');
@@ -1012,6 +1014,14 @@ function App() {
     setProjectState(null);
     setNoSource(false);
 
+    if (uploadAbortRef.current) {
+      uploadAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    uploadAbortRef.current = controller;
+    activeUploadIdRef.current = null;
+
     try {
       let body;
       const curProvider = llmProvider || localStorage.getItem('llm_provider') || 'gemini';
@@ -1111,7 +1121,7 @@ function App() {
         let fileBlob = data.payload;
         if (typeof fileBlob === 'string' && fileBlob.includes('/api/source/')) {
           setLogs(l => [...l, 'Fetching previous source video from server to retry...']);
-          const sourceResp = await fetch(getApiUrl(fileBlob));
+          const sourceResp = await fetch(getApiUrl(fileBlob), { signal });
           if (!sourceResp.ok) {
             throw new Error('Previous source video is no longer available on the server. Please upload your video file again.');
           }
@@ -1145,6 +1155,7 @@ function App() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ filename: safeName }),
+            signal,
           });
           if (initRes.status === 404 || initRes.status === 405) {
             useLegacyUpload = true;
@@ -1153,9 +1164,13 @@ function App() {
             throw new Error(errTxt || `Failed to initialize upload (${initRes.status})`);
           } else {
             const { upload_id: slotId } = await initRes.json();
+            activeUploadIdRef.current = slotId;
             let offset = 0;
 
             while (offset < totalBytes) {
+              if (signal.aborted) {
+                throw new DOMException('Upload cancelled', 'AbortError');
+              }
               const end = Math.min(offset + CHUNK_SIZE, totalBytes);
               const chunk = fileBlob.slice(offset, end);
               const isFinal = end >= totalBytes;
@@ -1164,11 +1179,15 @@ function App() {
               let sent = false;
               let lastErr = null;
               for (let attempt = 1; attempt <= 3; attempt++) {
+                if (signal.aborted) {
+                  throw new DOMException('Upload cancelled', 'AbortError');
+                }
                 try {
                   const chunkRes = await apiFetch(chunkUrl, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/octet-stream' },
                     body: chunk,
+                    signal,
                   });
                   if (chunkRes.status === 404 || chunkRes.status === 405) {
                     useLegacyUpload = true;
@@ -1183,10 +1202,22 @@ function App() {
                   lastErr = new Error(errTxt || `Chunk upload failed (${chunkRes.status})`);
                   if (!retryable || attempt === 3) throw lastErr;
                 } catch (e) {
+                  if (e?.name === 'AbortError' || signal.aborted) throw e;
                   lastErr = e;
                   if (attempt === 3) throw lastErr;
                 }
-                await new Promise((r) => setTimeout(r, attempt * 1500));
+                await new Promise((resolve, reject) => {
+                  const timer = setTimeout(() => {
+                    signal.removeEventListener('abort', onAbort);
+                    resolve();
+                  }, attempt * 1500);
+                  const onAbort = () => {
+                    clearTimeout(timer);
+                    reject(new DOMException('Upload cancelled', 'AbortError'));
+                  };
+                  if (signal.aborted) onAbort();
+                  else signal.addEventListener('abort', onAbort, { once: true });
+                });
               }
 
               if (useLegacyUpload) break;
@@ -1204,6 +1235,7 @@ function App() {
             }
           }
         } catch (chunkErr) {
+          if (chunkErr?.name === 'AbortError' || signal.aborted) throw chunkErr;
           if (!useLegacyUpload) throw chunkErr;
         }
 
@@ -1235,7 +1267,7 @@ function App() {
         }
       }
 
-      const res = await apiFetch('/api/process', { method: 'POST', headers, body });
+      const res = await apiFetch('/api/process', { method: 'POST', headers, body, signal });
 
       if (!res.ok) {
         const errorText = await res.text();
@@ -1275,6 +1307,9 @@ function App() {
       refreshMe();
 
     } catch (e) {
+      if (e?.name === 'AbortError' || signal.aborted) {
+        return;
+      }
       if (e instanceof QuotaError) {
         setStatus('idle');
         refreshMe();
@@ -1290,6 +1325,11 @@ function App() {
       }
       setStatus('error');
       setLogs(l => [...l, `Error starting job: ${e.message}`]);
+    } finally {
+      if (uploadAbortRef.current === controller) {
+        uploadAbortRef.current = null;
+        activeUploadIdRef.current = null;
+      }
     }
   };
 
@@ -1302,11 +1342,24 @@ function App() {
   };
 
   const handleCancelJob = async () => {
-    if (!jobId) return;
+    if (!jobId) {
+      if (uploadAbortRef.current) {
+        uploadAbortRef.current.abort();
+        uploadAbortRef.current = null;
+      }
+      const pendingSlot = activeUploadIdRef.current;
+      activeUploadIdRef.current = null;
+      if (pendingSlot) {
+        apiFetch(`/api/uploads/${encodeURIComponent(pendingSlot)}`, { method: 'DELETE' }).catch(() => {});
+      }
+      setStatus('error');
+      setLogs(previous => [...previous, 'Upload cancelled.']);
+      return;
+    }
     const data = await apiJson(`/api/job/${jobId}/cancel`, { method: 'POST' });
-    if (data.status !== 'cancelled') throw new Error('Job tidak dapat dihentikan. Muat ulang status sebelum mencoba lagi.');
+    if (data.status !== 'cancelled') throw new Error('Could not stop the job. Reload status before trying again.');
     setStatus('error');
-    setLogs(previous => [...previous, 'Proses dihentikan. Klip yang sudah selesai tetap tersedia.']);
+    setLogs(previous => [...previous, 'Process stopped. Completed clips remain available.']);
     refreshMe().catch(() => {});
   };
 

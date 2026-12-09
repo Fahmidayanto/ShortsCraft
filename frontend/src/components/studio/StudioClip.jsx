@@ -1112,7 +1112,7 @@ export default function StudioClip({
                 </button>
               )}
               {busy && (
-                <button className="studio-button" onClick={cancel} disabled={!jobId || cancelling}>
+                <button className="studio-button" onClick={cancel} disabled={cancelling}>
                   <Square size={14} />{cancelling ? 'Stopping…' : 'Stop'}
                 </button>
               )}
