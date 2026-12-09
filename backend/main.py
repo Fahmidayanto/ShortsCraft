@@ -798,22 +798,31 @@ def download_youtube_video(url, output_dir="."):
     print("📥 Downloading video from YouTube...")
     step_start_time = time.time()
 
-    cookies_path = '/app/cookies.txt'
     cookies_env = os.environ.get("YOUTUBE_COOKIES")
+    cookies_path = None
     if cookies_env:
-        print("🍪 Found YOUTUBE_COOKIES env var, creating cookies file inside container...")
+        print("🍪 Found YOUTUBE_COOKIES env var, creating cookies file...")
         try:
-            with open(cookies_path, 'w') as f:
-                f.write(cookies_env)
+            import tempfile as _tempfile
+            if os.path.isdir("/app") and os.access("/app", os.W_OK):
+                cookies_path = "/app/cookies.txt"
+            else:
+                cookies_path = os.path.join(_tempfile.gettempdir(), "shortscraft_yt_cookies.txt")
+            normalized_cookies = (
+                cookies_env.replace("\\r\\n", "\n")
+                .replace("\\n", "\n")
+                .replace("\\t", "\t")
+            )
+            with open(cookies_path, 'w', encoding='utf-8') as f:
+                f.write(normalized_cookies)
             if os.path.exists(cookies_path):
                  # Never print file CONTENT here: with a headerless cookies
                  # blob this would leak live YouTube session cookies to logs.
-                 print(f"   Debug: Cookies file created. Size: {os.path.getsize(cookies_path)} bytes")
+                 print(f"   Debug: Cookies file created at {cookies_path}. Size: {os.path.getsize(cookies_path)} bytes")
         except Exception as e:
             print(f"⚠️ Failed to write cookies file: {e}")
             cookies_path = None
     else:
-        cookies_path = None
         print("⚠️ YOUTUBE_COOKIES env var not found.")
     
     # Optional HTTP proxy. Set PROXY_URL to route downloads through it; unset
@@ -954,7 +963,7 @@ def download_youtube_video(url, output_dir="."):
     # YouTube is the 360p progressive one even with 1080p streams listed.
     attempts = [
         (label,
-         None if label == 'native-direct' else (fallback_args if label.startswith('fallback') else hd_args),
+         {} if label == 'native-direct' else (fallback_args if label.startswith('fallback') else hd_args),
          _hd_fmt_for(capped),
          proxy,
          not (label.startswith('fallback') and hd_args) and label != 'native-direct')

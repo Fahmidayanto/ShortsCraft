@@ -2,6 +2,7 @@
  * ShortsCraft Component Library Hub
  */
 export { default as AccountPage } from './auth/AccountPage';
+export { default as ActiveJobsMenu } from './layout/ActiveJobsMenu';
 export { default as AdvancedBanner } from './layout/AdvancedBanner';
 export { default as AnalyticsView } from './social/AnalyticsView';
 export { default as ApiKeysCard } from './auth/ApiKeysCard';

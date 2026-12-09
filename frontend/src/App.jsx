@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Upload, Sparkles, Youtube, Instagram, Share2, ChevronDown, Check, Activity, LayoutDashboard, Settings, Plus, History, X, Terminal, Shield, LayoutGrid, Image, Globe, Calendar, AlertTriangle, KeyRound, Bot, Users, Smartphone, ExternalLink, Copy, CheckCircle2, Mail, Loader2, Download, Menu, Lock, Scissors, Bell, CreditCard, ChevronRight, Folder, Zap, PanelLeft, PanelLeftClose, Square, RefreshCw, Home, BarChart3 } from 'lucide-react';
 import {
+  ActiveJobsMenu,
   KeyInput,
   MediaInput,
   ClipGeneratorStudio,
@@ -218,6 +219,7 @@ function App() {
   // Durable R2 URLs (per clip index) for the current job — used as a fallback when
   // the ephemeral local /videos/ files have been cleaned up (e.g. after a reload).
   const [durableClips, setDurableClips] = useState({});
+  const [activeJobsState, setActiveJobsState] = useState({ jobs: [], running: 0, queued: 0 });
   const uploadAbortRef = useRef(null);
   const activeUploadIdRef = useRef(null);
 
@@ -786,6 +788,41 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isManaged, jobId, status, results?.clips?.length]);
 
+  const refreshActiveJobs = async () => {
+    try {
+      const data = await apiJson('/api/jobs/active');
+      if (data && Array.isArray(data.jobs)) {
+        setActiveJobsState({
+          jobs: data.jobs,
+          running: Number(data.running || 0),
+          queued: Number(data.queued || 0),
+        });
+      }
+    } catch {
+      // Silent: keep last known active jobs snapshot on transient network blips
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    const poll = () => {
+      if (!active || document.hidden) return;
+      refreshActiveJobs();
+    };
+    poll();
+    const timer = setInterval(poll, 5000);
+    const onVisible = () => {
+      if (!document.hidden) poll();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobId, status]);
+
   useEffect(() => {
     if (status !== 'processing' || !jobId) return;
     let cancelled = false;
@@ -1341,6 +1378,37 @@ function App() {
     }
   };
 
+  const handleOpenActiveJob = (targetJob) => {
+    if (!targetJob?.job_id) return;
+    setJobId(targetJob.job_id);
+    setStatus('processing');
+    setResults(null);
+    setLogs(targetJob.last_log ? [targetJob.last_log] : ['Reconnecting to active job...']);
+    setProcessingMedia({
+      type: 'server',
+      payload: `/api/source/${targetJob.job_id}`,
+      sourceName: targetJob.title || `Video job ${targetJob.job_id.slice(0, 8)}`,
+    });
+    setNoSource(false);
+    setActiveTab('clip');
+    setClipSubView('studio');
+  };
+
+  const handleCancelActiveJob = async (targetJobId) => {
+    if (!targetJobId) return;
+    if (targetJobId === jobId) {
+      await handleCancelJob();
+      refreshActiveJobs();
+      return;
+    }
+    const data = await apiJson(`/api/job/${targetJobId}/cancel`, { method: 'POST' });
+    if (data.status !== 'cancelled') {
+      throw new Error('Could not stop the job.');
+    }
+    refreshActiveJobs();
+    refreshMe().catch(() => {});
+  };
+
   const handleCancelJob = async () => {
     if (!jobId) {
       if (uploadAbortRef.current) {
@@ -1842,6 +1910,16 @@ function App() {
                 </CustomSelect>
               </div>
             )}
+            {/* Active Operations Pill + Dropdown */}
+            <ActiveJobsMenu
+              jobs={activeJobsState.jobs}
+              runningCount={activeJobsState.running}
+              queuedCount={activeJobsState.queued}
+              currentJobId={activeTab === 'clip' && clipSubView === 'studio' ? jobId : null}
+              onOpenJob={handleOpenActiveJob}
+              onCancelJob={handleCancelActiveJob}
+            />
+
             {/* Notification Menu Popover */}
             <NotificationMenu onNavigateTab={(tab) => setActiveTab(tab)} />
 

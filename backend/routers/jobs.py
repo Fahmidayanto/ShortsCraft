@@ -2440,6 +2440,75 @@ def _presented_status(job_id, job):
     return job['status']
 
 
+@router.get("/api/jobs/active")
+async def get_active_jobs(request: Request):
+    """Return currently processing and queued jobs owned by the caller."""
+    owner = await _owner_id(request)
+    active_list = []
+
+    for jid, job in list(jobs.items()):
+        st = _presented_status(jid, job)
+        if st not in ("processing", "queued"):
+            continue
+        if AUTH_ENABLED and job.get("user_id") != owner:
+            continue
+        if not AUTH_ENABLED and owner is not None and job.get("user_id") not in (None, owner):
+            continue
+
+        # Derive clean human-readable source title
+        title = ""
+        if job.get("url"):
+            title = str(job["url"])
+        else:
+            cmd = job.get("cmd") or []
+            for idx_arg, tok in enumerate(cmd):
+                if tok in ("-i", "--input") and idx_arg + 1 < len(cmd):
+                    raw_base = os.path.basename(str(cmd[idx_arg + 1]))
+                    prefix = f"{jid}_"
+                    title = raw_base[len(prefix):] if raw_base.startswith(prefix) else raw_base
+                    break
+        if not title:
+            title = f"Video job {jid[:8]}"
+
+        vis_logs = _visible_logs(job.get("logs") or [])
+        last_log = ""
+        clips_ready = 0
+        total_clips = None
+        for ln in vis_logs:
+            s = str(ln or "").strip()
+            if s.startswith("CLIP_READY "):
+                clips_ready += 1
+            if total_clips is None:
+                m_found = re.search(r"Found\s+(\d+)\s+clip", s, re.IGNORECASE)
+                if m_found:
+                    total_clips = int(m_found.group(1))
+        for ln in reversed(vis_logs):
+            cleaned = str(ln or "").split("\r")[-1].strip()
+            if cleaned and not cleaned.startswith("TRACKING ") and not cleaned.startswith("CLIP_READY "):
+                last_log = cleaned[:140]
+                break
+
+        active_list.append({
+            "job_id": jid,
+            "status": st,
+            "title": title,
+            "log_count": len(vis_logs),
+            "last_log": last_log,
+            "clips_ready": clips_ready,
+            "total_clips": total_clips,
+        })
+
+    # Show actively running jobs first, then queued jobs
+    active_list.sort(key=lambda item: (0 if item["status"] == "processing" else 1, item["job_id"]))
+    running_count = sum(1 for item in active_list if item["status"] == "processing")
+    queued_count = sum(1 for item in active_list if item["status"] == "queued")
+    return {
+        "jobs": active_list,
+        "running": running_count,
+        "queued": queued_count,
+    }
+
+
 @router.get("/api/status/{job_id}")
 async def get_status(
     job_id: str,
