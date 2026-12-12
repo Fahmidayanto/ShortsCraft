@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "test": "node --import tsx --test src/composition-metadata.test.ts",
+    "test": "node --import tsx --test src/motion-templates.test.ts src/composition-metadata.test.ts",
     "build": "tsc",
     "start": "node dist/server.js"
   },
@@ -13,6 +13,8 @@
     "@remotion/bundler": "4.0.523",
     "@remotion/renderer": "4.0.523",
     "express": "^4.21.0",
+    "gsap": "^3.15.0",
+    "puppeteer-core": "^24.0.0",
     "remotion": "4.0.523",
     "uuid": "^10.0.0",
     "zod": "^4.3.6"

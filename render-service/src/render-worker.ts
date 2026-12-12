@@ -6,6 +6,9 @@ import { promisify } from "node:util";
 import { selectComposition, renderMedia, renderFrames } from "@remotion/renderer";
 import { getBundleLocation } from "./bundle.js";
 import { renderJobs } from "./server.js";
+import { buildCueInputArgs, buildOverlayFiltergraph, type CueOverlay } from "./motion-ffmpeg.js";
+import { renderMotionCues } from "./motion-renderer.js";
+import { sanitizeMotionCues, type MotionCue } from "./motion-templates.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -51,10 +54,10 @@ async function compositePngOverlayWithFfmpeg(
   framesDir: string,
   fps: number,
   outputLocation: string,
-  nvencPreset: string
+  nvencPreset: string,
+  cueOverlays: CueOverlay[] = []
 ): Promise<"h264_nvenc" | "libx264"> {
   const { pattern, startNumber } = detectPngSequencePattern(framesDir);
-  const filter = "[0:v][1:v]overlay=0:0:shortest=1:format=auto[v]";
   const commonInputs = [
     "-y",
     "-loglevel", "error",
@@ -62,10 +65,12 @@ async function compositePngOverlayWithFfmpeg(
     "-framerate", String(fps),
     "-start_number", String(startNumber),
     "-i", pattern,
-    "-filter_complex", filter,
-    "-map", "[v]",
-    "-map", "0:a?",
   ];
+  for (const cue of cueOverlays) {
+    commonInputs.push(...buildCueInputArgs(cue));
+  }
+  const filter = buildOverlayFiltergraph(cueOverlays);
+  commonInputs.push("-filter_complex", filter, "-map", "[v]", "-map", "0:a?");
   const nvencArgs = [
     ...commonInputs,
     "-c:v", "h264_nvenc",
@@ -115,6 +120,7 @@ export interface RenderParams {
     subtitles: unknown;
     hook: unknown;
     effects: unknown;
+    motionCues?: MotionCue[];
   };
 }
 
@@ -276,6 +282,7 @@ export async function executeRender(params: RenderParams): Promise<void> {
     let renderedViaOverlay = false;
     if (localBaseVideo) {
       const framesDir = fs.mkdtempSync(path.join(os.tmpdir(), `remotion-frames-${clipIndex}-`));
+      const cueFrameDirs: string[] = [];
       console.log(
         `[render-worker] Direct PNG renderFrames -> NVENC mode active (base=${path.basename(localBaseVideo)}, gl=${useGpu ? resolvedGl : "cpu"})`
       );
@@ -318,6 +325,33 @@ export async function executeRender(params: RenderParams): Promise<void> {
           },
         });
 
+        const clipDuration = totalFrames / (overlayComposition.fps || props.fps);
+        const motionCues = sanitizeMotionCues(props.motionCues, clipDuration);
+        let cueOverlays: CueOverlay[] = [];
+        if (motionCues.length > 0) {
+          job.progress = 89;
+          try {
+            const renderedCues = await renderMotionCues(motionCues, {
+              fps: overlayComposition.fps || props.fps,
+              workDir: os.tmpdir(),
+            });
+            cueFrameDirs.push(...renderedCues.map((cue) => cue.framesDir));
+            cueOverlays = renderedCues.map((cue) => ({
+              framesPattern: cue.framesPattern,
+              startNumber: cue.startNumber,
+              fps: cue.fps,
+              startOffset: cue.startOffset,
+              duration: cue.duration,
+            }));
+          } catch (cueErr) {
+            console.warn(
+              `[render-worker] Motion cue render failed for ${renderId}, continuing without cues:`,
+              cueErr instanceof Error ? cueErr.message : String(cueErr)
+            );
+            cueOverlays = [];
+          }
+        }
+
         job.progress = 90;
         const t0 = Date.now();
         const encoderUsed = await compositePngOverlayWithFfmpeg(
@@ -325,10 +359,12 @@ export async function executeRender(params: RenderParams): Promise<void> {
           framesDir,
           overlayComposition.fps || props.fps,
           outputLocation,
-          nvencPreset
+          nvencPreset,
+          cueOverlays
         );
         console.log(
-          `[render-worker] Direct PNG overlay composited via ${encoderUsed} in ${((Date.now() - t0) / 1000).toFixed(1)}s`
+          `[render-worker] Direct PNG overlay composited via ${encoderUsed} in ${((Date.now() - t0) / 1000).toFixed(1)}s` +
+            (cueOverlays.length ? ` (${cueOverlays.length} motion cue(s))` : "")
         );
         renderedViaOverlay = true;
       } catch (overlayErr) {
@@ -338,9 +374,11 @@ export async function executeRender(params: RenderParams): Promise<void> {
         );
         job.progress = 0;
       } finally {
-        try {
-          fs.rmSync(framesDir, { recursive: true, force: true });
-        } catch {}
+        for (const dir of [framesDir, ...cueFrameDirs]) {
+          try {
+            fs.rmSync(dir, { recursive: true, force: true });
+          } catch {}
+        }
       }
     }
 

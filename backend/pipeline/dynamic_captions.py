@@ -174,7 +174,21 @@ def _format_remotion_hook(hook_config, video_path=None, height=1920):
     return None
 
 
-def render_multi_style(video_path, plan, output_path, timeout=1800, hook_config=None):
+def _apply_motion_cues(payload, motion_cues):
+    """Attach the clip's motion cues to the render payload.
+
+    MOTION_GRAPHICS=0 keeps the render path free of motion cue work, so the
+    render service never opens Chromium for clips that do not need cues.
+    """
+    if not motion_cues:
+        return payload
+    if os.environ.get("MOTION_GRAPHICS", "1").strip() in ("0", "false", "no"):
+        return payload
+    payload.setdefault("props", {})["motionCues"] = motion_cues
+    return payload
+
+
+def render_multi_style(video_path, plan, output_path, timeout=1800, hook_config=None, motion_cues=None):
     """Render the richer multi-style plan through the existing Remotion service."""
     from urllib.parse import quote
     from urllib.request import Request, urlopen
@@ -226,6 +240,7 @@ def render_multi_style(video_path, plan, output_path, timeout=1800, hook_config=
             "effects": None,
         },
     }
+    payload = _apply_motion_cues(payload, motion_cues)
     request = Request(f"{service}/render", data=json.dumps(payload).encode(),
                       headers={"Content-Type": "application/json"}, method="POST")
     with urlopen(request, timeout=30) as response:
@@ -1061,7 +1076,7 @@ def build_cinematic_plan(transcript, clip_start, clip_end, *, width=1080, height
 build_cinematic_split_plan = build_cinematic_plan
 
 
-def render_cinematic(video_path, plan, output_path, timeout=1800, hook_config=None):
+def render_cinematic(video_path, plan, output_path, timeout=1800, hook_config=None, motion_cues=None):
     """Render the cinematic plan through the Remotion render-service.
 
     Identical to render_multi_style but with cinematic-appropriate style defaults
@@ -1122,6 +1137,7 @@ def render_cinematic(video_path, plan, output_path, timeout=1800, hook_config=No
             "effects": None,
         },
     }
+    payload = _apply_motion_cues(payload, motion_cues)
     request = Request(f"{service}/render", data=json.dumps(payload).encode(),
                       headers={"Content-Type": "application/json"}, method="POST")
     with urlopen(request, timeout=30) as response:
@@ -1512,7 +1528,7 @@ def build_beveled_cutout_plan(transcript, clip_start, clip_end, *, width=1080, h
     return _enforce_no_caption_collision(plan)
 
 
-def render_beveled_cutout(plan, video_path, output_path, timeout=1800, hook_config=None):
+def render_beveled_cutout(plan, video_path, output_path, timeout=1800, hook_config=None, motion_cues=None):
     """Render the beveled cutout dynamic plan via Remotion service.
 
     Sends render request to Remotion service (http://127.0.0.1:3100/render)
@@ -1575,6 +1591,7 @@ def render_beveled_cutout(plan, video_path, output_path, timeout=1800, hook_conf
                 "effects": None,
             },
         }
+        payload = _apply_motion_cues(payload, motion_cues)
         request = Request(f"{service}/render", data=json.dumps(payload).encode(),
                           headers={"Content-Type": "application/json"}, method="POST")
         with urlopen(request, timeout=30) as response:
@@ -1967,7 +1984,7 @@ def build_slime_drip_plan(transcript, clip_start, clip_end, *, width=1080, heigh
     return _enforce_no_caption_collision(plan)
 
 
-def render_slime_drip(plan, video_path, output_path, timeout=1800, hook_config=None):
+def render_slime_drip(plan, video_path, output_path, timeout=1800, hook_config=None, motion_cues=None):
     """Render the slime drip dynamic plan via Remotion service.
 
     Sends render request to Remotion service (http://127.0.0.1:3100/render)
@@ -2030,6 +2047,7 @@ def render_slime_drip(plan, video_path, output_path, timeout=1800, hook_config=N
                 "effects": None,
             },
         }
+        payload = _apply_motion_cues(payload, motion_cues)
         request = Request(f"{service}/render", data=json.dumps(payload).encode(),
                           headers={"Content-Type": "application/json"}, method="POST")
         with urlopen(request, timeout=30) as response:
@@ -2570,7 +2588,7 @@ def build_neon_scribble_plan(transcript, clip_start, clip_end, *, width=1080, he
     return _enforce_no_caption_collision(plan)
 
 
-def render_neon_scribble(plan, video_path, output_path, timeout=1800, hook_config=None):
+def render_neon_scribble(plan, video_path, output_path, timeout=1800, hook_config=None, motion_cues=None):
     """Render the neon scribble dynamic plan via Remotion service.
 
     Sends render request to Remotion service (http://127.0.0.1:3100/render)
@@ -2633,6 +2651,7 @@ def render_neon_scribble(plan, video_path, output_path, timeout=1800, hook_confi
                 "effects": None,
             },
         }
+        payload = _apply_motion_cues(payload, motion_cues)
         request = Request(f"{service}/render", data=json.dumps(payload).encode(),
                           headers={"Content-Type": "application/json"}, method="POST")
         with urlopen(request, timeout=30) as response:

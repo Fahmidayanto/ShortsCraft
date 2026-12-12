@@ -497,6 +497,9 @@ export default function StudioClip({
     hookStyle: HOOK_STYLE_OPTIONS.some((o) => o.value === (jobSettings?.auto_hook_style || media?.autoHookStyle))
       ? (jobSettings?.auto_hook_style || media?.autoHookStyle)
       : 'classic',
+    motionGraphics: jobSettings?.motion_graphics !== undefined
+      ? Boolean(jobSettings.motion_graphics)
+      : (media?.motionGraphics !== undefined ? Boolean(media.motionGraphics) : true),
     clipsScope: 'remaining',
     remotionScope: 'remaining',
   }));
@@ -524,6 +527,9 @@ export default function StudioClip({
       const resolvedHookStyle = HOOK_STYLE_OPTIONS.some((o) => o.value === (jobSettings?.auto_hook_style || media?.autoHookStyle))
         ? (jobSettings?.auto_hook_style || media?.autoHookStyle)
         : 'classic';
+      const resolvedMotionGraphics = jobSettings?.motion_graphics !== undefined
+        ? Boolean(jobSettings.motion_graphics)
+        : (media?.motionGraphics !== undefined ? Boolean(media.motionGraphics) : true);
 
       return {
         language: dirtyOverrides.language ? prev.language : resolvedLang,
@@ -535,6 +541,7 @@ export default function StudioClip({
         captionPreset: dirtyOverrides.captionPreset ? prev.captionPreset : resolvedPreset,
         autoHook: dirtyOverrides.autoHook ? prev.autoHook : resolvedAutoHook,
         hookStyle: dirtyOverrides.hookStyle ? prev.hookStyle : resolvedHookStyle,
+        motionGraphics: dirtyOverrides.motionGraphics ? prev.motionGraphics : resolvedMotionGraphics,
         clipsScope: prev.clipsScope || 'remaining',
         remotionScope: prev.remotionScope || 'remaining',
       };
@@ -553,6 +560,7 @@ export default function StudioClip({
     media?.captionPreset,
     media?.autoHook,
     media?.autoHookStyle,
+    media?.motionGraphics,
     targetClipCount,
   ]);
 
@@ -693,6 +701,7 @@ export default function StudioClip({
         if (dirtyOverrides.hookStyle || (dirtyOverrides.autoHook && phaseOverrides.autoHook)) {
           overrides.auto_hook_style = phaseOverrides.autoHook ? phaseOverrides.hookStyle : 'classic';
         }
+        if (dirtyOverrides.motionGraphics) overrides.motion_graphics = phaseOverrides.motionGraphics;
         const scope = phaseOverrides.remotionScope || 'all';
         if (scope === 'remaining') overrides.skip_existing = true;
         else if (scope.startsWith('from:')) overrides.start_clip = Number(scope.slice(5));
@@ -1853,6 +1862,19 @@ export default function StudioClip({
                                 <option key={opt.value} value={opt.value}>{opt.label}</option>
                               ))}
                             </select>
+                          </div>
+                          <div className="phase-toggle-field">
+                            <span className="phase-toggle-label">Motion Graphics</span>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={phaseOverrides.motionGraphics}
+                              aria-label="Toggle Motion Graphics"
+                              className={`phase-switch${phaseOverrides.motionGraphics ? ' is-on' : ''}`}
+                              onClick={() => updateOverride('motionGraphics', !phaseOverrides.motionGraphics)}
+                            >
+                              <span className="phase-switch-thumb" />
+                            </button>
                           </div>
                         </div>
                       </>

@@ -4,6 +4,7 @@ Supports both local filesystem curation and remote Colab HTTPS bridge with auto-
 """
 
 import json
+import math
 import os
 import sys
 import time
@@ -32,6 +33,92 @@ COLAB_SESSION_FILE = os.path.join(_REPO_ROOT, ".cache", "colab_session.json")
 
 _HEALTH_CACHE: Dict[str, Tuple[float, bool]] = {}
 _HEALTH_CACHE_TTL = 8.0
+
+MOTION_TEMPLATES = ("stat_compare", "checklist_steps", "kinetic_punch", "quote_callout")
+MOTION_MODES = ("cutaway", "overlay_card")
+MOTION_CUE_MAX = 2
+MOTION_CUE_MIN_DURATION = 2.5
+MOTION_CUE_MAX_DURATION = 5.5
+MOTION_CUE_MIN_START = 3.5
+MOTION_CUE_MIN_GAP = 3.0
+MOTION_CUE_TAIL_GUARD = 1.5
+
+
+def _motion_data(raw: Any) -> Dict[str, Any]:
+    """Keep only scalar cue fields, with text length bounds."""
+    data: Dict[str, Any] = {}
+    if not isinstance(raw, dict):
+        return data
+    for key, value in raw.items():
+        if isinstance(value, str):
+            data[key] = value[:240]
+        elif isinstance(value, bool):
+            data[key] = value
+        elif isinstance(value, (int, float)) and math.isfinite(value):
+            data[key] = value
+        elif isinstance(value, list):
+            data[key] = [item[:140] for item in value if isinstance(item, str)][:6]
+    return data
+
+
+def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> List[Dict[str, Any]]:
+    """Validate the motion cues an agent attached to a clip.
+
+    Guardrails: at most two cues per clip, safe durations, no collision with the
+    auto-hook at the head of the clip, and enough air between cues so the clip
+    never turns into a slideshow. Invalid cues are dropped, never repaired.
+    """
+    if not isinstance(cues, list):
+        return []
+
+    accepted: List[Dict[str, Any]] = []
+    for raw in cues:
+        if len(accepted) >= MOTION_CUE_MAX:
+            break
+        if not isinstance(raw, dict):
+            continue
+
+        template = str(raw.get("template") or "")
+        if template not in MOTION_TEMPLATES:
+            continue
+
+        try:
+            duration = float(raw.get("duration"))
+            start = float(raw.get("start_offset"))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(duration) or not math.isfinite(start):
+            continue
+
+        duration = min(MOTION_CUE_MAX_DURATION, max(MOTION_CUE_MIN_DURATION, duration))
+        start = max(MOTION_CUE_MIN_START, start)
+
+        if clip_duration and math.isfinite(clip_duration):
+            latest = clip_duration - MOTION_CUE_TAIL_GUARD - duration
+            if latest < MOTION_CUE_MIN_START:
+                continue
+            start = min(start, latest)
+
+        overlaps = any(
+            start < cue["start_offset"] + cue["duration"] + MOTION_CUE_MIN_GAP
+            and cue["start_offset"] < start + duration + MOTION_CUE_MIN_GAP
+            for cue in accepted
+        )
+        if overlaps:
+            continue
+
+        mode = str(raw.get("mode") or "cutaway")
+        accepted.append({
+            "id": str(raw.get("id") or f"cue_{len(accepted) + 1}"),
+            "template": template,
+            "mode": mode if mode in MOTION_MODES else "cutaway",
+            "start_offset": round(start, 3),
+            "duration": round(duration, 3),
+            "theme": str(raw.get("theme") or "editorial_dark"),
+            "data": _motion_data(raw.get("data")),
+        })
+
+    return accepted
 
 
 def _latest_hook_file() -> str:
@@ -632,6 +719,17 @@ def submit_agent_clips(
 
         if not clip_copy.get("video_title_for_youtube_short"):
             clip_copy["video_title_for_youtube_short"] = clip_copy.get("title") or clip_copy.get("viral_hook_text")
+
+        raw_cues = clip_copy.pop("motion_cues", None)
+        if raw_cues:
+            try:
+                clip_duration = float(clip_copy.get("end")) - float(clip_copy.get("start"))
+            except (TypeError, ValueError):
+                clip_duration = None
+            cues = sanitize_motion_cues(raw_cues, clip_duration)
+            if cues:
+                clip_copy["motion_cues"] = cues
+                print(f"🎬 [AGENT HOOK] Attached {len(cues)} motion cue(s) to clip.", flush=True)
 
         sanitized_clips.append(clip_copy)
 

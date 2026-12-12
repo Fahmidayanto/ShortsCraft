@@ -445,7 +445,7 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
                  effect="none", base_opacity=1.0, uppercase=False,
                  margin_v=SAFE_MARGIN_V, split_ranges=None, side_punch_ranges=None,
                  canvas_width=1080, canvas_height=1920, video_path=None,
-                 video_output_path=None, hook_config=None):
+                 video_output_path=None, hook_config=None, motion_cues=None):
     """
     Generates a karaoke-style ASS file: each block is shown like the SRT path,
     but the currently spoken word is rendered in highlight_color (modern
@@ -476,7 +476,8 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
             video_path=video_path)
         if effect == "multi_style" and video_path and video_output_path:
             try:
-                ok = render_multi_style(video_path, plan, video_output_path, hook_config=hook_config)
+                ok = render_multi_style(video_path, plan, video_output_path, hook_config=hook_config,
+                                        motion_cues=motion_cues)
                 if ok:
                     return "remotion"
             except Exception as _remotion_err:
@@ -494,7 +495,8 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
             side_punch_ranges=side_punch_ranges, video_path=video_path)
         if video_path and video_output_path:
             try:
-                ok = render_cinematic(video_path, plan, video_output_path, hook_config=hook_config)
+                ok = render_cinematic(video_path, plan, video_output_path, hook_config=hook_config,
+                                      motion_cues=motion_cues)
                 if ok:
                     return "remotion"
             except Exception as _cinematic_err:
@@ -515,7 +517,8 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
         )
         if video_path and video_output_path:
             try:
-                ok = render_beveled_cutout(plan, video_path, video_output_path, hook_config=hook_config)
+                ok = render_beveled_cutout(plan, video_path, video_output_path, hook_config=hook_config,
+                                           motion_cues=motion_cues)
                 if ok:
                     return "remotion"
             except Exception as _remotion_err:
@@ -536,7 +539,8 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
         )
         if video_path and video_output_path:
             try:
-                ok = render_slime_drip(plan, video_path, video_output_path, hook_config=hook_config)
+                ok = render_slime_drip(plan, video_path, video_output_path, hook_config=hook_config,
+                                       motion_cues=motion_cues)
                 if ok:
                     return "remotion"
             except Exception as _remotion_err:
@@ -557,7 +561,8 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
         )
         if video_path and video_output_path:
             try:
-                ok = render_neon_scribble(plan, video_path, video_output_path, hook_config=hook_config)
+                ok = render_neon_scribble(plan, video_path, video_output_path, hook_config=hook_config,
+                                         motion_cues=motion_cues)
                 if ok:
                     return "remotion"
             except Exception as _remotion_err:

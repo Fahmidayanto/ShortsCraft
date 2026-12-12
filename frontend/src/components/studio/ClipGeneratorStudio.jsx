@@ -194,6 +194,7 @@ export default function ClipGeneratorStudio({
   const [captionPreset, setCaptionPreset] = useState(initialCaptionPreset);
   const [autoHook, setAutoHook] = useState(() => savedDraft?.autoHook ?? false);
   const [autoHookStyle, setAutoHookStyle] = useState(() => savedDraft?.autoHookStyle || 'classic');
+  const [motionGraphics, setMotionGraphics] = useState(() => savedDraft?.motionGraphics ?? true);
   const [clipCount, setClipCount] = useState(() => savedDraft?.clipCount || 'auto');
   const [customClipCount, setCustomClipCount] = useState(() => savedDraft?.customClipCount || 4);
   const [clipLang, setClipLang] = useState(() => savedDraft?.clipLang || 'en');
@@ -237,6 +238,7 @@ export default function ClipGeneratorStudio({
         captionPreset,
         autoHook,
         autoHookStyle,
+        motionGraphics,
         clipCount,
         customClipCount,
         clipLang,
@@ -258,6 +260,7 @@ export default function ClipGeneratorStudio({
     captionPreset,
     autoHook,
     autoHookStyle,
+    motionGraphics,
     clipCount,
     customClipCount,
     clipLang,
@@ -278,6 +281,7 @@ export default function ClipGeneratorStudio({
     setCaptionPreset('multi_style');
     setAutoHook(false);
     setAutoHookStyle('classic');
+    setMotionGraphics(true);
     setClipCount('auto');
     setCustomClipCount(4);
     setClipLang('en');
@@ -481,6 +485,7 @@ export default function ClipGeneratorStudio({
       captionPreset,
       autoHook,
       autoHookStyle,
+      motionGraphics,
       clipCount,
       customClipCount: parseInt(customClipCount, 10) || 4,
       targetClips: resolvedTargetClips,
@@ -861,6 +866,46 @@ export default function ClipGeneratorStudio({
                     />
                   </button>
                 </div>
+              </div>
+
+              {/* Motion Graphics Toggle */}
+              <div>
+                <div className="text-[10px] font-mono font-bold tracking-wider uppercase text-[#64748b] h-5 flex items-center justify-between mb-2">
+                  <span>MOTION GRAPHICS</span>
+                  <span
+                    className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                      motionGraphics
+                        ? 'bg-[#0284c7]/10 text-[#0284c7] border border-[#0284c7]/20'
+                        : 'bg-slate-100 text-slate-500'
+                    }`}
+                  >
+                    [{motionGraphics ? 'ON' : 'OFF'}]
+                  </span>
+                </div>
+                <div className="h-[38px] px-3 bg-white border border-[#0f172a]/[0.12] hover:border-[#0284c7] rounded-lg flex items-center justify-between transition-colors shadow-sm">
+                  <span className="text-xs font-semibold text-[#0f172a] truncate mr-2">
+                    Motion Graphics
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={motionGraphics}
+                    onClick={() => setMotionGraphics((prev) => !prev)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#0284c7]/30 ${
+                      motionGraphics ? 'bg-[#0284c7]' : 'bg-slate-300'
+                    }`}
+                    aria-label="Toggle Motion Graphics"
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                        motionGraphics ? 'translate-x-4' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+                <p className="text-[11px] text-[#64748b] mt-1.5 m-0">
+                  AI-planned 9:16 motion cues cut into the clip at spoken data points.
+                </p>
               </div>
             </div>
 
@@ -1805,6 +1850,7 @@ export default function ClipGeneratorStudio({
                     captionPreset,
                     autoHook,
                     autoHookStyle,
+                    motionGraphics,
                     clipCount,
                     customClipCount,
                     clipLang,

@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="id">
+<!-- ShortsCraft x Bang Motion Preview (9:16 Vertical) — Built following Bang Motion v1.19.0 Anti-Slide Rules -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ShortsCraft × Bang Motion — 9:16 Cue Preview</title>
+<!--
+  STYLE BRIEF (Bang Motion v1.19.0)
+  Tema/produk + 3 kata sifat : ShortsCraft Financial Podcast Motion Cues · tajam, editorial, berwibawa
+  Format                     : 9:16 Vertical (1080x1920) · 12.5s · 3 Motion Cues dalam 1 kamera #world kontinu
+  Palet                      : latar #0B0E14 · permukaan #141923 · tinta #F4F1EA · aksen #FF4D2E (vermilion) · positif #10B981 (emerald)
+  Font display / mono        : Syne (800) / JetBrains Mono (500, 700)
+  Bahasa latar               : editorial gelap dengan grid halus bernapas + sapuan cahaya radial + grain organik
+  Tanda tangan gerak         : kamera #world whip-pan & push-through (bukan fade section) + bar spring + SVG stroke draw + marker sweep
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<style>
+  :root {
+    --base: #0B0E14;
+    --surface: #141923;
+    --surface-hi: #1C2331;
+    --ink: #F4F1EA;
+    --muted: #8E98AA;
+    --accent: #FF4D2E;
+    --accent-lit: #FF7B59;
+    --emerald: #10B981;
+    --emerald-lit: #34D399;
+    --rule: rgba(244, 241, 234, 0.12);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; background: #040507; overflow: hidden;
+    font-family: "Syne", system-ui, sans-serif; color: var(--ink);
+  }
+
+  /* Panggung vertikal terkunci 1080x1920, discale otomatis ke jendela browser */
+  #stage {
+    position: fixed; left: 50%; top: 50%;
+    width: 1080px; height: 1920px;
+    transform: translate(-50%, -50%) scale(1);
+    overflow: hidden;
+    background: var(--base);
+    box-shadow: 0 32px 120px rgba(0, 0, 0, 0.85);
+  }
+
+  /* Bahasa gerak latar: grid bernapas + sapuan cahaya + grain halus */
+  .bg-grid {
+    position: absolute; inset: -160px;
+    background-image:
+      linear-gradient(to right, rgba(244, 241, 234, 0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(244, 241, 234, 0.045) 1px, transparent 1px);
+    background-size: 90px 90px;
+    will-change: transform;
+  }
+  .bg-glow {
+    position: absolute; width: 1300px; height: 1300px; left: -110px; top: -240px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 77, 46, 0.22) 0%, rgba(255, 77, 46, 0.05) 42%, transparent 70%);
+    pointer-events: none; will-change: transform, opacity;
+  }
+  .bg-glow-2 {
+    position: absolute; width: 1200px; height: 1200px; right: -260px; bottom: -260px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(16, 185, 129, 0.18) 0%, rgba(16, 185, 129, 0.04) 45%, transparent 72%);
+    pointer-events: none; will-change: transform, opacity;
+  }
+  .bg-grain {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0.06;
+    background-image: radial-gradient(rgba(255,255,255,0.6) 1px, transparent 0);
+    background-size: 4px 4px;
+    mix-blend-mode: overlay;
+  }
+  .vignette {
+    position: absolute; inset: 0; pointer-events: none; z-index: 30;
+    background: radial-gradient(ellipse 78% 72% at 50% 50%, transparent 45%, rgba(4, 5, 7, 0.72) 100%);
+  }
+
+  /* Dunia kamera kontinu (3 zona ruang: x=0, x=1080, x=2160) — tanpa section fade PPT */
+  #world {
+    position: absolute; left: 0; top: 0;
+    width: 3240px; height: 1920px;
+    will-change: transform;
+  }
+  .zone {
+    position: absolute; top: 0; width: 1080px; height: 1920px;
+    padding: 160px 84px 260px;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  #zone-1 { left: 0; }
+  #zone-2 { left: 1080px; }
+  #zone-3 { left: 2160px; }
+
+  /* Label metadata editorial (maks 2 tingkat teks per adegan) */
+  .mono { font-family: "JetBrains Mono", monospace; }
+  .tag-pill {
+    display: inline-flex; align-items: center; gap: 14px;
+    align-self: flex-start;
+    padding: 12px 24px;
+    border: 1.5px solid var(--rule);
+    border-radius: 999px;
+    background: rgba(20, 25, 35, 0.78);
+    font-family: "JetBrains Mono", monospace;
+    font-size: 24px; font-weight: 700; letter-spacing: 0.14em;
+    text-transform: uppercase; color: var(--muted);
+    margin-bottom: 44px;
+    opacity: 0;
+  }
+  .tag-dot {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 18px var(--accent);
+  }
+  .tag-dot.green { background: var(--emerald); box-shadow: 0 0 18px var(--emerald); }
+
+  /* ===== ZONA 1: STAT COMPARE (-8% vs -40%) ===== */
+  .z1-title {
+    font-size: 86px; line-height: 1.02; font-weight: 800; letter-spacing: -0.03em;
+    margin-bottom: 72px;
+    opacity: 0;
+  }
+  .z1-title span { color: var(--accent); }
+
+  .bars-stage {
+    position: relative;
+    height: 760px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 48px;
+    align-items: start;
+    padding-top: 24px;
+    border-top: 2px solid rgba(244, 241, 234, 0.22);
+  }
+  .zero-label {
+    position: absolute; top: -38px; right: 0;
+    font-family: "JetBrains Mono", monospace; font-size: 22px; color: var(--muted);
+    letter-spacing: 0.1em; opacity: 0;
+  }
+  .bar-col {
+    display: flex; flex-direction: column; align-items: stretch;
+  }
+  .bar-track {
+    position: relative; height: 540px;
+    background: rgba(244, 241, 234, 0.03);
+    border: 1px solid var(--rule);
+    border-radius: 20px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 0%;
+    border-radius: 0 0 18px 18px;
+    will-change: height;
+  }
+  .bar-fill.safe {
+    background: linear-gradient(180deg, rgba(16, 185, 129, 0.92), rgba(16, 185, 129, 0.35));
+    border-bottom: 5px solid var(--emerald-lit);
+  }
+  .bar-fill.crash {
+    background: linear-gradient(180deg, rgba(255, 77, 46, 0.96), rgba(153, 27, 27, 0.55));
+    border-bottom: 5px solid var(--accent-lit);
+  }
+  .bar-num {
+    position: absolute; left: 28px; bottom: 26px;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 92px; font-weight: 800; letter-spacing: -0.04em;
+    opacity: 0;
+  }
+  .bar-num.safe { color: var(--emerald-lit); }
+  .bar-num.crash { color: #FFFFFF; }
+  .bar-caption {
+    margin-top: 24px;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 28px; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--ink); opacity: 0;
+  }
+  .delta-stamp {
+    position: absolute; right: 28px; top: 48px;
+    padding: 16px 28px; border-radius: 14px;
+    background: var(--accent); color: #0B0E14;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 32px; font-weight: 800; letter-spacing: 0.04em;
+    transform: rotate(-5deg) scale(1.6);
+    opacity: 0;
+    box-shadow: 0 18px 50px rgba(255, 77, 46, 0.45);
+  }
+
+  /* ===== ZONA 2: CHECKLIST STEPS (3 SYARAT ENTRY) ===== */
+  .z2-card {
+    background: linear-gradient(160deg, rgba(24, 31, 44, 0.96), rgba(13, 17, 25, 0.96));
+    border: 1.5px solid rgba(244, 241, 234, 0.16);
+    border-radius: 36px;
+    padding: 68px 58px;
+    box-shadow: 0 36px 90px rgba(0, 0, 0, 0.55);
+    opacity: 0;
+  }
+  .z2-heading {
+    font-size: 74px; line-height: 1.04; font-weight: 800; letter-spacing: -0.03em;
+    margin-bottom: 56px;
+  }
+  .z2-heading em {
+    font-style: normal; color: var(--emerald-lit);
+  }
+  .check-list { display: flex; flex-direction: column; gap: 30px; }
+  .check-row {
+    display: flex; align-items: center; gap: 30px;
+    padding: 34px 36px;
+    background: rgba(244, 241, 234, 0.04);
+    border: 1px solid var(--rule);
+    border-radius: 24px;
+    opacity: 0;
+  }
+  .check-box {
+    width: 72px; height: 72px; flex-shrink: 0;
+    border-radius: 20px;
+    background: rgba(16, 185, 129, 0.14);
+    border: 2px solid var(--emerald);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .check-box svg { width: 38px; height: 38px; overflow: visible; }
+  .check-path {
+    fill: none; stroke: var(--emerald-lit); stroke-width: 5;
+    stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 60; stroke-dashoffset: 60;
+  }
+  .check-text {
+    font-size: 40px; font-weight: 700; line-height: 1.18; letter-spacing: -0.015em;
+  }
+  .check-num {
+    display: block; font-family: "JetBrains Mono", monospace;
+    font-size: 20px; font-weight: 700; color: var(--emerald-lit);
+    letter-spacing: 0.12em; margin-bottom: 6px;
+  }
+
+  /* ===== ZONA 3: KINETIC PUNCH (BOSS LEVEL 99) ===== */
+  .z3-wrap {
+    display: flex; flex-direction: column; align-items: flex-start;
+    perspective: 1200px;
+  }
+  .z3-kicker {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 32px; font-weight: 700; letter-spacing: 0.16em;
+    color: var(--accent-lit); text-transform: uppercase;
+    margin-bottom: 28px; opacity: 0;
+  }
+  .z3-mega {
+    font-size: 138px; line-height: 0.94; font-weight: 800; letter-spacing: -0.045em;
+    text-transform: uppercase;
+  }
+  .z3-line { display: block; overflow: hidden; padding-bottom: 10px; }
+  .z3-line > span { display: inline-block; transform: translateY(115%); }
+  .hl-marker {
+    position: relative; display: inline-block; padding: 0 18px;
+  }
+  .hl-marker i {
+    position: absolute; left: -6px; right: -6px; top: 14%; bottom: 4%;
+    background: var(--accent); border-radius: 14px;
+    transform: scaleX(0); transform-origin: 0 50%; z-index: -1;
+  }
+  .z3-sub {
+    margin-top: 52px;
+    font-size: 46px; line-height: 1.28; font-weight: 700;
+    color: var(--ink); max-width: 860px; opacity: 0;
+  }
+  .z3-sub strong { color: var(--emerald-lit); }
+
+  /* Safe-zone subtitle preview strip (hanya penanda posisi subtitle Remotion di bawah) */
+  .sub-safe-hint {
+    position: absolute; left: 84px; right: 84px; bottom: 130px;
+    text-align: center; pointer-events: none; z-index: 25;
+    font-family: "JetBrains Mono", monospace; font-size: 20px;
+    letter-spacing: 0.14em; text-transform: uppercase;
+    color: rgba(244, 241, 234, 0.28);
+    border-top: 1px dashed rgba(244, 241, 234, 0.14);
+    padding-top: 18px;
+  }
+
+  /* Debug panel — hanya tampil bila ?debug=1 */
+  #debug-bar {
+    display: none; position: fixed; left: 50%; bottom: 18px;
+    transform: translateX(-50%); z-index: 999;
+    background: rgba(11, 14, 20, 0.92); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.18); border-radius: 14px;
+    padding: 10px 16px; gap: 12px; align-items: center;
+    font-family: "JetBrains Mono", monospace; font-size: 12px; color: #fff;
+  }
+  #debug-bar button {
+    background: #1C2331; color: #fff; border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit;
+  }
+  #debug-bar button:hover { border-color: var(--accent); }
+  #debug-bar input[type="range"] { width: 220px; accent-color: var(--accent); }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div class="bg-grid" id="bg-grid"></div>
+  <div class="bg-glow" id="bg-glow"></div>
+  <div class="bg-glow-2" id="bg-glow-2"></div>
+  <div class="bg-grain"></div>
+  <div class="vignette"></div>
+
+  <div id="world">
+    <!-- ZONA 1: STAT COMPARE -->
+    <div class="zone" id="zone-1">
+      <div class="tag-pill" id="z1-tag"><span class="tag-dot"></span>CUE 01 · STAT COMPARE</div>
+      <div class="z1-title" id="z1-title">RETURN 2026:<br><span>DATA ASLI</span></div>
+      <div class="bars-stage">
+        <div class="zero-label" id="z1-zero">0% BASELINE</div>
+        <div class="bar-col">
+          <div class="bar-track">
+            <div class="bar-fill safe" id="bar-safe"></div>
+            <div class="bar-num safe" id="num-safe">-0%</div>
+          </div>
+          <div class="bar-caption" id="cap-safe">DIM GLOBAL</div>
+        </div>
+        <div class="bar-col">
+          <div class="bar-track">
+            <div class="bar-fill crash" id="bar-crash"></div>
+            <div class="bar-num crash" id="num-crash">-0%</div>
+            <div class="delta-stamp" id="delta-stamp">5× LEBIH DALAM</div>
+          </div>
+          <div class="bar-caption" id="cap-crash">FULL IHSG</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ZONA 2: CHECKLIST STEPS -->
+    <div class="zone" id="zone-2">
+      <div class="tag-pill" id="z2-tag"><span class="tag-dot green"></span>CUE 02 · CHECKLIST STEPS</div>
+      <div class="z2-card" id="z2-card">
+        <div class="z2-heading">3 SYARAT<br><em>MASUK LAGI</em></div>
+        <div class="check-list">
+          <div class="check-row" id="chk-1">
+            <div class="check-box"><svg viewBox="0 0 40 40"><path class="check-path" id="cp-1" d="M8 21 L17 30 L33 11"/></svg></div>
+            <div class="check-text"><span class="check-num">01 · CURRENCY</span>Rupiah menguat ke 17.700</div>
+          </div>
+          <div class="check-row" id="chk-2">
+            <div class="check-box"><svg viewBox="0 0 40 40"><path class="check-path" id="cp-2" d="M8 21 L17 30 L33 11"/></svg></div>
+            <div class="check-text"><span class="check-num">02 · STABILITY</span>Tensi politik mereda</div>
+          </div>
+          <div class="check-row" id="chk-3">
+            <div class="check-box"><svg viewBox="0 0 40 40"><path class="check-path" id="cp-3" d="M8 21 L17 30 L33 11"/></svg></div>
+            <div class="check-text"><span class="check-num">03 · CATALYST</span>Interim update MSCI positif</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ZONA 3: KINETIC PUNCH -->
+    <div class="zone" id="zone-3">
+      <div class="tag-pill" id="z3-tag"><span class="tag-dot"></span>CUE 03 · KINETIC PUNCH</div>
+      <div class="z3-wrap">
+        <div class="z3-kicker" id="z3-kicker">18 TAHUN DI MARKET</div>
+        <div class="z3-mega">
+          <span class="z3-line"><span id="z3-l1">BOSS</span></span>
+          <span class="z3-line"><span id="z3-l2">LEVEL <span class="hl-marker" id="z3-hl"><i></i>99</span></span></span>
+        </div>
+        <div class="z3-sub" id="z3-sub">Objektifnya bukan cari bottom,<br>tapi titik rebound yang <strong>sustain</strong>.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sub-safe-hint">REMOTION SUBTITLE SAFE ZONE</div>
+</div>
+
+<div id="debug-bar">
+  <button id="btn-toggle">Pause</button>
+  <button id="btn-c1">Cue 1</button>
+  <button id="btn-c2">Cue 2</button>
+  <button id="btn-c3">Cue 3</button>
+  <input id="scrub" type="range" min="0" max="12.5" step="0.02" value="0">
+  <span id="time-readout">0.00s / 12.50s</span>
+</div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const isClean = params.get("clean") === "1";
+  const isDebug = params.get("debug") === "1";
+  const DURATION = 12.5;
+
+  // Responsive fit 1080x1920 ke jendela browser
+  const stage = document.getElementById("stage");
+  function fitStage() {
+    if (isClean) {
+      stage.style.transform = "translate(-50%, -50%) scale(1)";
+      return;
+    }
+    const pad = isDebug ? 72 : 24;
+    const s = Math.min((window.innerWidth - 24) / 1080, (window.innerHeight - pad) / 1920);
+    stage.style.transform = `translate(-50%, -50%) scale(${s})`;
+  }
+  window.addEventListener("resize", fitStage);
+  fitStage();
+
+  const state = { safeVal: 0, crashVal: 0 };
+  const numSafe = document.getElementById("num-safe");
+  const numCrash = document.getElementById("num-crash");
+
+  const tl = gsap.timeline({
+    paused: isClean,
+    repeat: isClean ? 0 : -1,
+    defaults: { ease: "power3.out" }
+  });
+
+  // Gerak latar kontinu (grid bernapas + glow bergeser sepanjang durasi)
+  tl.to("#bg-grid", { x: -120, y: -60, duration: DURATION, ease: "none" }, 0);
+  tl.to("#bg-glow", { x: 180, y: 140, scale: 1.12, duration: DURATION / 2, yoyo: true, repeat: 1, ease: "sine.inOut" }, 0);
+  tl.to("#bg-glow-2", { x: -160, y: -120, scale: 1.15, duration: DURATION / 2, yoyo: true, repeat: 1, ease: "sine.inOut" }, 0);
+
+  // ===== CUE 1 (0.0s -> 4.2s): STAT COMPARE =====
+  tl.fromTo("#z1-tag", { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45 }, 0.15)
+    .fromTo("#z1-title", { y: 50, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, ease: "power4.out" }, 0.25)
+    .to("#z1-zero", { opacity: 1, duration: 0.35 }, 0.45)
+    .fromTo("#cap-safe, #cap-crash", { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4, stagger: 0.12 }, 0.5)
+    .to("#bar-safe", { height: "20%", duration: 0.9, ease: "expo.out" }, 0.65)
+    .to("#num-safe", { opacity: 1, duration: 0.25 }, 0.65)
+    .to(state, {
+      safeVal: 8, duration: 0.85, ease: "power2.out",
+      onUpdate: () => { numSafe.textContent = `-${Math.round(state.safeVal)}%`; }
+    }, 0.65)
+    .to("#bar-crash", { height: "86%", duration: 1.15, ease: "expo.out" }, 1.1)
+    .to("#num-crash", { opacity: 1, duration: 0.25 }, 1.1)
+    .to(state, {
+      crashVal: 40, duration: 1.1, ease: "power2.out",
+      onUpdate: () => { numCrash.textContent = `-${Math.round(state.crashVal)}%`; }
+    }, 1.1)
+    // Stamp impact + micro camera shake
+    .to("#delta-stamp", { opacity: 1, scale: 1, duration: 0.42, ease: "back.out(2.2)" }, 2.25)
+    .to("#world", { y: 10, duration: 0.06, yoyo: true, repeat: 3, ease: "power1.inOut" }, 2.28);
+
+  // ===== TRANSISI 1 -> 2: WHIP PAN KAMERA KE KANAN (3.95s) =====
+  tl.to("#world", { x: -1080, duration: 0.72, ease: "expo.inOut" }, 3.95);
+
+  // ===== CUE 2 (4.2s -> 8.8s): CHECKLIST STEPS =====
+  tl.fromTo("#z2-tag", { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4 }, 4.4)
+    .fromTo("#z2-card", { y: 70, scale: 0.94, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.65, ease: "power4.out" }, 4.45)
+    .fromTo("#chk-1", { x: 64, opacity: 0 }, { x: 0, opacity: 1, duration: 0.45, ease: "power3.out" }, 4.9)
+    .to("#cp-1", { strokeDashoffset: 0, duration: 0.35, ease: "power2.out" }, 5.15)
+    .fromTo("#chk-2", { x: 64, opacity: 0 }, { x: 0, opacity: 1, duration: 0.45, ease: "power3.out" }, 5.75)
+    .to("#cp-2", { strokeDashoffset: 0, duration: 0.35, ease: "power2.out" }, 6.0)
+    .fromTo("#chk-3", { x: 64, opacity: 0 }, { x: 0, opacity: 1, duration: 0.45, ease: "power3.out" }, 6.6)
+    .to("#cp-3", { strokeDashoffset: 0, duration: 0.35, ease: "power2.out" }, 6.85);
+
+  // ===== TRANSISI 2 -> 3: PUSH-THROUGH + WHIP KE ZONA 3 (8.55s) =====
+  tl.to("#z2-card", { scale: 1.08, opacity: 0.2, duration: 0.45, ease: "power2.in" }, 8.45)
+    .to("#world", { x: -2160, duration: 0.7, ease: "expo.inOut" }, 8.55);
+
+  // ===== CUE 3 (8.8s -> 12.5s): KINETIC PUNCH =====
+  tl.fromTo("#z3-tag", { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4 }, 9.0)
+    .fromTo("#z3-kicker", { x: -40, opacity: 0 }, { x: 0, opacity: 1, duration: 0.45 }, 9.12)
+    .to("#z3-l1", { y: "0%", duration: 0.55, ease: "expo.out" }, 9.25)
+    .to("#z3-l2", { y: "0%", duration: 0.6, ease: "expo.out" }, 9.42)
+    .to("#z3-hl i", { scaleX: 1, duration: 0.45, ease: "expo.out" }, 9.8)
+    .fromTo("#z3-sub", { y: 36, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, ease: "power3.out" }, 10.15)
+    // Gentle camera push-in hold until end
+    .to("#world", { scale: 1.03, transformOrigin: "2700px 960px", duration: 2.0, ease: "power1.out" }, 10.3);
+
+  // Expose deterministic export handle (kompatibel export-frames.mjs)
+  window.OPENER = {
+    ready: true,
+    DURATION,
+    tl,
+    seek(t) { tl.pause(t, false); }
+  };
+
+  // Hidden keyboard controls: Space = pause/play, R = restart
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Space") { e.preventDefault(); tl.paused() ? tl.play() : tl.pause(); }
+    if (e.key === "r" || e.key === "R") { tl.restart(); }
+  });
+
+  // Optional debug scrubber (?debug=1)
+  if (isDebug) {
+    const bar = document.getElementById("debug-bar");
+    const scrub = document.getElementById("scrub");
+    const readout = document.getElementById("time-readout");
+    const btnToggle = document.getElementById("btn-toggle");
+    bar.style.display = "flex";
+    btnToggle.onclick = () => {
+      tl.paused() ? tl.play() : tl.pause();
+      btnToggle.textContent = tl.paused() ? "Play" : "Pause";
+    };
+    document.getElementById("btn-c1").onclick = () => tl.pause(0.2);
+    document.getElementById("btn-c2").onclick = () => tl.pause(4.6);
+    document.getElementById("btn-c3").onclick = () => tl.pause(9.2);
+    scrub.oninput = () => tl.pause(Number(scrub.value));
+    gsap.ticker.add(() => {
+      const t = tl.time();
+      scrub.value = t.toFixed(2);
+      readout.textContent = `${t.toFixed(2)}s / ${DURATION.toFixed(2)}s`;
+    });
+  }
+})();
+</script>
+</body>
+</html>

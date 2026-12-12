@@ -2077,6 +2077,7 @@ async def process_endpoint(
     clip_max_seconds: Optional[str] = Form(None),
     auto_hook: Optional[str] = Form(None),
     auto_hook_style: Optional[str] = Form(None),
+    motion_graphics: Optional[str] = Form(None),
     thumbnail_session_id: Optional[str] = Form(None),
     captions: Optional[str] = Form(None),
     caption_preset: Optional[str] = Form(None),
@@ -2121,6 +2122,8 @@ async def process_endpoint(
         clip_max_seconds = body.get("clip_max_seconds")
         auto_hook = body.get("auto_hook")
         auto_hook_style = body.get("auto_hook_style")
+        if motion_graphics is None and "motion_graphics" in body:
+            motion_graphics = body.get("motion_graphics")
         thumbnail_session_id = body.get("thumbnail_session_id")
         captions = body.get("captions")
         caption_preset = body.get("caption_preset") or caption_preset
@@ -2310,6 +2313,11 @@ async def process_endpoint(
         env["CAPTION_PRESET"] = str(caption_preset).strip().lower()
         print(f"[caption-preset] job={job_id} preset={env['CAPTION_PRESET']}")
 
+    if motion_graphics is not None:
+        enabled = str(motion_graphics).strip().lower() in ("1", "true", "yes")
+        env["MOTION_GRAPHICS"] = "1" if enabled else "0"
+        print(f"[motion-graphics] job={job_id} motion graphics {'on' if enabled else 'off'}")
+
     if curation_focus and str(curation_focus).strip():
         env["CURATION_FOCUS"] = str(curation_focus).strip().lower()
         print(f"[curation-focus] job={job_id} focus={env['CURATION_FOCUS']}")
@@ -2444,6 +2452,7 @@ async def process_endpoint(
                     "auto_hook": auto_hook,
                     "captions": captions,
                     "caption_preset": caption_preset,
+                    "motion_graphics": motion_graphics,
                 },
                 minio_bucket="shortscraft"
             )
@@ -2795,6 +2804,8 @@ def _extract_job_settings(job: Optional[dict]) -> dict:
         out["caption_preset"] = str(env["CAPTION_PRESET"]).strip().lower()
     if "AUTO_HOOK" in env:
         out["auto_hook"] = str(env["AUTO_HOOK"]).strip().lower() in ("1", "true", "yes")
+    if "MOTION_GRAPHICS" in env:
+        out["motion_graphics"] = str(env["MOTION_GRAPHICS"]).strip().lower() in ("1", "true", "yes")
     if env.get("AUTO_HOOK_STYLE"):
         out["auto_hook_style"] = str(env["AUTO_HOOK_STYLE"]).strip()
     if env.get("WHISPER_LANGUAGE"):
@@ -3007,6 +3018,11 @@ async def rerun_job_from_phase(
     if "auto_hook" in body and body.get("auto_hook") is not None:
         is_hook = str(body.get("auto_hook")).strip().lower() in ("1", "true", "yes") if not isinstance(body.get("auto_hook"), bool) else body.get("auto_hook")
         env["AUTO_HOOK"] = "1" if is_hook else "0"
+
+    if "motion_graphics" in body and body.get("motion_graphics") is not None:
+        raw_motion = body.get("motion_graphics")
+        is_motion = raw_motion if isinstance(raw_motion, bool) else str(raw_motion).strip().lower() in ("1", "true", "yes")
+        env["MOTION_GRAPHICS"] = "1" if is_motion else "0"
 
     auto_hook_style = body.get("auto_hook_style")
     if auto_hook_style is not None and str(auto_hook_style).strip():

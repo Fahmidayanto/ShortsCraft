@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from "uuid";
 import { z } from "zod";
 import { initBundle } from "./bundle.js";
 import { executeRender } from "./render-worker.js";
+import { sanitizeMotionCues } from "./motion-templates.js";
 
 // Auto-load .env from parent directories if not already provided by container/environment
 const envCandidates = [
@@ -58,6 +59,16 @@ function pumpRenderQueue(): void {
 
 // --- Request validation schema ---
 
+const motionCueSchema = z.object({
+  id: z.string().optional(),
+  template: z.string(),
+  mode: z.string().optional(),
+  start_offset: z.number(),
+  duration: z.number(),
+  theme: z.string().optional(),
+  data: z.record(z.string(), z.any()).optional(),
+});
+
 const renderRequestSchema = z.object({
   jobId: z.string().min(1),
   clipIndex: z.number().int().min(0),
@@ -71,6 +82,7 @@ const renderRequestSchema = z.object({
     subtitles: z.any().nullable().optional(),
     hook: z.any().nullable().optional(),
     effects: z.any().nullable().optional(),
+    motionCues: z.array(motionCueSchema).optional(),
   }),
 });
 
@@ -157,6 +169,7 @@ app.post("/render", (req, res) => {
         subtitles: props.subtitles ?? null,
         hook: props.hook ?? null,
         effects: props.effects ?? null,
+        motionCues: sanitizeMotionCues(props.motionCues),
       },
     }).catch((err) => {
       console.error(`[render] Unhandled error for ${renderId}:`, err);

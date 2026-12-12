@@ -1083,7 +1083,7 @@ def finalize_clip_passthrough(input_video, final_output_video):
 
 
 def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=None,
-                      side_punch_ranges=None, hook_config=None):
+                      side_punch_ranges=None, hook_config=None, motion_cues=None):
     """Burn the default caption style onto a finished clip.
 
     ``split_ranges``: (start, end) stretches, in clip seconds, rendered with
@@ -1159,7 +1159,8 @@ def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=
                 base_opacity=style["base_opacity"], uppercase=style["uppercase"],
                 video_path=clip_path,
                 video_output_path=remotion_out,
-                hook_config=hook_config)
+                hook_config=hook_config,
+                motion_cues=motion_cues)
         if not success:
             print("   ℹ️ No words in range — clip ships without captions.")
             return None
@@ -2721,7 +2722,8 @@ if __name__ == '__main__':
                     deliver_path, transcript, start, end,
                     split_ranges=_layouts.split_ranges(clip['layout_ranges']),
                     side_punch_ranges=_layouts.side_punch_zones(clip['layout_ranges']),
-                    hook_config=hook_config)
+                    hook_config=hook_config,
+                    motion_cues=clip.get('motion_cues'))
                 print(f"   ✅ Clip {i+1} ready: {clip_final_path}")
                 print(f"CLIP_READY {i} {os.path.basename(captioned or deliver_path)}")
                 return True

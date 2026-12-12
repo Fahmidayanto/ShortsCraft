@@ -1161,6 +1161,7 @@ function App() {
         // but the dashboard always states the user's choice.
         auto_hook: data.autoHook ? '1' : '0',
         auto_hook_style: data.autoHook ? (data.autoHookStyle || 'classic') : null,
+        motion_graphics: data.motionGraphics ? '1' : '0',
         // Resolve layout choice: 'dynamic' -> 'punch_in', 'speaker' -> 'side_punch' (if side punch active) or 'none' (single face lock)
         layouts: (() => {
           if (!data.layout || data.layout === 'auto') return null;
@@ -1464,6 +1465,7 @@ function App() {
       if (overrides.caption_preset !== undefined) next.captionPreset = overrides.caption_preset;
       if (overrides.auto_hook !== undefined) next.autoHook = overrides.auto_hook === '1' || overrides.auto_hook === true;
       if (overrides.auto_hook_style !== undefined) next.autoHookStyle = overrides.auto_hook_style;
+      if (overrides.motion_graphics !== undefined) next.motionGraphics = overrides.motion_graphics === '1' || overrides.motion_graphics === true;
       return next;
     });
 
