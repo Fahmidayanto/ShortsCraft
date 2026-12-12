@@ -336,6 +336,21 @@ def _canonical_clip_file(output_dir, base_name, index):
     if not derived:
         if os.path.exists(os.path.join(output_dir, clean)):
             return clean
+        # Fallback when base_name came from a secondary metadata file (e.g. source_metadata.json)
+        any_derived = (
+            glob.glob(os.path.join(output_dir, f"subtitled_*_clip_{index + 1}.mp4"))
+            + glob.glob(os.path.join(output_dir, f"recut_*_clip_{index + 1}.mp4"))
+            + glob.glob(os.path.join(output_dir, f"hooked_*_clip_{index + 1}.mp4"))
+            + glob.glob(os.path.join(output_dir, f"hook_*_clip_{index + 1}.mp4"))
+        )
+        if any_derived:
+            return os.path.basename(max(any_derived, key=os.path.getmtime))
+        any_clean = [
+            p for p in glob.glob(os.path.join(output_dir, f"*_clip_{index + 1}.mp4"))
+            if not os.path.basename(p).startswith(("temp_", "raw_clip_"))
+        ]
+        if any_clean:
+            return os.path.basename(max(any_clean, key=os.path.getmtime))
         temps = glob.glob(os.path.join(output_dir, f"temp_*_clip_{index + 1}.mp4"))
         if temps and os.path.exists(temps[0]):
             return os.path.basename(temps[0])
@@ -429,6 +444,55 @@ def _get_project_timestamp(job_dir: str) -> str:
         return datetime.now(timezone.utc).isoformat()
 
 
+def _pick_metadata_json(job_dir: str):
+    """Select the richest *_metadata.json in job_dir (preferring non-empty shorts, newest first).
+
+    Falls back to agent_clips_override.json / clips_plan.json when a secondary metadata file
+    (such as source_metadata.json) exists with empty shorts.
+    """
+    if not job_dir or not os.path.isdir(job_dir):
+        return None, {}
+    meta_files = sorted(
+        glob.glob(os.path.join(job_dir, "*_metadata.json")),
+        key=lambda p: os.path.getmtime(p) if os.path.exists(p) else 0,
+        reverse=True,
+    )
+    best_path = None
+    best_data: Dict[str, Any] = {}
+    for mf in meta_files:
+        try:
+            if os.path.getsize(mf) == 0:
+                continue
+            with open(mf, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            if not isinstance(data, dict):
+                continue
+            shorts = data.get('shorts')
+            if isinstance(shorts, list) and len(shorts) > 0:
+                return mf, data
+            if best_path is None:
+                best_path, best_data = mf, data
+        except Exception:
+            continue
+
+    if best_path is not None and not best_data.get('shorts'):
+        for fallback_name in ("agent_clips_override.json", "clips_plan.json"):
+            fb_path = os.path.join(job_dir, fallback_name)
+            if not os.path.isfile(fb_path) or os.path.getsize(fb_path) == 0:
+                continue
+            try:
+                with open(fb_path, 'r', encoding='utf-8') as f:
+                    fb = json.load(f)
+                fb_shorts = fb.get('shorts') if isinstance(fb, dict) else (fb if isinstance(fb, list) else None)
+                if isinstance(fb_shorts, list) and len(fb_shorts) > 0:
+                    merged = dict(best_data)
+                    merged['shorts'] = fb_shorts
+                    return best_path, merged
+            except Exception:
+                continue
+    return best_path, best_data
+
+
 def _recover_jobs_from_disk():
     """Rebuild completed jobs from OUTPUT_DIR after a restart (issue #46 / #18).
 
@@ -446,13 +510,11 @@ def _recover_jobs_from_disk():
         job_path = os.path.join(OUTPUT_DIR, job_id)
         if not os.path.isdir(job_path) or job_id in jobs:
             continue
-        json_files = glob.glob(os.path.join(job_path, "*_metadata.json"))
-        if not json_files:
+        target_json, data = _pick_metadata_json(job_path)
+        if not target_json:
             continue
         try:
-            with open(json_files[0], 'r') as f:
-                data = json.load(f)
-            base_name = os.path.basename(json_files[0]).replace('_metadata.json', '')
+            base_name = os.path.basename(target_json).replace('_metadata.json', '')
             clips = data.get('shorts', [])
             for i, clip in enumerate(clips):
                 clip_filename = _canonical_clip_file(job_path, base_name, i)
@@ -1605,30 +1667,25 @@ async def run_job(job_id, job_data):
                 last_heartbeat = time.time()
 
             try:
-                json_files = glob.glob(os.path.join(output_dir, "*_metadata.json"))
-                if json_files:
-                    target_json = json_files[0]
-                    if os.path.getsize(target_json) > 0:
-                        with open(target_json, 'r') as f:
-                            data = json.load(f)
+                target_json, data = _pick_metadata_json(output_dir)
+                if target_json and data:
+                    base_name = os.path.basename(target_json).replace('_metadata.json', '')
+                    clips = data.get('shorts', [])
+                    cost_analysis = data.get('cost_analysis')
 
-                        base_name = os.path.basename(target_json).replace('_metadata.json', '')
-                        clips = data.get('shorts', [])
-                        cost_analysis = data.get('cost_analysis')
+                    ready_files = (jobs.get(job_id) or {}).get('ready_files') or {}
+                    ready_clips = []
+                    for i, clip in enumerate(clips):
+                        clip_filename = ready_files.get(i)
+                        if not clip_filename:
+                            continue
+                        clip_path = os.path.join(output_dir, clip_filename)
+                        if os.path.exists(clip_path) and os.path.getsize(clip_path) > 0:
+                            clip['video_url'] = _clip_video_url(job_id, clip_filename)
+                            ready_clips.append(clip)
 
-                        ready_files = (jobs.get(job_id) or {}).get('ready_files') or {}
-                        ready_clips = []
-                        for i, clip in enumerate(clips):
-                            clip_filename = ready_files.get(i)
-                            if not clip_filename:
-                                continue
-                            clip_path = os.path.join(output_dir, clip_filename)
-                            if os.path.exists(clip_path) and os.path.getsize(clip_path) > 0:
-                                clip['video_url'] = _clip_video_url(job_id, clip_filename)
-                                ready_clips.append(clip)
-
-                        if ready_clips:
-                            jobs[job_id]['result'] = {'clips': ready_clips, 'cost_analysis': cost_analysis}
+                    if ready_clips:
+                        jobs[job_id]['result'] = {'clips': ready_clips, 'cost_analysis': cost_analysis}
             except Exception:
                 pass
 
@@ -1642,15 +1699,11 @@ async def run_job(job_id, job_data):
                 loop = asyncio.get_event_loop()
                 loop.run_in_executor(None, upload_job_artifacts, output_dir, job_id)
 
-            json_files = glob.glob(os.path.join(output_dir, "*_metadata.json"))
-            if not json_files:
+            target_json, data = _pick_metadata_json(output_dir)
+            if not target_json:
                 if _relocate_root_job_artifacts(job_id, output_dir):
-                    json_files = glob.glob(os.path.join(output_dir, "*_metadata.json"))
-            if json_files:
-                target_json = json_files[0]
-                with open(target_json, 'r') as f:
-                    data = json.load(f)
-
+                    target_json, data = _pick_metadata_json(output_dir)
+            if target_json:
                 base_name = os.path.basename(target_json).replace('_metadata.json', '')
                 clips = data.get('shorts', [])
                 cost_analysis = data.get('cost_analysis')
@@ -3326,14 +3379,11 @@ async def download_all_clips(
         await _resolve_guard(request, job_guard)(jobs[job_id])
 
     output_dir = os.path.join(OUTPUT_DIR, job_id)
-    json_files = glob.glob(os.path.join(output_dir, "*_metadata.json"))
-    if not json_files:
+    target_json, data = _pick_metadata_json(output_dir)
+    if not target_json:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    with open(json_files[0], 'r', encoding='utf-8') as f:
-        data = json.load(f)
-
-    base_name = os.path.basename(json_files[0]).replace('_metadata.json', '')
+    base_name = os.path.basename(target_json).replace('_metadata.json', '')
     mem_clips = ((jobs.get(job_id) or {}).get('result') or {}).get('clips') or []
 
     files = []
@@ -3427,12 +3477,10 @@ async def _restore_job_files(job_id: str, proj, user_id: str) -> bool:
             else:
                 os.rename(tmp_dir, job_dir)
 
-        json_files = glob.glob(os.path.join(job_dir, "*_metadata.json"))
-        if not json_files:
+        target_json, data = _pick_metadata_json(job_dir)
+        if not target_json:
             raise HTTPException(status_code=502, detail="Project metadata missing")
-        with open(json_files[0], 'r') as f:
-            data = json.load(f)
-        base_name = os.path.basename(json_files[0]).replace('_metadata.json', '')
+        base_name = os.path.basename(target_json).replace('_metadata.json', '')
         clips = data.get('shorts', [])
         for i, clip in enumerate(clips):
             if not clip.get('video_url'):

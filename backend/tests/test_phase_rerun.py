@@ -310,3 +310,55 @@ def test_rerun_enqueues_with_from_phase_and_env_overrides(tmp_path: Path, monkey
         assert len(enqueued) == 2
     finally:
         state_jobs.clear()
+
+
+def test_pick_metadata_json_prefers_non_empty_shorts_and_recovers_clips(tmp_path: Path, monkeypatch):
+    from routers import jobs as jobs_mod
+
+    job_id = "job-multi-meta-recover"
+    job_dir = tmp_path / job_id
+    job_dir.mkdir()
+
+    # Secondary empty metadata (e.g. source_metadata.json) alongside real metadata with shorts
+    _write_json(job_dir / "source_metadata.json", {"source_video": "source.mp4", "shorts": []})
+    _write_json(
+        job_dir / "Podcast_Talk_metadata.json",
+        {
+            "source_video": "Podcast_Talk.mp4",
+            "shorts": [
+                {"start": 10.0, "end": 75.0, "video_title_for_youtube_short": "Clip 1"},
+                {"start": 100.0, "end": 170.0, "video_title_for_youtube_short": "Clip 2"},
+            ],
+        },
+    )
+    _write_bytes(job_dir / "subtitled_999_Podcast_Talk_clip_1.mp4")
+    _write_bytes(job_dir / "subtitled_999_Podcast_Talk_clip_2.mp4")
+
+    picked_path, picked_data = jobs_mod._pick_metadata_json(str(job_dir))
+    assert picked_path is not None
+    assert Path(picked_path).name == "Podcast_Talk_metadata.json"
+    assert len(picked_data["shorts"]) == 2
+
+    # Also test fallback when only source_metadata.json (empty shorts) + agent_clips_override.json exist
+    job2_dir = tmp_path / "job-override-fallback"
+    job2_dir.mkdir()
+    _write_json(job2_dir / "source_metadata.json", {"source_video": "source.mp4", "shorts": []})
+    _write_json(
+        job2_dir / "agent_clips_override.json",
+        {"shorts": [{"start": 5.0, "end": 65.0, "title": "Curated 1"}]},
+    )
+    _write_bytes(job2_dir / "subtitled_123_Real_Title_clip_1.mp4")
+    p2, d2 = jobs_mod._pick_metadata_json(str(job2_dir))
+    assert p2 is not None and len(d2["shorts"]) == 1
+    assert jobs_mod._canonical_clip_file(str(job2_dir), "source", 0) == "subtitled_123_Real_Title_clip_1.mp4"
+
+    # End-to-end _recover_jobs_from_disk() populates clips instead of []
+    monkeypatch.setattr(jobs_mod, "OUTPUT_DIR", str(tmp_path))
+    state_jobs.clear()
+    try:
+        jobs_mod._recover_jobs_from_disk()
+        assert job_id in state_jobs
+        assert len(state_jobs[job_id]["result"]["clips"]) == 2
+        assert state_jobs[job_id]["result"]["clips"][0]["video_url"].endswith("subtitled_999_Podcast_Talk_clip_1.mp4")
+    finally:
+        state_jobs.clear()
