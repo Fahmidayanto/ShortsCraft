@@ -2718,12 +2718,22 @@ if __name__ == '__main__':
                                     deliver_path, clip['auto_hook'] = hooked
 
                 print(f"\n🎬 Rendering clip {i+1} with Remotion...")
+                raw_cues = clip.get("motion_cues")
+                synced_cues = raw_cues
+                if raw_cues:
+                    try:
+                        from hooks import agent_hook
+                        synced_cues = agent_hook.snap_motion_cues_to_transcript(
+                            raw_cues, transcript, start, end)
+                    except Exception as _sync_err:
+                        print(f"⚠️ [motion-sync] snap failed, keeping curated offsets: {_sync_err}",
+                              flush=True)
                 captioned = auto_caption_clip(
                     deliver_path, transcript, start, end,
                     split_ranges=_layouts.split_ranges(clip['layout_ranges']),
                     side_punch_ranges=_layouts.side_punch_zones(clip['layout_ranges']),
                     hook_config=hook_config,
-                    motion_cues=clip.get('motion_cues'))
+                    motion_cues=synced_cues)
                 print(f"   ✅ Clip {i+1} ready: {clip_final_path}")
                 print(f"CLIP_READY {i} {os.path.basename(captioned or deliver_path)}")
                 return True

@@ -65,6 +65,7 @@ const motionCueSchema = z.object({
   mode: z.string().optional(),
   start_offset: z.number(),
   duration: z.number(),
+  anchor_phrase: z.string().optional(),
   theme: z.string().optional(),
   data: z.record(z.string(), z.any()).optional(),
 });

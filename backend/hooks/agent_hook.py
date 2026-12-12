@@ -6,6 +6,7 @@ Supports both local filesystem curation and remote Colab HTTPS bridge with auto-
 import json
 import math
 import os
+import re
 import sys
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -108,7 +109,7 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
             continue
 
         mode = str(raw.get("mode") or "cutaway")
-        accepted.append({
+        cue = {
             "id": str(raw.get("id") or f"cue_{len(accepted) + 1}"),
             "template": template,
             "mode": mode if mode in MOTION_MODES else "cutaway",
@@ -116,9 +117,197 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
             "duration": round(duration, 3),
             "theme": str(raw.get("theme") or "editorial_dark"),
             "data": _motion_data(raw.get("data")),
-        })
+        }
+        anchor = str(raw.get("anchor_phrase") or "").strip()[:80]
+        if anchor:
+            cue["anchor_phrase"] = anchor
+        accepted.append(cue)
 
     return accepted
+
+
+_WORD_TOKEN_RE = re.compile(r"[^a-z0-9$%]+")
+
+
+def _normalize_word(token: Any) -> str:
+    return _WORD_TOKEN_RE.sub("", str(token or "").lower())
+
+
+def _transcript_words(transcript: Any, clip_start: float, clip_end: float) -> List[Tuple[str, float]]:
+    """Word-level (token, start) pairs inside the clip window.
+
+    Segments without word timestamps are interpolated linearly, which is still
+    far more precise than the segment start the Phase 3 agent can only see.
+    """
+    words: List[Tuple[str, float]] = []
+    if not isinstance(transcript, dict):
+        return words
+
+    segments = transcript.get("segments")
+    if not isinstance(segments, list):
+        return words
+
+    window_start = clip_start - 0.5
+    window_end = clip_end + 0.5
+
+    for segment in segments:
+        if not isinstance(segment, dict):
+            continue
+        try:
+            seg_start = float(segment.get("start"))
+            seg_end = float(segment.get("end"))
+        except (TypeError, ValueError):
+            continue
+        if seg_end < window_start or seg_start > window_end:
+            continue
+
+        raw_words = segment.get("words")
+        if isinstance(raw_words, list) and raw_words:
+            for item in raw_words:
+                if not isinstance(item, dict):
+                    continue
+                token = item.get("word") or item.get("text")
+                try:
+                    word_start = float(item.get("start"))
+                except (TypeError, ValueError):
+                    continue
+                if word_start < window_start or word_start > window_end:
+                    continue
+                normalized = _normalize_word(token)
+                if normalized:
+                    words.append((normalized, word_start))
+            continue
+
+        tokens = [token for token in str(segment.get("text") or "").split() if token.strip()]
+        if not tokens:
+            continue
+        span = max(0.0, seg_end - seg_start)
+        for index, token in enumerate(tokens):
+            word_start = seg_start + span * (index / len(tokens))
+            if word_start < window_start or word_start > window_end:
+                continue
+            normalized = _normalize_word(token)
+            if normalized:
+                words.append((normalized, word_start))
+
+    words.sort(key=lambda item: item[1])
+    return words
+
+
+def _subsequence_match(window: List[str], needle: List[str]) -> Tuple[int, int]:
+    """Greedy in-order match; returns (matched count, index of first match)."""
+    matched = 0
+    first_index = -1
+    for offset, token in enumerate(window):
+        if matched < len(needle) and token == needle[matched]:
+            if first_index < 0:
+                first_index = offset
+            matched += 1
+    return matched, first_index
+
+
+def _find_anchor_start(
+    tokens: List[str],
+    haystack: List[Tuple[str, float]],
+    needle: List[str],
+    original_offset: float,
+    clip_start: float,
+) -> Optional[float]:
+    """Exact contiguous match first, then a fuzzy window match."""
+    best_exact: Optional[Tuple[float, float]] = None
+    for index in range(0, len(tokens) - len(needle) + 1):
+        if tokens[index:index + len(needle)] == needle:
+            candidate = haystack[index][1]
+            distance = abs((candidate - clip_start) - original_offset)
+            if best_exact is None or distance < best_exact[0]:
+                best_exact = (distance, candidate)
+    if best_exact is not None:
+        return best_exact[1]
+
+    if len(needle) < 2:
+        return None
+
+    window_size = len(needle) + 2
+    best_fuzzy: Optional[Tuple[float, float, float]] = None
+    # The window may run past the end of the clip, so a phrase in the last
+    # words still gets scanned.
+    for index in range(0, max(1, len(tokens) - len(needle) + 1)):
+        matched, first_index = _subsequence_match(tokens[index:index + window_size], needle)
+        if matched < 2 or first_index < 0:
+            continue
+        score = matched / len(needle)
+        if score < 0.6:
+            continue
+        candidate = haystack[index + first_index][1]
+        distance = abs((candidate - clip_start) - original_offset)
+        if (
+            best_fuzzy is None
+            or score > best_fuzzy[0]
+            or (score == best_fuzzy[0] and distance < best_fuzzy[1])
+        ):
+            best_fuzzy = (score, distance, candidate)
+    if best_fuzzy is None:
+        return None
+    return best_fuzzy[2]
+
+
+def snap_motion_cues_to_transcript(
+    cues: Any,
+    transcript: Optional[Dict[str, Any]],
+    clip_start: float,
+    clip_end: float,
+    lead_in: float = 0.15,
+) -> List[Dict[str, Any]]:
+    """Move every cue to the exact moment its anchor phrase is spoken.
+
+    A missed anchor keeps the curated offset, so a cue is never lost because
+    the phrase was not found.
+    """
+    if not isinstance(cues, list) or not cues:
+        return []
+
+    try:
+        clip_start = float(clip_start)
+        clip_end = float(clip_end)
+    except (TypeError, ValueError):
+        return sanitize_motion_cues(cues)
+
+    clip_duration = max(0.0, clip_end - clip_start)
+    cleaned = sanitize_motion_cues(cues, clip_duration=clip_duration)
+    if not cleaned:
+        return []
+
+    haystack = _transcript_words(transcript, clip_start, clip_end)
+    if not haystack:
+        return cleaned
+
+    tokens = [token for token, _ in haystack]
+    updated: List[Dict[str, Any]] = []
+
+    for cue in cleaned:
+        anchor = str(cue.get("anchor_phrase") or "").strip()
+        needle = [token for token in (_normalize_word(word) for word in anchor.split()) if token]
+        if not anchor or not needle:
+            updated.append(cue)
+            continue
+
+        old_offset = float(cue.get("start_offset") or 0.0)
+        match_start = _find_anchor_start(tokens, haystack, needle, old_offset, clip_start)
+        if match_start is None:
+            updated.append(cue)
+            continue
+
+        new_offset = round(max(MOTION_CUE_MIN_START, match_start - clip_start - lead_in), 3)
+        print(
+            f"🎯 [motion-sync] {cue.get('id')} snapped {old_offset}s -> {new_offset}s "
+            f"(anchor={anchor!r})",
+            flush=True,
+        )
+        snapped = dict(cue)
+        snapped["start_offset"] = new_offset
+        updated.append(snapped)
+
+    return sanitize_motion_cues(updated, clip_duration=clip_duration)
 
 
 def _latest_hook_file() -> str:

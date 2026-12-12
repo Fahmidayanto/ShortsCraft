@@ -92,6 +92,105 @@ class SubmitAgentClipsTests(unittest.TestCase):
             self.assertEqual(cues[0]["template"], "stat_compare")
 
 
+class AnchorSnapTests(unittest.TestCase):
+    """anchor_phrase moves a cue onto the exact second the phrase is spoken."""
+
+    @staticmethod
+    def _transcript(words, start=0.0, end=120.0, with_words=True):
+        segment = {"start": start, "end": end, "text": " ".join(token for token, _ in words)}
+        if with_words:
+            segment["words"] = [
+                {"word": token, "start": at, "end": at + 0.25} for token, at in words
+            ]
+        return {"segments": [segment]}
+
+    def test_snap_exact_anchor_phrase_updates_start_offset(self):
+        transcript = {
+            "segments": [{
+                "start": 2804.9, "end": 2900.0,
+                "text": "jadi diskonnya jadi 750 persen",
+                "words": [
+                    {"word": "jadi", "start": 2864.4, "end": 2864.8},
+                    {"word": "diskonnya", "start": 2865.2, "end": 2865.6},
+                    {"word": "jadi", "start": 2865.6, "end": 2865.9},
+                    {"word": "750", "start": 2866.0, "end": 2866.4},
+                    {"word": "persen", "start": 2866.5, "end": 2867.0},
+                ],
+            }]
+        }
+        cues = [dict(_cue(), anchor_phrase="diskonnya jadi 750", start_offset=54.0)]
+        snapped = agent_hook.snap_motion_cues_to_transcript(cues, transcript, 2804.9, 2900.0)
+        self.assertEqual(len(snapped), 1)
+        self.assertAlmostEqual(snapped[0]["start_offset"], 60.15, places=3)
+        self.assertEqual(snapped[0]["anchor_phrase"], "diskonnya jadi 750")
+
+    def test_snap_ignores_case_and_punctuation(self):
+        transcript = self._transcript([("beli", 10.0), ("twitter.", 10.4), ("sekarang", 10.9)])
+        cues = [dict(_cue(), anchor_phrase="Beli Twitter!", start_offset=12.0)]
+        snapped = agent_hook.snap_motion_cues_to_transcript(cues, transcript, 0.0, 60.0)
+        self.assertAlmostEqual(snapped[0]["start_offset"], 9.85, places=3)
+
+    def test_snap_fuzzy_match_and_nearest_disambiguation(self):
+        transcript = self._transcript([
+            ("harga", 10.0), ("beli", 10.4), ("twitter", 10.9),
+            ("harga", 40.0), ("beli", 40.4), ("twitter", 40.9),
+        ])
+
+        # Same phrase twice: the occurrence nearest the curated offset wins.
+        nearest = agent_hook.snap_motion_cues_to_transcript(
+            [dict(_cue(), anchor_phrase="harga beli twitter", start_offset=38.0)],
+            transcript, 0.0, 60.0)
+        self.assertAlmostEqual(nearest[0]["start_offset"], 39.85, places=3)
+
+        # One word off: fuzzy window match still finds the phrase.
+        fuzzy = agent_hook.snap_motion_cues_to_transcript(
+            [dict(_cue(), anchor_phrase="harga beli face", start_offset=12.0)],
+            transcript, 0.0, 60.0)
+        self.assertAlmostEqual(fuzzy[0]["start_offset"], 9.85, places=3)
+
+    def test_snap_fuzzy_window_covers_the_tail_of_the_clip(self):
+        transcript = self._transcript([("harga", 10.0), ("beli", 10.4), ("twitter", 10.9)])
+        snapped = agent_hook.snap_motion_cues_to_transcript(
+            [dict(_cue(), anchor_phrase="harga beli face", start_offset=20.0)],
+            transcript, 0.0, 60.0)
+        self.assertAlmostEqual(snapped[0]["start_offset"], 9.85, places=3)
+
+    def test_snap_falls_back_cleanly_when_unmatched_or_missing_words(self):
+        transcript = self._transcript([("harga", 10.0), ("naik", 10.5)])
+
+        without_anchor = agent_hook.snap_motion_cues_to_transcript(
+            [dict(_cue(), start_offset=20.0)], transcript, 0.0, 60.0)
+        self.assertAlmostEqual(without_anchor[0]["start_offset"], 20.0, places=3)
+
+        unmatched = agent_hook.snap_motion_cues_to_transcript(
+            [dict(_cue(), anchor_phrase="tidak ada", start_offset=20.0)], transcript, 0.0, 60.0)
+        self.assertAlmostEqual(unmatched[0]["start_offset"], 20.0, places=3)
+
+        # Segments without word timestamps are interpolated, not dropped.
+        interpolated = agent_hook.snap_motion_cues_to_transcript(
+            [dict(_cue(), anchor_phrase="beta", start_offset=20.0)],
+            self._transcript([("alpha", 10.0), ("beta", 10.6667), ("gamma", 11.3333)],
+                             start=10.0, end=12.0, with_words=False),
+            0.0, 60.0)
+        self.assertAlmostEqual(interpolated[0]["start_offset"], 10.517, places=3)
+
+    def test_snap_preserves_guardrails_and_anti_overlap(self):
+        transcript = self._transcript([("harga", 10.0), ("naik", 10.5)])
+
+        # Two cues snapping onto the same moment collide: one is dropped.
+        collided = agent_hook.snap_motion_cues_to_transcript([
+            dict(_cue(), id="a", anchor_phrase="harga", start_offset=8.0),
+            dict(_cue(), id="b", anchor_phrase="harga", start_offset=30.0),
+        ], transcript, 0.0, 60.0)
+        self.assertEqual(len(collided), 1)
+
+        # A cue that lands before the minimum start is clamped, not dropped.
+        early = agent_hook.snap_motion_cues_to_transcript(
+            [dict(_cue(), anchor_phrase="harga", start_offset=5.0)],
+            self._transcript([("harga", 1.0)]), 0.0, 60.0)
+        self.assertAlmostEqual(early[0]["start_offset"], agent_hook.MOTION_CUE_MIN_START, places=3)
+
+
 class RenderPayloadTests(unittest.TestCase):
     """The render service only receives cues when motion graphics is enabled."""
 

@@ -258,6 +258,7 @@ Agent Phase 3 (Antigravity Mode 2) menulis `motion_cues` per klip di `agent_clip
       "mode": "cutaway",
       "start_offset": 8.4,
       "duration": 4.0,
+      "anchor_phrase": "diskonnya jadi 750",
       "theme": "editorial_dark",
       "data": {
         "kicker": "PORTFOLIO RETURN 2026",
@@ -272,3 +273,5 @@ Agent Phase 3 (Antigravity Mode 2) menulis `motion_cues` per klip di `agent_clip
 ```
 
 Kunci `data` per template: `stat_compare` (kicker, left/right_label, left/right_value, left/right_tone, stamp, footnote) · `checklist_steps` (heading, items[]) · `kinetic_punch` (headline, subline) · `quote_callout` (value, context). Nilai di luar whitelist dibuang oleh sanitiser, bukan diedit diam-diam.
+
+> **Sinkronisasi presisi:** sertakan `anchor_phrase` (2–5 kata yang persis diucapkan) agar backend menggeser `start_offset` ke detik kata itu (+/- 0.15 detik) — lihat `docs/BANG_MOTION_ANCHOR_SYNC_OPTIMIZATION.md`. Tanpa anchor, offset hasil kurasi dipakai apa adanya.
