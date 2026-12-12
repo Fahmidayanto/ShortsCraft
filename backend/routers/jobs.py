@@ -16,7 +16,7 @@ import functools
 import asyncio
 import signal
 import socket
-from urllib.parse import quote as _url_quote
+from urllib.parse import quote as _url_quote, unquote as _url_unquote
 from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, Optional, List
 
@@ -3392,9 +3392,12 @@ async def download_all_clips(
         if i < len(mem_clips):
             url = (mem_clips[i] or {}).get('video_url')
         url = url or clip.get('video_url')
-        filename = (os.path.basename(url.split('/')[-1]) if url
-                    else _canonical_clip_file(output_dir, base_name, i))
-        path = os.path.join(output_dir, filename)
+        raw_seg = url.split('?', 1)[0].split('/')[-1] if url else None
+        filename = os.path.basename(_url_unquote(raw_seg)) if raw_seg else None
+        path = os.path.join(output_dir, filename) if filename else ""
+        if not (filename and os.path.exists(path)):
+            filename = _canonical_clip_file(output_dir, base_name, i)
+            path = os.path.join(output_dir, filename) if filename else ""
         if filename and os.path.exists(path):
             files.append((i, path))
 

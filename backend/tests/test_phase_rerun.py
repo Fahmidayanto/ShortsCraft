@@ -362,3 +362,44 @@ def test_pick_metadata_json_prefers_non_empty_shorts_and_recovers_clips(tmp_path
         assert state_jobs[job_id]["result"]["clips"][0]["video_url"].endswith("subtitled_999_Podcast_Talk_clip_1.mp4")
     finally:
         state_jobs.clear()
+
+
+def test_download_all_clips_handles_url_encoded_filenames(tmp_path: Path, monkeypatch):
+    import io
+    import zipfile
+    from routers import jobs as jobs_mod
+
+    app = FastAPI()
+    app.include_router(jobs_router)
+
+    job_id = "job-zip-encoded"
+    job_dir = tmp_path / job_id
+    job_dir.mkdir()
+
+    clip_name = "subtitled_123_Bitcoin 40K, Harus Ngapain #1_clip_1.mp4"
+    _write_bytes(job_dir / clip_name, b"fake-mp4-data")
+    _write_json(
+        job_dir / "Bitcoin 40K, Harus Ngapain #1_metadata.json",
+        {
+            "source_video": "Bitcoin 40K, Harus Ngapain #1.mp4",
+            "shorts": [
+                {
+                    "start": 0.0,
+                    "end": 60.0,
+                    "video_url": jobs_mod._clip_video_url(job_id, clip_name) + "?v=99",
+                }
+            ],
+        },
+    )
+
+    monkeypatch.setattr(jobs_mod, "OUTPUT_DIR", str(tmp_path))
+    state_jobs.clear()
+    try:
+        res = _request(app, "GET", f"/api/jobs/{job_id}/download-all")
+        assert res.status_code == 200
+        with zipfile.ZipFile(io.BytesIO(res.content), "r") as zf:
+            names = zf.namelist()
+            assert len(names) == 1
+            assert clip_name in names[0]
+    finally:
+        state_jobs.clear()
