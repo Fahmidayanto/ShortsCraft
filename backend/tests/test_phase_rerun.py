@@ -401,5 +401,13 @@ def test_download_all_clips_handles_url_encoded_filenames(tmp_path: Path, monkey
             names = zf.namelist()
             assert len(names) == 1
             assert clip_name in names[0]
+
+        # Also verify individual MP4 attachment download endpoint
+        res_single = _request(app, "GET", f"/api/jobs/{job_id}/clips/0/download")
+        assert res_single.status_code == 200
+        assert res_single.headers.get("content-type", "").startswith("video/mp4")
+        cd = res_single.headers.get("content-disposition", "")
+        assert "attachment" in cd.lower() and ".mp4" in cd.lower()
+        assert res_single.content == b"fake-mp4-data"
     finally:
         state_jobs.clear()

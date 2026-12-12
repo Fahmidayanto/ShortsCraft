@@ -3367,6 +3367,59 @@ async def get_source_video(
     return FileResponse(source_path, media_type="video/mp4")
 
 
+@router.get("/api/jobs/{job_id}/clips/{clip_index}/download")
+async def download_single_clip(
+    job_id: str,
+    clip_index: int,
+    request: Request,
+    job_guard: JobOwnerGuard = Depends(get_current_job_owner),
+):
+    """Stream one clip as an MP4 file attachment (Content-Disposition: attachment)."""
+    await _ensure_job_files(job_id, request)
+    if job_id in jobs:
+        await _resolve_guard(request, job_guard)(jobs[job_id])
+
+    output_dir = os.path.join(OUTPUT_DIR, job_id)
+    target_json, data = _pick_metadata_json(output_dir)
+    if not target_json:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    shorts = data.get("shorts") or []
+    if clip_index < 0 or clip_index >= len(shorts):
+        raise HTTPException(status_code=404, detail="Clip not found")
+
+    base_name = os.path.basename(target_json).replace("_metadata.json", "")
+    mem_clips = ((jobs.get(job_id) or {}).get("result") or {}).get("clips") or []
+    clip = shorts[clip_index]
+
+    url = None
+    if clip_index < len(mem_clips):
+        url = (mem_clips[clip_index] or {}).get("video_url")
+    url = url or clip.get("video_url")
+    raw_seg = url.split("?", 1)[0].split("/")[-1] if url else None
+    filename = os.path.basename(_url_unquote(raw_seg)) if raw_seg else None
+    path = os.path.join(output_dir, filename) if filename else ""
+    if not (filename and os.path.exists(path)):
+        filename = _canonical_clip_file(output_dir, base_name, clip_index)
+        path = os.path.join(output_dir, filename) if filename else ""
+    if not (filename and os.path.exists(path)):
+        raise HTTPException(status_code=404, detail="Clip file not found on disk")
+
+    raw_title = (
+        clip.get("video_title_for_youtube_short")
+        or clip.get("title")
+        or f"clip_{clip_index + 1}"
+    )
+    safe_slug = re.sub(r"[^A-Za-z0-9]+", "_", str(raw_title)).strip("_")[:55]
+    download_name = f"clip_{clip_index + 1:02d}_{safe_slug}.mp4" if safe_slug else f"clip_{clip_index + 1:02d}.mp4"
+
+    return FileResponse(
+        path,
+        media_type="video/mp4",
+        filename=download_name,
+    )
+
+
 @router.get("/api/jobs/{job_id}/download-all")
 async def download_all_clips(
     job_id: str,

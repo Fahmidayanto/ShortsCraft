@@ -3,7 +3,8 @@ import {
   Archive, Calendar, Check, CheckSquare, ChevronRight, Clock3, Download, Film, Filter, FolderOpen, Grid2X2,
   Layers3, List, Loader2, Play, Plus, Scissors, Search, Sparkles, X,
 } from 'lucide-react';
-import { apiJson, apiFetch } from '../../lib/api';
+import { apiJson, apiFetch, getToken } from '../../lib/api';
+import { useAuth } from '../../contexts/AuthContext';
 import { getApiUrl } from '../../config';
 import CustomSelect from '../ui/CustomSelect';
 import ScheduleWeekModal from '../modals/ScheduleWeekModal';
@@ -176,6 +177,7 @@ export default function HistoryTab({
   onConnectSocials,
   onOpenCalendar,
 }) {
+  const { authEnabled } = useAuth() || {};
   const [videos, setVideos] = useState(() => (Array.isArray(initialVideos) && initialVideos.length > 0 ? initialVideos : null));
   const [projects, setProjects] = useState({});
   const [reopening, setReopening] = useState(null);
@@ -394,57 +396,41 @@ export default function HistoryTab({
     setDownloadingBulk(true);
     const clipsToDownload = filteredClips.filter((v) => selectedClipIds.has(v.id));
 
-    // If all clips in this project or view are selected, download the complete ZIP package from backend!
-    const isAllClips = selectedProject && (
-      selectedClipIds.size === selectedProject.videos.length ||
-      selectedClipIds.size === filteredClips.length
-    );
-
-    if (isAllClips && selectedProject.jobId) {
-      setBulkNotice(`Preparing ZIP bundle (${selectedClipIds.size} clips)…`);
+    // Download each selected clip directly as an individual MP4 (no ZIP) with staggered delay
+    const needsAuth = Boolean(authEnabled && getToken());
+    setBulkNotice(`Downloading ${clipsToDownload.length} MP4 clips…`);
+    for (let i = 0; i < clipsToDownload.length; i++) {
+      const clip = clipsToDownload[i];
+      setBulkNotice(`Starting clip ${i + 1} of ${clipsToDownload.length}…`);
       try {
-        const res = await apiFetch(`/api/jobs/${selectedProject.jobId}/download-all`);
-        if (res.ok) {
-          const blob = await res.blob();
-          const blobUrl = URL.createObjectURL(blob);
+        const clipJobId = clip.job_id || selectedProject?.jobId;
+        const clipIdx = typeof clip.clip_index === 'number' ? clip.clip_index : i;
+        const safeClipName = (clip.title || `clip_${i + 1}`).slice(0, 45).replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '');
+        const mp4Name = `${safeClipName || `clip_${i + 1}`}.mp4`;
+
+        if (!needsAuth && clipJobId) {
           const a = document.createElement('a');
-          a.href = blobUrl;
-          const safeTitle = (selectedProject.title || 'clips').slice(0, 30).replace(/[^a-z0-9]/gi, '_');
-          a.download = `shortscraft_${safeTitle}.zip`;
+          a.href = getApiUrl(`/api/jobs/${encodeURIComponent(clipJobId)}/clips/${clipIdx}/download`);
+          a.download = mp4Name;
+          a.rel = 'noopener noreferrer';
           document.body.appendChild(a);
           a.click();
           a.remove();
-          setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-          setBulkNotice(`Downloaded ZIP bundle (${selectedClipIds.size} clips)!`);
-          setTimeout(() => setBulkNotice(''), 3500);
-          setDownloadingBulk(false);
-          return;
-        }
-      } catch (err) {
-        console.warn('ZIP download failed, falling back to individual clip downloads:', err);
-      }
-    }
-
-    // Individual / subset downloads via blob with staggered delay so browser doesn't block them
-    setBulkNotice(`Downloading ${clipsToDownload.length} clips…`);
-    for (let i = 0; i < clipsToDownload.length; i++) {
-      const clip = clipsToDownload[i];
-      setBulkNotice(`Downloading clip ${i + 1} of ${clipsToDownload.length}…`);
-      try {
-        const fileUrl = getApiUrl(clip.download_url || clip.view_url);
-        if (fileUrl) {
-          const res = await fetch(fileUrl);
-          if (res.ok) {
-            const blob = await res.blob();
-            const blobUrl = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = blobUrl;
-            const safeClipName = (clip.title || `clip_${i + 1}`).slice(0, 40).replace(/[^a-z0-9]/gi, '_');
-            a.download = `${safeClipName}.mp4`;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+        } else {
+          const fileUrl = getApiUrl(clip.download_url || clip.view_url);
+          if (fileUrl) {
+            const res = await fetch(fileUrl);
+            if (res.ok) {
+              const blob = await res.blob();
+              const blobUrl = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = blobUrl;
+              a.download = mp4Name;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+            }
           }
         }
       } catch (e) {

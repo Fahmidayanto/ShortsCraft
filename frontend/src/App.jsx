@@ -37,7 +37,7 @@ import Modal from './components/ui/Modal';
 import CustomSelect from './components/ui/CustomSelect';
 import PageTransition from './components/ui/PageTransition';
 import { useAuth } from './contexts/AuthContext';
-import { apiFetch, apiJson, QuotaError } from './lib/api';
+import { apiFetch, apiJson, getToken, QuotaError } from './lib/api';
 import { rerunJobPhase } from './services/jobsService';
 import { track } from './lib/analytics';
 import { getApiUrl } from './config';
@@ -640,19 +640,46 @@ function App() {
 
   const handleDownloadAll = async () => {
     if (!jobId) return;
+    const clips = Array.isArray(results?.clips) ? results.clips : [];
+    if (!clips.length) return;
+
+    const needsAuth = Boolean(authEnabled && getToken());
     setDownloadingAll(true);
     try {
-      const res = await apiFetch(`/api/jobs/${jobId}/download-all`);
-      if (!res.ok) throw new Error(await res.text());
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `shortscraft_clips_${(jobId || '').slice(0, 8)}.zip`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      for (let i = 0; i < clips.length; i++) {
+        const clip = clips[i];
+        const rawTitle = clip?.video_title_for_youtube_short || clip?.title || `clip_${i + 1}`;
+        const safeSlug = String(rawTitle).replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '').slice(0, 55);
+        const filename = safeSlug ? `clip_${String(i + 1).padStart(2, '0')}_${safeSlug}.mp4` : `clip_${String(i + 1).padStart(2, '0')}.mp4`;
+        const downloadPath = `/api/jobs/${encodeURIComponent(jobId)}/clips/${i}/download`;
+
+        if (!needsAuth) {
+          // Direct native MP4 attachment download (Content-Disposition: attachment) — zero RAM buffering, no ZIP
+          const a = document.createElement('a');
+          a.href = getApiUrl(downloadPath);
+          a.download = filename;
+          a.rel = 'noopener noreferrer';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        } else {
+          const res = await apiFetch(downloadPath);
+          if (!res.ok) throw new Error(await res.text());
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        if (i < clips.length - 1) {
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+      }
     } catch (e) {
       alert(`Download failed: ${e.message}`);
     } finally {
