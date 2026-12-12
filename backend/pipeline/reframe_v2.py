@@ -243,10 +243,12 @@ def general_filtergraph(out_w, out_h, content_h=None, orig_w=None, orig_h=None):
     if orig_w and orig_h:
         fg_h = max(fg_h, full_width_content_height(orig_w, orig_h, out_w))
     fg_h += fg_h % 2
+    blur_w = max(64, (out_w // 4) & ~1)
+    blur_h = max(64, (out_h // 4) & ~1)
     return (
         f"[0:v]split=2[bga][fga];"
-        f"[bga]scale=-2:{out_h},crop=w=min(iw\\,{out_w}):h={out_h},"
-        f"scale={out_w}:{out_h},gblur=sigma=12[bg];"
+        f"[bga]scale=-2:{blur_h},crop=w=min(iw\\,{blur_w}):h={blur_h},"
+        f"scale={blur_w}:{blur_h},gblur=sigma=3,scale={out_w}:{out_h}[bg];"
         # Scale by HEIGHT, then trim any overflow to the output width. crop
         # centres by default, and min() makes it a no-op when the scaled source
         # is already narrower than the frame (portrait/square sources).
