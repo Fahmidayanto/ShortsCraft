@@ -6,6 +6,7 @@ import {
   escapeHtml,
   MOTION_TEMPLATE_IDS,
   MOTION_THEMES,
+  punchFontSizePx,
   punchWords,
   resolveMotionTheme,
   sanitizeMotionCues,
@@ -505,4 +506,64 @@ test("a name strap always renders over the speaker", () => {
   assert.ok(html.includes("strap-sub"));
   assert.ok(html.includes("strap-tag"));
   assert.ok(html.includes("Rani"));
+});
+
+test("the punch headline shrinks as the sentence grows", () => {
+  assert.equal(punchFontSizePx(["FOKUS"]), 164);
+  assert.equal(punchFontSizePx(["Harga", "diskon"]), 164);
+  assert.equal(punchFontSizePx(["Harga", "diskon", "naik"]), 136);
+  assert.equal(punchFontSizePx(["Harga", "diskon", "naik", "jadi"]), 112);
+  assert.equal(punchFontSizePx(["TANPA", "JAKETMU", "KAMU", "SIAPA?"]), 112);
+  assert.equal(punchFontSizePx(["x".repeat(40)]), 92);
+});
+
+test("a long sentence of many short words still drops to the small face", () => {
+  const sentence = ["TANPA", "JAKETMU", "KAMU", "BISA", "APAKAH", "INI", "GILA?"];
+  assert.ok(sentence.join(" ").length > 32);
+  assert.equal(punchFontSizePx(sentence), 92);
+  // The same sentence with the words cut down lands one step higher.
+  assert.equal(punchFontSizePx(sentence.slice(0, 4)), 112);
+});
+
+test("the punch headline uses the balanced display face", () => {
+  const html = buildMotionCueHtml(
+    cue({ template: "kinetic_punch", data: { headline: "TANPA JAKETMU KAMU SIAPA?" } }),
+    { gsapSource: GSAP_STUB }
+  );
+
+  assert.ok(/\.punch\{[^}]*font-family:'Space Grotesk'/.test(html));
+  assert.ok(!/\.punch\{[^}]*Syne/.test(html));
+  assert.ok(html.includes("--punch-size:112px"));
+});
+
+test("the key word carries the accent colour, not an underline", () => {
+  const html = buildMotionCueHtml(
+    cue({
+      template: "kinetic_punch",
+      data: { headline: "Harga diskon naik", accent_word: "diskon" },
+    }),
+    { gsapSource: GSAP_STUB }
+  );
+
+  assert.ok(html.includes(".punch .word-in.is-accent{color:var(--accent)}"));
+  assert.ok(!html.includes("text-decoration:underline"));
+});
+
+test("the context line also accepts a kicker", () => {
+  const kicker = buildMotionCueHtml(
+    cue({ template: "kinetic_punch", data: { headline: "FOKUS", kicker: "KONTAK EKONOMI" } }),
+    { gsapSource: GSAP_STUB }
+  );
+  assert.ok(kicker.includes('<div class="punch-context">KONTAK EKONOMI</div>'));
+
+  // A subline wins over a kicker, so the cue never shows two context lines.
+  const both = buildMotionCueHtml(
+    cue({
+      template: "kinetic_punch",
+      data: { headline: "FOKUS", subline: "Satu hal", kicker: "diabaikan" },
+    }),
+    { gsapSource: GSAP_STUB }
+  );
+  assert.ok(both.includes('<div class="punch-context">Satu hal</div>'));
+  assert.ok(!both.includes("diabaikan"));
 });

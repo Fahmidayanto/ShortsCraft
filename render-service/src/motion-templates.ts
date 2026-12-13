@@ -311,6 +311,22 @@ export function punchWords(data: Record<string, unknown>): string[] {
     .filter((word) => word.length > 0);
 }
 
+/**
+ * The display size a punch headline gets. A long sentence needs a smaller
+ * face, otherwise the headline grows into four tall lines and crowds the
+ * stage. The ladder is deterministic, so a cue renders the same every run.
+ * Character count decides the floor first: a long sentence drops to 92px
+ * even when it is made of many short words.
+ */
+export function punchFontSizePx(words: string[]): number {
+  const count = Math.max(0, words.length);
+  const chars = words.join(" ").trim().length;
+  if (chars > 32) return 92;
+  if (count <= 2 && chars <= 12) return 164;
+  if (count === 3 || chars <= 20) return 136;
+  return 112;
+}
+
 /** Splits "-8%" into parts so the counter can roll the number while the affixes stay still. */
 function splitNumeric(raw: string): {
   prefix: string;
@@ -412,7 +428,7 @@ const STAT_COMPARE_CSS = `
 const CHECKLIST_CSS = `
 .card-head{display:flex;flex-direction:column;gap:18px;margin-bottom:34px}
 .rule{width:120px;height:8px;background:var(--accent)}
-.heading{font-family:'Syne',system-ui,sans-serif;font-weight:800;font-size:76px;line-height:.98;
+.heading{font-family:'Space Grotesk',system-ui,sans-serif;font-weight:700;font-size:76px;line-height:1.02;
   letter-spacing:-.02em}
 .rows{list-style:none;display:flex;flex-direction:column;gap:26px}
 .row{display:flex;align-items:flex-start;gap:26px;padding:26px 24px;
@@ -429,18 +445,20 @@ const PUNCH_CSS = `
 .punch-context{font-family:'JetBrains Mono',monospace;font-size:30px;letter-spacing:.16em;
   text-transform:uppercase;color:var(--ink-dim);max-width:860px;line-height:1.35}
 .punch-wrap{position:relative}
-.punch{position:relative;z-index:1;font-family:'Syne',system-ui,sans-serif;font-weight:800;font-size:168px;line-height:.9;
-  letter-spacing:-.03em;transform-style:preserve-3d}
+/* Space Grotesk keeps the letter rhythm even in Indonesian headlines, where
+   Syne's wide A tipped the line off balance. */
+.punch{position:relative;z-index:1;font-family:'Space Grotesk',system-ui,sans-serif;font-weight:700;
+  font-size:var(--punch-size,136px);line-height:1.02;letter-spacing:-.025em;transform-style:preserve-3d}
 /* Every word owns a mask, so it can rise into view on its own beat. */
 .punch .word{display:inline-block;overflow:hidden;vertical-align:bottom;
   padding:0 .04em .22em;margin:0 -.04em -.22em}
 .punch .word-in{display:inline-block}
-/* The sweeping marker owns the accent surface, so the key word carries the
-   accent as an underline: accent text would disappear behind the sweep. */
-.punch .word-in.is-accent{text-decoration:underline;text-decoration-color:var(--accent);
-  text-decoration-thickness:.08em;text-underline-offset:.14em}
+.punch .word-in.is-accent{color:var(--accent)}
+/* The sweep is an outline, not a fill: a filled accent block would swallow
+   the accent word that now carries the accent colour. */
 .marker{position:absolute;top:-18%;left:-45%;width:42%;height:136%;z-index:0;
-  background:var(--accent);transform:skewX(-14deg) rotate(-2.5deg)}
+  background:none;border:4px solid var(--accent);border-radius:12px;opacity:.85;
+  transform:skewX(-14deg) rotate(-2.5deg)}
 /* The rule sits between the context line and the headline, never across text. */
 .streak{display:block;width:240px;height:6px;flex:none;margin:0 auto;
   background:var(--accent);opacity:.85}
@@ -453,7 +471,7 @@ const SPEAKER_STRAP_CSS = `
 .strap-inner{display:flex;align-items:center;gap:28px;padding:26px 32px}
 .strap-rule{width:8px;align-self:stretch;flex:none;background:var(--accent)}
 .strap-main{display:flex;flex-direction:column;gap:10px;flex:1;min-width:0}
-.strap-title{font-family:'Syne',system-ui,sans-serif;font-weight:800;font-size:54px;line-height:1;
+.strap-title{font-family:'Space Grotesk',system-ui,sans-serif;font-weight:700;font-size:54px;line-height:1.02;
   letter-spacing:-.02em}
 .strap-sub{font-family:'JetBrains Mono',monospace;font-size:24px;letter-spacing:.10em;
   text-transform:uppercase;color:var(--ink-dim)}
@@ -530,7 +548,7 @@ const CAUSE_CSS = `
 .ce-block{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:46px 42px}
 .ce-label{font-family:'JetBrains Mono',monospace;font-size:24px;letter-spacing:.16em;
   text-transform:uppercase;color:var(--accent)}
-.ce-title{font-family:'Syne',system-ui,sans-serif;font-weight:800;font-size:60px;line-height:1.04;
+.ce-title{font-family:'Space Grotesk',system-ui,sans-serif;font-weight:700;font-size:60px;line-height:1.04;
   margin-top:16px;letter-spacing:-.02em}
 .ce-text{font-size:33px;line-height:1.32;color:var(--ink-dim);margin-top:14px}
 .ce-arrow{position:relative;height:112px;display:flex;align-items:center;justify-content:center}
@@ -688,7 +706,9 @@ function punchWordMarkup(data: Record<string, unknown>): string {
 }
 
 function punchMarkup(data: Record<string, unknown>): string {
-  const context = text(data, "subline", "");
+  const size = punchFontSizePx(punchWords(data));
+  // A cue may carry the context line as subline or as kicker.
+  const context = text(data, "subline", "") || text(data, "kicker", "");
   return `
     <div class="world"></div>
     <div class="camera">
@@ -697,7 +717,7 @@ function punchMarkup(data: Record<string, unknown>): string {
         <span class="streak"></span>
         <div class="punch-wrap">
           <span class="marker"></span>
-          <h1 class="punch">${punchWordMarkup(data)}</h1>
+          <h1 class="punch" style="--punch-size:${size}px">${punchWordMarkup(data)}</h1>
         </div>
       </div>
     </div>`;
