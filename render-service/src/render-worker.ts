@@ -9,6 +9,12 @@ import { renderJobs } from "./server.js";
 import { buildCueInputArgs, buildOverlayFiltergraph, type CueOverlay } from "./motion-ffmpeg.js";
 import { renderMotionCues } from "./motion-renderer.js";
 import { sanitizeMotionCues, type MotionCue } from "./motion-templates.js";
+import {
+  noteNvencFailure,
+  resolveFfmpegEncoderConfig,
+  shouldTryNvenc,
+  type FfmpegEncoderConfig,
+} from "./ffmpeg-encoder.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -54,7 +60,7 @@ async function compositePngOverlayWithFfmpeg(
   framesDir: string,
   fps: number,
   outputLocation: string,
-  nvencPreset: string,
+  encoder: FfmpegEncoderConfig,
   cueOverlays: CueOverlay[] = []
 ): Promise<"h264_nvenc" | "libx264"> {
   const { pattern, startNumber } = detectPngSequencePattern(framesDir);
@@ -71,39 +77,46 @@ async function compositePngOverlayWithFfmpeg(
   }
   const filter = buildOverlayFiltergraph(cueOverlays);
   commonInputs.push("-filter_complex", filter, "-map", "[v]", "-map", "0:a?");
-  const nvencArgs = [
-    ...commonInputs,
-    "-c:v", "h264_nvenc",
-    "-preset", nvencPreset,
-    "-rc", "vbr",
-    "-cq", "23",
-    "-b:v", "0",
-    "-pix_fmt", "yuv420p",
-    "-c:a", "copy",
-    "-movflags", "+faststart",
-    outputLocation,
-  ];
-  try {
-    await execFileAsync("ffmpeg", nvencArgs, { maxBuffer: 10 * 1024 * 1024 });
-    return "h264_nvenc";
-  } catch (nvencErr) {
-    console.warn(
-      `[render-worker] NVENC PNG overlay composite failed, falling back to libx264:`,
-      nvencErr instanceof Error ? nvencErr.message : String(nvencErr)
-    );
-    const x264Args = [
+  const nvencEnabled = shouldTryNvenc(process.env);
+  if (!nvencEnabled) {
+    console.log("[render-worker] NVENC skipped, PNG overlay encoded with libx264");
+  }
+  if (nvencEnabled) {
+    const nvencArgs = [
       ...commonInputs,
-      "-c:v", "libx264",
-      "-preset", "ultrafast",
-      "-crf", "20",
+      "-c:v", "h264_nvenc",
+      "-preset", encoder.nvencPreset,
+      "-rc", "vbr",
+      "-cq", "23",
+      "-b:v", "0",
       "-pix_fmt", "yuv420p",
       "-c:a", "copy",
       "-movflags", "+faststart",
       outputLocation,
     ];
-    await execFileAsync("ffmpeg", x264Args, { maxBuffer: 10 * 1024 * 1024 });
-    return "libx264";
+    try {
+      await execFileAsync("ffmpeg", nvencArgs, { maxBuffer: 10 * 1024 * 1024 });
+      return "h264_nvenc";
+    } catch (nvencErr) {
+      noteNvencFailure();
+      console.warn(
+        `[render-worker] NVENC PNG overlay composite failed, falling back to libx264:`,
+        nvencErr instanceof Error ? nvencErr.message : String(nvencErr)
+      );
+    }
   }
+  const x264Args = [
+    ...commonInputs,
+    "-c:v", "libx264",
+    "-preset", encoder.x264Preset,
+    "-crf", "20",
+    "-pix_fmt", "yuv420p",
+    "-c:a", "copy",
+    "-movflags", "+faststart",
+    outputLocation,
+  ];
+  await execFileAsync("ffmpeg", x264Args, { maxBuffer: 10 * 1024 * 1024 });
+  return "libx264";
 }
 
 export interface RenderParams {
@@ -209,6 +222,8 @@ export async function executeRender(params: RenderParams): Promise<void> {
       ? parsedJpegQuality
       : 80;
 
+    const encoder = resolveFfmpegEncoderConfig(process.env);
+
     const faststartFfmpegOverride = ({ type, args }: { type: "pre-stitcher" | "stitcher"; args: string[] }) => {
       if (type !== "stitcher" || args.includes("-movflags") || args.length === 0) return args;
       const out = [...args];
@@ -239,7 +254,7 @@ export async function executeRender(params: RenderParams): Promise<void> {
       serveUrl: bundleLocation,
       codec: "h264" as const,
       crf: 22,
-      x264Preset: "ultrafast" as const,
+      x264Preset: encoder.x264Preset,
       outputLocation,
       concurrency: resolvedConcurrency,
       imageFormat: "jpeg" as const,
@@ -276,8 +291,6 @@ export async function executeRender(params: RenderParams): Promise<void> {
     const localBaseVideo = overlayOnlyRequested && !hasVideoEffects
       ? resolveLocalVideoPath(props.videoUrl, outputDir, jobId)
       : null;
-    const nvencPresetRaw = (process.env.FFMPEG_NVENC_PRESET || "p3").trim().toLowerCase();
-    const nvencPreset = /^p[1-7]$/.test(nvencPresetRaw) ? nvencPresetRaw : "p3";
 
     let renderedViaOverlay = false;
     if (localBaseVideo) {
@@ -359,7 +372,7 @@ export async function executeRender(params: RenderParams): Promise<void> {
           framesDir,
           overlayComposition.fps || props.fps,
           outputLocation,
-          nvencPreset,
+          encoder,
           cueOverlays
         );
         console.log(
@@ -385,7 +398,7 @@ export async function executeRender(params: RenderParams): Promise<void> {
     if (!renderedViaOverlay) {
       if (useGpu) {
         console.log(
-          `[render-worker] GPU acceleration enabled (gl=${resolvedGl}, preset=ultrafast, jpegQ=${jpegQuality}, heap=${heapMb}MB)`
+          `[render-worker] GPU acceleration enabled (gl=${resolvedGl}, preset=${encoder.x264Preset}, jpegQ=${jpegQuality}, heap=${heapMb}MB)`
         );
         try {
           await renderMedia(buildRenderOptions(true));

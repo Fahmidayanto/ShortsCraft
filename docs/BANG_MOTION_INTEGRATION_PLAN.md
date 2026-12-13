@@ -23,7 +23,7 @@ Dengan menggabungkan **AI Analysis (Phase 3)** dan **aturan `bang-motion` v1.19.
 | Tahap | Service / Port | Input | Proses Utama | Output |
 |---|---|---|---|---|
 | **Phase 2: Transcribing** | Backend (`:8001`) | Video sumber | Groq Whisper / Faster-Whisper | `transcript.json` (word & segment timestamps) |
-| **Phase 3: AI Analysis** | Antigravity Mode 2 (`watch_hook.py --agent`) / Groq Mode 1 | `transcript.json` | Memilih `N` klip + menyusun `motion_cues[]` (maks 2 cue/klip, 3–5 detik, tepat di timestamp angka/poin/punchline) | `agent_clips_override.json` → `POST /api/agent-hook/submit/{job_id}` → `clips_plan.json` |
+| **Phase 3: AI Analysis** | Antigravity Mode 2 (`watch_hook.py --agent`) / Groq Mode 1 | `transcript.json` | Memilih `N` klip + menyusun `motion_cues[]` (jumlah cue dinamis per guardrail waktu, 3–5 detik, tepat di timestamp angka/poin/punchline) | `agent_clips_override.json` → `POST /api/agent-hook/submit/{job_id}` → `clips_plan.json` |
 | **Phase 4: Worker Clips** | Backend (`:8001`) | `clips_plan.json` + video sumber | TransNetV2 + MediaPipe/YOLO + Reframe v2 (`1080×1920`) | `raw_clip_1..N.mp4` |
 | **Phase 5A: Render Subtitle Overlay** | Render Service (`:3100`) | `subtitles`, `hook` | Remotion `renderFrames()` (`overlayOnly: true`) | `/tmp/remotion-frames-<idx>/element-%04d.png` |
 | **Phase 5B: Render Bang-Motion Cues** | Render Service (`:3100`) | `motionCues[]` | Template HTML+GSAP (`?clean=1`) → Headless Chromium `window.OPENER.seek(t)` per frame | `/tmp/bm-cue-<idx>-<c>/f%05d.png` |
@@ -95,13 +95,20 @@ Setiap item klip di `agent_clips_override.json` dan `clips_plan.json` menerima f
 ```
 
 ### Aturan Validasi Ketat (Guardrails)
-- **Maksimum cue per klip:** `2` cue (mencegah video terasa penuh dan menjaga render tetap < 10 detik).
+- **Jumlah cue per klip:** dinamis — dibatasi guardrail waktu, bukan angka mati. `BANG_MOTION_MAX_CUES` opsional: kosong/`0` = tanpa batas keras, `auto` = `max(2, floor((clip_duration - 5.0) / 7.0))`, angka = batas keras. (Lihat `docs/BANG_MOTION_OPT1_DYNAMIC_CUES.md`.)
 - **Durasi per cue:** `2.5s – 5.5s` (di-clamp otomatis).
 - **Anti-tabrakan dengan Auto-Hook:** `start_offset >= 3.5` detik (agar tidak menimpa hook judul di 0–3 detik pertama) dan `start_offset + duration <= clip_duration - 1.5`.
-- **Anti-overlap antar-cue:** jarak minimal `3.0` detik antar cue.
+- **Anti-overlap antar-cue:** jarak minimal `3.0` detik untuk `cutaway`, `1.5` detik untuk `overlay_card`; bila berdekatan, dipakai jarak terbesar.
 - **Mode tampilan (`mode`):**
   - `cutaway`: layar penuh `1080×1920` (dengan transisi whip/push masuk-keluar, audio narasumber tetap berjalan).
   - `overlay_card`: latar transparan (`omitBackground: true`), kartu/grafik melayang di zona aman atas-tengah (`y: 18%–62%`) sehingga wajah pembicara dan subtitle di bawah (`y: 68%–84%`) tetap terbaca jelas.
+- **Surface (`theme`):** `warm_light` · `clean_dark` · `light_grid` · `dark_grid` (default `clean_dark`). Nilai lama `editorial_dark` dipetakan ke `clean_dark`.
+- **Cue kustom (`custom_html`):** opsional, **default mati**. Butuh `ALLOW_CUSTOM_MOTION_HTML=1` di render service; payload disaring dua lapis (backend + render service) dan request jaringan diblokir saat render. (Lihat `docs/BANG_MOTION_OPT5_CUSTOM_HTML_CUES.md`)
+
+### Env Render Service (encoder)
+- `FFMPEG_HWACCEL`: `none` → komposit PNG cue memakai `libx264` langsung tanpa mencoba `h264_nvenc`. Nilai lain (`cuda`/`auto`/kosong) → NVENC dicoba 1×, kegagalan dicache per proses sehingga klip berikutnya tidak mengulang spawn FFmpeg yang pasti gagal (A100 tidak punya NVENC).
+- `FFMPEG_NVENC_PRESET`: `p1`–`p7`, default `p3`.
+- `X264_PRESET`: whitelist preset x264, default `superfast`. Dipakai untuk fallback komposit `libx264` **dan** untuk `x264Preset` Remotion pada jalur `renderMedia()`. (Lihat `docs/BANG_MOTION_OPT6_REMOTION_CONSOLIDATION.md`)
 
 ---
 
@@ -129,7 +136,12 @@ Seluruh template wajib mematuhi hukum `bang-motion` v1.19.0:
 ### A. `render-service/` (Node.js / TypeScript — Port `:3100`)
 
 1. **`render-service/src/motion-templates.ts` *(BARU — selesai)***
-   - Generator HTML+CSS+GSAP untuk 4 template (`stat_compare`, `checklist_steps`, `kinetic_punch`, `quote_callout`) dengan stage terkunci `1080×1920`.
+   - Generator HTML+CSS+GSAP untuk **11 template** (`stat_compare`, `checklist_steps`, `kinetic_punch`, `quote_callout`, `article_highlight`, `terminal_insert`, `timeline_progress`, `cause_effect`, `mini_callout`, `speaker_strap`, `custom_html`) dengan stage terkunci `1080×1920`.
+   - **4 surface editorial** (`warm_light`, `clean_dark`, `light_grid`, `dark_grid`) lewat field `theme`: 1 aksen flat per surface, nol neon/glow, nol color wash.
+   - **Rig kamera** `cameraRigJs()`: focus-in (blur optik) → drift → pull-back, jadi transisi pembicara→motion tidak lagi hard-cut.
+   - **Kinetic typography (OPT7):** `kinetic_punch` memecah headline jadi span per kata dengan mask-reveal (`yPercent:110` → 0, stagger 0.05–0.11s), baris konteks mono uppercase lebih dulu, dan `accent_word` hanya honoured kalau kata itu ada di headline.
+   - **Speaker strap (OPT7):** template `speaker_strap` (`title`, `subtitle`, `tag`) khusus `overlay_card`, di zona atas, wipe masuk + fade isi.
+   - **Custom cue** `custom_html` (OPT5): `validateCustomCuePayload()` (ukuran + pola berbahaya/non-determinisme), `buildCustomMotionHtml()` fail-closed, flag `ALLOW_CUSTOM_MOTION_HTML` (default mati).
    - `escapeHtml()` dipakai untuk seluruh string input (anti-XSS/injection).
    - GSAP **di-bundle lokal** (`node_modules/gsap/dist/gsap.min.js`), bukan CDN, agar render di Colab/Docker tidak bergantung jaringan.
    - Font di-embed sebagai data URI dari `render-service/assets/fonts/*.woff2` (Syne 800, Space Grotesk 500/700, Instrument Serif 400, JetBrains Mono 500) → render deterministik tanpa unduhan saat runtime.
@@ -139,7 +151,8 @@ Seluruh template wajib mematuhi hukum `bang-motion` v1.19.0:
    - Satu instance Headless Chromium (`puppeteer-core`). Resolusi binary berurutan: `PUPPETEER_EXECUTABLE_PATH` / `CHROME_PATH` → `ensureBrowser({ chromeMode: "headless-shell" })` (browser milik Remotion, unduh otomatis bila belum ada) → fallback path cache `node_modules/.remotion/chrome-headless-shell/<platform>/...`.
      - Catatan: `ensureBrowser()` di Remotion 4.0.523 memperlakukan `browserExecutable` sebagai **path absolut**; mengoper string seperti `"chrome-headless-shell"` membuat fungsi itu melempar error "path doesn't exist". Karena itu `browserExecutable` sengaja dibiarkan kosong dan mode-nya disetel lewat `chromeMode`.
    - Untuk tiap cue: `page.setContent(html)` → tunggu `window.OPENER.ready` + `document.fonts.ready` → loop deterministik `OPENER.seek(i/fps)` → **tunggu 2× `requestAnimationFrame`** (agar screenshot menangkap paint terbaru, kontrak `export-frames.mjs`) → `page.screenshot({ omitBackground: cue.mode === 'overlay_card' })`.
-   - Frame ditulis ke `/tmp/bm-cue-<id>-*/f%05d.png`. Bila satu cue gagal, seluruh folder cue yang sudah terlanjur dibuat pada batch tersebut **dihapus** sebelum error dilempar (tidak ada leak `/tmp`).
+   - **Render paralel (OPT2):** 1 instance Chromium, tiap cue memakai tab sendiri (`browser.newPage()`, ditutup di `finally`). Worker pool berbatas lewat `MOTION_RENDER_CONCURRENCY` (default `min(cueCount, 3)`), hasil disimpan per-index sehingga **urutan output = urutan input** (indeks input FFmpeg tetap deterministik). Frame ditulis ke `/tmp/bm-cue-<id>-*/f%05d.png`. Bila satu cue gagal, seluruh folder cue yang sudah terlanjur dibuat pada batch tersebut **dihapus** sebelum error dilempar (tidak ada leak `/tmp`).
+     - Detail: `docs/BANG_MOTION_OPT2_PARALLEL_RENDERER.md`.
 
 3. **`render-service/src/motion-ffmpeg.ts` *(BARU — selesai)***
    - `buildOverlayFiltergraph(cues)` → filtergraph 1-pass, cue berada di **bawah** layer subtitle.
@@ -150,6 +163,12 @@ Seluruh template wajib mematuhi hukum `bang-motion` v1.19.0:
    - `compositePngOverlayWithFfmpeg()` menerima `cueOverlays`; urutan layer: `[0:v]` base → `[2..k:v]` cue → `[1:v]` subtitle (teratas).
    - Kegagalan render cue tidak menggagalkan render: cue dilewati, klip tetap selesai.
 
+4b. **`render-service/src/ffmpeg-encoder.ts` *(BARU — selesai, OPT6 Tahap A)***
+   - `resolveFfmpegEncoderConfig(env)` → `{ tryNvenc, nvencPreset, x264Preset }` dari `FFMPEG_HWACCEL`, `FFMPEG_NVENC_PRESET`, `X264_PRESET`.
+   - `shouldTryNvenc(env)` + `noteNvencFailure()`: kegagalan NVENC pertama di-cache di modul, jadi klip berikutnya tidak mengulang spawn FFmpeg yang pasti gagal.
+   - Helper dipisah dari `render-worker.ts` karena file itu mengimpor `server.ts` yang memanggil `app.listen()` saat module dimuat, sehingga unit test akan menyalakan server render.
+   - Detail: `docs/BANG_MOTION_OPT6_REMOTION_CONSOLIDATION.md`.
+
 5. **`render-service/package.json` + `Dockerfile` *(EDIT — selesai)***
    - Dependency baru: `gsap`, `puppeteer-core` (tidak mengunduh browser).
    - `Dockerfile` menyalin `render-service/assets/` agar font woff2 tersedia di image.
@@ -157,8 +176,15 @@ Seluruh template wajib mematuhi hukum `bang-motion` v1.19.0:
 ### B. `backend/` (Python / FastAPI — Port `:8001`)
 
 6. **`backend/hooks/agent_hook.py` *(EDIT — selesai)***
-   - `sanitize_motion_cues()` (Python): maks 2 cue, durasi 2.5–5.5s, `start_offset >= 3.5`, jarak antar cue ≥ 3.0s, tail guard 1.5s, whitelist template/mode, batas panjang teks.
+   - `sanitize_motion_cues()` (Python): jumlah cue **dinamis** (lihat `BANG_MOTION_MAX_CUES` di bagian Guardrails), durasi 2.5–5.5s, `start_offset >= 3.5`, jarak antar cue adaptif (cutaway 3.0s / overlay_card 1.5s → ambil terbesar), tail guard 1.5s, whitelist **9 template**, whitelist **4 surface** (`theme`; nilai tak dikenal/lama → `clean_dark`), batas panjang teks.
    - `submit_agent_clips()` menyimpan `motion_cues` yang sudah disanitasi; nilai mentah dibuang.
+
+6b. **`backend/hooks/watch_hook.py` & `backend/services/marketing_campaign.py` *(EDIT — selesai, OPT3)***
+   - **Mode 1 (Groq fallback)** ikut menghasilkan cue: prompt Groq di `generate_platform_captions_llm()` meminta `motion_cues` + `anchor_phrase` (template/mode/`start_offset`/`duration`/`data`), dan parser mengembalikan list apa adanya.
+   - `build_cue_timeline()` memberi model jam **relatif terhadap awal klip** (`[0.0-8.0] teks`) supaya cue bisa ditempatkan pada detik yang benar.
+   - Gate env `ENABLE_GROQ_MOTION_CUES` (default aktif) untuk mematikan permintaan cue.
+   - Sanitasi tetap satu gerbang: `submit_agent_clips()` membersihkan cue Mode 1 dengan durasi klip yang benar.
+   - Prompt Groq juga menyebut **9 template** + field `theme` (4 surface) + payload `data` per template (OPT4).
 
 7. **`backend/pipeline/dynamic_captions.py` & `backend/engine/subtitles.py` & `backend/main.py` *(EDIT — selesai)***
    - Helper `_apply_motion_cues(payload, motion_cues)` menjadi satu-satunya gerbang cue: cue hanya masuk payload bila `MOTION_GRAPHICS != 0`.
@@ -203,19 +229,22 @@ Untuk menjaga laptop lokal (CPU-only) tetap ringan dan cepat saat pengembangan, 
 
 1. **Unit Test Backend (`backend/tests/test_motion_cues.py`, ~1–2 detik):**
    - Command: `python -m pytest backend/tests/test_motion_cues.py -v`
-   - Cakupan: validasi sanitasi & clamping `motion_cues` di `agent_hook.py` (maks 2 cue, durasi `2.5–5.5s`, `start_offset >= 3.5s`, anti-overlap ≥ `3.0s`, backward-compatible saat kosong atau `MOTION_GRAPHICS=0`), plus gate `_apply_motion_cues` dan signature kelima fungsi `render_*`.
-   - Hasil: **11 test pass**.
+   - Cakupan: validasi sanitasi & clamping `motion_cues` di `agent_hook.py` (jumlah cue dinamis, durasi `2.5–5.5s`, `start_offset >= 3.5s`, anti-overlap adaptif, whitelist 9 template + 4 surface, backward-compatible saat kosong atau `MOTION_GRAPHICS=0`), plus gate `_apply_motion_cues` dan signature kelima fungsi `render_*`, plus jalur Mode 1 (`watch_hook.auto_curate_hypit_clip`) dengan Groq JSON dimock.
+   - Hasil: **39 test pass**.
 2. **Type-Check & Unit Test `render-service` (`render-service/src/motion-templates.test.ts`, ~3–5 detik):**
    - Command: `cd render-service; npm run build; npm test`
    - Cakupan:
-     - Generator HTML untuk 4 template (`stat_compare`, `checklist_steps`, `kinetic_punch`, `quote_callout`) menghasilkan `window.OPENER`, bebas `<section` slide fade, dan melakukan escaping karakter khusus (`<`, `>`, `"`, `&`, emoji).
+     - Generator HTML untuk **9 template** menghasilkan `window.OPENER`, bebas `<section` slide fade, dan melakukan escaping karakter khusus (`<`, `>`, `"`, `&`, emoji).
      - Builder filtergraph FFmpeg menghasilkan `enable='between(t,start,end)'`, `eof_action=pass`, dan menempatkan subtitle Remotion di layer teratas (tanpa mengeksekusi binary Chromium/FFmpeg).
-   - Hasil: `tsc` bersih, **12 test pass**.
+     - Resolusi konkurensi paralel (`MOTION_RENDER_CONCURRENCY`) + fallback path browser Remotion.
+     - 4 surface theme masuk ke halaman, rig kamera (focus-in + pull-back) ada, **nol URL eksternal & nol `radial-gradient`** di semua template.
+   - Hasil: `tsc` bersih, **28 test pass**.
 3. **Preview Visual Instan (Laptop Lokal — `1 detik`):**
    - Buka langsung file HTML hasil generator di Chrome (`?debug=1`) untuk cek tipografi, kontras, dan ritme animasi GSAP tanpa proses render frame.
    - Bukti render nyata: `scratch/motion-smoke.ts` (headless Chrome → PNG sequence; frame `cutaway` opak, `overlay_card` transparan) → `omitBackground` terbukti bekerja.
    - Bukti fallback browser: smoke yang sama **tanpa** `PUPPETEER_EXECUTABLE_PATH` berhasil merender → `ensureBrowser({ chromeMode: "headless-shell" })` mengunduh dan memakai `node_modules/.remotion/chrome-headless-shell/<platform>/...`.
    - Bukti anti-leak: `scratch/motion-cleanup-smoke.ts` (cue ke-2 gagal dibuat) → **0 folder `bm-cue-*` tersisa**.
+   - Bukti paralel: smoke yang sama menjalankan 3 cue sekaligus (concurrency 3) → urutan selesai `third → second → first`, urutan keluar tetap `first → second → third`.
    - Frontend: `npm run build` (Vite) di `frontend/` → build hijau, tidak ada error JSX.
 
 > Catatan: 6 test lama (`test_agent_hook.py::test_publish_and_override` + 5 test di `test_dynamic_captions.py`) gagal **sebelum** perubahan ini juga — dibuktikan dengan `git stash` lalu menjalankan ulang. Bukan regresi dari integrasi ini.
@@ -238,13 +267,22 @@ Untuk menjaga laptop lokal (CPU-only) tetap ringan dan cepat saat pengembangan, 
 
 - [x] **Tahap 1:** Instalasi skill `bang-motion` v1.19.0 ke `.agents/skills/bang-motion/` + pembuatan preview `9:16`.
 - [x] **Tahap 2:** Implementasi `motion-templates.ts`, `motion-renderer.ts`, `motion-ffmpeg.ts`, 1-pass FFmpeg composite di `render-worker.ts`, dan forwarding `motion_cues` di `backend/`.
-- [x] **Tahap 3:** Integrasi toggle **Motion Graphics** (English UI) di Frontend Studio + bubble rerun Phase 5, plus env job `MOTION_GRAPHICS`. Auto-generasi `motion_cues` di prompt Groq Mode 1 masih opsional dan belum dikerjakan.
-- [ ] **Tahap 4 (Opsional):** Mode *Custom HTML Cue* untuk Antigravity Mode 2 (saat butuh visual metafora khusus di luar 4 template standar).
-- [ ] **E2E Colab:** Render 1 klip nyata dengan 2 cue + subtitle, verifikasi visual/audio/`faststart`.
+- [x] **Tahap 3:** Integrasi toggle **Motion Graphics** (English UI) di Frontend Studio + bubble rerun Phase 5, plus env job `MOTION_GRAPHICS`.
+- [x] **OPT1 (Dynamic Cues):** Guardrail jumlah cue jadi dinamis (`BANG_MOTION_MAX_CUES`), gap antar-cue adaptif per mode. → `docs/BANG_MOTION_OPT1_DYNAMIC_CUES.md`
+- [x] **Anchor Sync:** `anchor_phrase` di-snapping ke transcript (word-level, ±0.15s). → `docs/BANG_MOTION_ANCHOR_SYNC_OPTIMIZATION.md`
+- [x] **OPT2 (Parallel Renderer):** Worker pool tab paralel di `motion-renderer.ts` + `MOTION_RENDER_CONCURRENCY`, urutan output tetap input order. → `docs/BANG_MOTION_OPT2_PARALLEL_RENDERER.md`
+- [x] **OPT3 (Mode 1 Auto Cues):** Groq Mode 1 ikut menghasilkan `motion_cues` + `anchor_phrase` (prompt Groq + timeline klip-relative), gate env `ENABLE_GROQ_MOTION_CUES`. → `docs/BANG_MOTION_OPT3_MODE1_AUTO_CUES.md`
+- [x] **OPT4 (Template Expansion):** 5 template editorial baru + 4 surface theme + rig kamera sinematik (focus-in → pull-back). → `docs/BANG_MOTION_OPT4_TEMPLATE_EXPANSION.md`
+- [x] **OPT5 (Custom HTML Cue):** Cue `custom_html` (HTML/CSS/GSAP sendiri) untuk Mode 2, dua lapis screening + sandbox jaringan + flag `ALLOW_CUSTOM_MOTION_HTML`. → `docs/BANG_MOTION_OPT5_CUSTOM_HTML_CUES.md`
+- [x] **OPT6 Tahap A (FFmpeg Encoder & Env Consistency):** `FFMPEG_HWACCEL=none` langsung ke `libx264`, kegagalan NVENC di-cache per proses, `X264_PRESET` dipakai di komposit fallback **dan** `renderMedia()`. → `docs/BANG_MOTION_OPT6_REMOTION_CONSOLIDATION.md`
+- [x] **OPT7 (Kinetic Typography):** `kinetic_punch` split kata + mask-reveal stagger, `accent_word` (hanya kalau kata itu ada), template `speaker_strap`, dan `lead_in` default 0.20s. → `docs/BANG_MOTION_OPT7_KINETIC_TYPOGRAPHY.md`
+- [ ] **OPT6 Tahap B (Konsolidasi Remotion `<Sequence>`):** Template standar dirender dalam 1× pass `renderFrames()` bersama subtitle (Puppeteer khusus `custom_html`). Menunggu keputusan, verifikasi hanya E2E di Colab.
+- [x] **Tahap 4 (Custom HTML Cue):** Mode *Custom HTML Cue* untuk Antigravity Mode 2 (visual metafora khusus di luar template standar). → `docs/BANG_MOTION_OPT5_CUSTOM_HTML_CUES.md`
+- [ ] **E2E Colab:** Render 1 klip nyata dengan 2 cue + subtitle, verifikasi visual/audio/`faststart`, plus benchmark `serial vs parallel`.
 
 ### Cara mengirim `motion_cues` (Phase 3)
 
-Agent Phase 3 (Antigravity Mode 2) menulis `motion_cues` per klip di `agent_clips_override.json`:
+Agent Phase 3 (Antigravity Mode 2) menulis `motion_cues` per klip di `agent_clips_override.json`. **Mode 1 (Groq fallback)** kini menulis bentuk yang sama lewat jalur otomatis (`watch_hook.auto_curate_hypit_clip()` → `submit_agent_clips()`), dengan `start_offset` relatif terhadap awal klip dan `anchor_phrase` diambil dari timeline transkrip:
 
 ```json
 {
@@ -272,6 +310,10 @@ Agent Phase 3 (Antigravity Mode 2) menulis `motion_cues` per klip di `agent_clip
 }
 ```
 
-Kunci `data` per template: `stat_compare` (kicker, left/right_label, left/right_value, left/right_tone, stamp, footnote) · `checklist_steps` (heading, items[]) · `kinetic_punch` (headline, subline) · `quote_callout` (value, context). Nilai di luar whitelist dibuang oleh sanitiser, bukan diedit diam-diam.
+Kunci `data` per template: `stat_compare` (kicker, left/right_label, left/right_value, left/right_tone, stamp, footnote) · `checklist_steps` (heading, items[]) · `kinetic_punch` (headline, subline, accent_word, punch_words[]) · `quote_callout` (value, context) · `article_highlight` (source, headline, highlight, body[], byline) · `terminal_insert` (title, command, lines[], success, word) · `timeline_progress` (kicker, steps[], notes[]) · `cause_effect` (cause_title, cause_text, arrow_label, effect_title, effect_text) · `mini_callout` (kicker, value, label) · `speaker_strap` (title, subtitle, tag). Nilai di luar whitelist dibuang oleh sanitiser, bukan diedit diam-diam.
+
+Field `theme` opsional: `warm_light` · `clean_dark` · `light_grid` · `dark_grid` (default `clean_dark`; nilai lama `editorial_dark` dipetakan ke `clean_dark`).
+
+Field `lead_in` opsional (cue): detik sebelum kata kunci diucapkan (default `0.20` = 6 frame @ 30fps, rentang 0.0–1.0). Cue boleh menimpanya sendiri; nilai rusak kembali ke default.
 
 > **Sinkronisasi presisi:** sertakan `anchor_phrase` (2–5 kata yang persis diucapkan) agar backend menggeser `start_offset` ke detik kata itu (+/- 0.15 detik) — lihat `docs/BANG_MOTION_ANCHOR_SYNC_OPTIMIZATION.md`. Tanpa anchor, offset hasil kurasi dipakai apa adanya.

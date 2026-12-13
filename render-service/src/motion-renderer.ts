@@ -1,8 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import puppeteer from "puppeteer-core";
-import { buildMotionCueHtml, type MotionCue } from "./motion-templates.js";
+import puppeteer, { type Browser } from "puppeteer-core";
+import {
+  buildCustomMotionHtml,
+  buildMotionCueHtml,
+  validateCustomCuePayload,
+  type MotionCue,
+} from "./motion-templates.js";
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -122,9 +127,147 @@ export function localRemotionBrowserCandidates(): string[] {
 }
 
 /**
+ * How many cues may render at the same time.
+ * Unset (or 0) uses min(cueCount, 3), a number caps the pool.
+ */
+export function resolveMotionConcurrency(cueCount: number, envValue?: string): number {
+  if (cueCount <= 0) return 1;
+  const raw = (envValue ?? process.env.MOTION_RENDER_CONCURRENCY ?? "").trim();
+  const parsed = parseInt(raw, 10);
+  const requested = Number.isFinite(parsed) && parsed > 0 ? parsed : Math.min(cueCount, 3);
+  return Math.max(1, Math.min(cueCount, requested));
+}
+
+interface SharedAssets {
+  gsapSource: string;
+  fontCss: string;
+}
+
+/**
+ * Runs the workers over the cues with a bounded pool.
+ * Results keep the input order, so the FFmpeg input index of every cue stays
+ * the same as the order the caller passed in.
+ */
+async function runPool<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<PromiseSettledResult<R>[]> {
+  const results = new Array<PromiseSettledResult<R>>(items.length);
+  let cursor = 0;
+  let failed = false;
+
+  const runners = Array.from({ length: Math.min(Math.max(1, limit), items.length) }, async () => {
+    while (true) {
+      if (failed) return;
+      const index = cursor++;
+      if (index >= items.length) return;
+      try {
+        results[index] = { status: "fulfilled", value: await worker(items[index], index) };
+      } catch (reason) {
+        results[index] = { status: "rejected", reason };
+        failed = true;
+      }
+    }
+  });
+
+  await Promise.all(runners);
+  return results;
+}
+
+async function renderSingleCue(
+  browser: Browser,
+  cue: MotionCue,
+  assets: SharedAssets,
+  opts: { fps: number; workDir: string },
+  createdDirs: string[]
+): Promise<RenderedCue | null> {
+  const custom = cue.template === "custom_html";
+
+  if (custom) {
+    const validation = validateCustomCuePayload(cue.data);
+    if (!validation.ok) {
+      // One bad custom cue must not take the other cues down with it.
+      console.warn(`[motion-renderer] cue ${cue.id} rejected: ${validation.reason}`);
+      return null;
+    }
+  }
+
+  const page = await browser.newPage();
+
+  try {
+    await page.setViewport({ width: STAGE_WIDTH, height: STAGE_HEIGHT, deviceScaleFactor: 1 });
+
+    if (custom) {
+      // A custom cue may only use what it carries: no request leaves the page,
+      // and no local path is reachable either.
+      await page.setRequestInterception(true);
+      page.on("request", (request) => {
+        const url = request.url();
+        if (url.startsWith("data:") || url.startsWith("about:")) {
+          request.continue().catch(() => {});
+        } else {
+          request.abort("blockedbyclient").catch(() => {});
+        }
+      });
+    }
+
+    const html = custom
+      ? buildCustomMotionHtml(cue, { gsapSource: assets.gsapSource, fontCss: assets.fontCss })
+      : buildMotionCueHtml(cue, { gsapSource: assets.gsapSource, fontCss: assets.fontCss });
+    await page.setContent(html, { waitUntil: "load" });
+    await page.waitForFunction(() => Boolean((window as any).OPENER?.ready), { timeout: 20000 });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+
+    const totalFrames = Math.max(1, Math.round(cue.duration * opts.fps));
+    const framesDir = fs.mkdtempSync(path.join(opts.workDir, `bm-cue-${cue.id}-`));
+    createdDirs.push(framesDir);
+
+    for (let frame = 0; frame < totalFrames; frame++) {
+      const time = frame / opts.fps;
+      await page.evaluate((seekTo) => {
+        (window as any).OPENER.seek(seekTo);
+        // Two frames of breathing room: the screenshot must catch the paint
+        // that the seek produced, not the state before it.
+        return new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        });
+      }, time);
+      await page.screenshot({
+        path: path.join(framesDir, `f${String(frame).padStart(5, "0")}.png`),
+        type: "png",
+        omitBackground: cue.mode === "overlay_card",
+      });
+    }
+
+    console.log(
+      `[motion-renderer] cue ${cue.id} (${cue.template}/${cue.mode}) -> ${totalFrames} frames`
+    );
+
+    return {
+      framesDir,
+      framesPattern: path.join(framesDir, "f%05d.png"),
+      startNumber: 0,
+      fps: opts.fps,
+      startOffset: cue.start_offset,
+      duration: cue.duration,
+      mode: cue.mode,
+      totalFrames,
+    };
+  } finally {
+    try {
+      await page.close();
+    } catch {}
+  }
+}
+
+/**
  * Renders every cue to a PNG sequence with headless Chromium.
  * Each frame is produced by seeking the GSAP timeline, so the output is
- * deterministic and identical on every run.
+ * deterministic and identical on every run. Cues render in parallel tabs of
+ * one browser, and the result keeps the input order.
  */
 export async function renderMotionCues(
   cues: MotionCue[],
@@ -153,69 +296,39 @@ export async function renderMotionCues(
     ],
   });
 
+  const createdDirs: string[] = [];
+
   try {
-    const gsapSource = readGsapSource();
-    const fontCss = buildFontCss();
-    const page = await browser.newPage();
-    await page.setViewport({ width: STAGE_WIDTH, height: STAGE_HEIGHT, deviceScaleFactor: 1 });
+    const assets: SharedAssets = { gsapSource: readGsapSource(), fontCss: buildFontCss() };
+    const concurrency = resolveMotionConcurrency(cues.length);
+    console.log(
+      `[motion-renderer] rendering ${cues.length} cue(s) with concurrency ${concurrency}`
+    );
 
-    const createdDirs: string[] = [];
+    const settled = await runPool(cues, concurrency, (cue) =>
+      renderSingleCue(browser, cue, assets, opts, createdDirs)
+    );
 
-    try {
-      for (const cue of cues) {
-        const html = buildMotionCueHtml(cue, { gsapSource, fontCss });
-        await page.setContent(html, { waitUntil: "load" });
-        await page.waitForFunction(() => Boolean((window as any).OPENER?.ready), { timeout: 20000 });
-        await page.evaluate(async () => {
-          await document.fonts.ready;
-        });
-
-        const totalFrames = Math.max(1, Math.round(cue.duration * opts.fps));
-        const framesDir = fs.mkdtempSync(path.join(opts.workDir, `bm-cue-${cue.id}-`));
-        createdDirs.push(framesDir);
-
-        for (let frame = 0; frame < totalFrames; frame++) {
-          const time = frame / opts.fps;
-          await page.evaluate((seekTo) => {
-            (window as any).OPENER.seek(seekTo);
-            // Two frames of breathing room: the screenshot must catch the paint
-            // that the seek produced, not the state before it.
-            return new Promise<void>((resolve) => {
-              requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-            });
-          }, time);
-          await page.screenshot({
-            path: path.join(framesDir, `f${String(frame).padStart(5, "0")}.png`),
-            type: "png",
-            omitBackground: cue.mode === "overlay_card",
-          });
-        }
-
-        console.log(
-          `[motion-renderer] cue ${cue.id} (${cue.template}/${cue.mode}) -> ${totalFrames} frames`
-        );
-
-        rendered.push({
-          framesDir,
-          framesPattern: path.join(framesDir, "f%05d.png"),
-          startNumber: 0,
-          fps: opts.fps,
-          startOffset: cue.start_offset,
-          duration: cue.duration,
-          mode: cue.mode,
-          totalFrames,
-        });
-      }
-    } catch (err) {
-      // A cue that failed halfway must not leave its frames behind for the ones
-      // that already succeeded.
-      for (const dir of createdDirs) {
-        try {
-          fs.rmSync(dir, { recursive: true, force: true });
-        } catch {}
-      }
-      throw err;
+    const failure = settled.find(
+      (result): result is PromiseRejectedResult => result?.status === "rejected"
+    );
+    if (failure) {
+      throw failure.reason instanceof Error ? failure.reason : new Error(String(failure.reason));
     }
+
+    for (const result of settled) {
+      // A rejected custom cue is skipped, the remaining cues keep their order.
+      if (result?.status === "fulfilled" && result.value) rendered.push(result.value);
+    }
+  } catch (err) {
+    // A cue that failed halfway must not leave its frames behind for the ones
+    // that already succeeded.
+    for (const dir of createdDirs) {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {}
+    }
+    throw err;
   } finally {
     await browser.close();
   }

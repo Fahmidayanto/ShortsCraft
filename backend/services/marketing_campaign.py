@@ -9,7 +9,7 @@ Adheres strictly to the marketing-campaign skill standards:
 - Hard bans on empty buzzwords
 """
 
-from typing import Dict, List
+from typing import Any, Dict, List
 import re
 
 HARD_BANNED_WORDS: List[str] = [
@@ -185,14 +185,48 @@ def generate_platform_captions(
     return fallback
 
 
+MOTION_CUE_PROMPT = (
+    "6. motion_cues: pick the moments of this clip that deserve a kinetic overlay. "
+    "Return 1-{max_cues} cues (roughly one per 15 seconds of clip), each an object with:\n"
+    '   - "template": "stat_compare" (number vs number), "checklist_steps" (3 steps), '
+    '"kinetic_punch" (one bold phrase), "quote_callout" (a quoted line), '
+    '"article_highlight" (an article excerpt with a marked key phrase), '
+    '"terminal_insert" (a CLI run), "timeline_progress" (milestones over time), '
+    '"cause_effect" (cause leading to effect), "mini_callout" (one number or term, short), '
+    '"speaker_strap" (a name strap over the speaker, always "overlay_card")\n'
+    '   - "mode": "cutaway" (takes over the whole frame) or "overlay_card" (small card over the video)\n'
+    '   - "theme": "warm_light", "clean_dark", "light_grid" or "dark_grid" '
+    "(one flat accent per surface, no glow, no neon)\n"
+    '   - "start_offset": seconds from the START of the clip, read from the timeline below\n'
+    '   - "duration": 3.0 to 5.0 seconds\n'
+    '   - "anchor_phrase": 3-7 words copied VERBATIM from the transcript at that moment '
+    "(this is what locks the cue to the exact spoken second)\n"
+    '   - "data": the template payload. stat_compare {"kicker","left_value","right_value"}, '
+    'checklist_steps {"heading","items"}, kinetic_punch {"headline","subline","accent_word"}, '
+    'quote_callout {"value","context"}, article_highlight {"source","headline","highlight","body"}, '
+    'terminal_insert {"command","lines","success"}, timeline_progress {"kicker","steps","notes"}, '
+    'cause_effect {"cause_title","cause_text","effect_title","effect_text"}, '
+    'mini_callout {"value","label"}, speaker_strap {"title","subtitle","tag"}\n'
+    "   Only use numbers that were actually spoken. Spread the cues out, and never pad the list.\n"
+)
+
+
 def generate_platform_captions_llm(
     title: str,
     hook: str,
     transcript_text: str = "",
     blueprint_desc: str = "",
     language: str = "id",
-) -> Dict[str, str]:
-    """Generate platform-native titles and captions using fast LLM (Groq Qwen 3.8 27B) with instant rule-based fallback."""
+    motion_cues: bool = False,
+    cue_timeline: str = "",
+    cue_clip_duration: float = 0.0,
+) -> Dict[str, Any]:
+    """Generate platform-native titles and captions using fast LLM (Groq Qwen 3.8 27B) with instant rule-based fallback.
+
+    ``motion_cues`` asks the same call for kinetic overlay cues. The raw list is
+    returned as-is; the caller sanitizes it against the clip guardrails.
+    ``cue_clip_duration`` scales how many cues the model may propose.
+    """
     import json
     import os
     try:
@@ -233,18 +267,21 @@ def generate_platform_captions_llm(
     if not groq_key or httpx is None:
         return fallback
 
+    # Motion cues add JSON to the answer, so the token budget has to grow with them.
+    primary_budget = 3072 if motion_cues else 2048
+    fallback_budget = 1400 if motion_cues else 900
     models_to_try = [
         {
             "name": os.environ.get("GROQ_PRIMARY_MODEL", "openai/gpt-oss-120b").strip(),
             "temperature": 1.0,
-            "max_completion_tokens": 2048,
+            "max_completion_tokens": primary_budget,
             "top_p": 1.0,
             "reasoning_effort": "medium"
         },
         {
             "name": os.environ.get("GROQ_FALLBACK_MODEL", "qwen/qwen3.8-27b").strip(),
             "temperature": 0.6,
-            "max_tokens": 900
+            "max_tokens": fallback_budget
         }
     ]
     prompt_guidelines = get_marketing_campaign_prompt_guidelines()
@@ -255,6 +292,11 @@ def generate_platform_captions_llm(
 
     is_en = str(language or "id").strip().lower().startswith("en")
     lang_str = "English" if is_en else "Bahasa Indonesia"
+
+    required_keys = (
+        "viral_hook_text, video_title_for_youtube_short, video_description_for_youtube, "
+        "video_description_for_tiktok, video_description_for_instagram"
+    )
 
     system_prompt = (
         f"{prompt_guidelines}\n"
@@ -268,15 +310,26 @@ def generate_platform_captions_llm(
         "3. video_description_for_youtube: 2-3 sentences summarising the actionable takeaway + 3 hashtags including #Shorts.\n"
         "4. video_description_for_tiktok: hook line + 1 takeaway insight + engaging comment question + 5 targeted hashtags.\n"
         "5. video_description_for_instagram: micro-blog format + 3 structured takeaway bullet points + discussion question + 5-6 hashtags.\n"
-        "Return strictly a JSON object with keys: viral_hook_text, video_title_for_youtube_short, video_description_for_youtube, video_description_for_tiktok, video_description_for_instagram."
     )
+    if motion_cues:
+        # One cue per ~15s of clip: long clips may carry more, short clips less.
+        # The sanitizer stays the authority on the real count.
+        max_cues = max(2, int(cue_clip_duration // 15)) if cue_clip_duration > 0 else 3
+        system_prompt += MOTION_CUE_PROMPT.replace("{max_cues}", str(max_cues))
+        required_keys += ", motion_cues"
+    system_prompt += f"Return strictly a JSON object with keys: {required_keys}."
 
     user_prompt = (
         f"Topic / Theme: {title}\n"
         f"Spoken Hook: {hook}\n"
         f"Clip Spoken Transcript:\n\"\"\"\n{context_text}\n\"\"\"\n"
-        "Generate the complete JSON response now."
     )
+    if motion_cues and cue_timeline:
+        user_prompt += (
+            "Clip timeline (seconds from the START of the clip):\n"
+            f"\"\"\"\n{cue_timeline}\n\"\"\"\n"
+        )
+    user_prompt += "Generate the complete JSON response now."
 
     url = "https://api.groq.com/openai/v1/chat/completions"
     headers = {
@@ -322,6 +375,10 @@ def generate_platform_captions_llm(
                         fallback["video_description_for_tiktok"] = parsed["video_description_for_tiktok"].strip()
                     if parsed.get("video_description_for_instagram"):
                         fallback["video_description_for_instagram"] = parsed["video_description_for_instagram"].strip()
+                    raw_cues = parsed.get("motion_cues")
+                    if isinstance(raw_cues, list):
+                        # Kept raw on purpose: the clip guardrails live in agent_hook.
+                        fallback["motion_cues"] = raw_cues
                     print(f"[LLM COPYWRITER] Generated viral social package via Groq ({model_name}): {fallback['video_title_for_youtube_short']}", flush=True)
                     return fallback
                 else:

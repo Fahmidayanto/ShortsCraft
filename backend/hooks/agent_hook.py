@@ -35,46 +35,187 @@ COLAB_SESSION_FILE = os.path.join(_REPO_ROOT, ".cache", "colab_session.json")
 _HEALTH_CACHE: Dict[str, Tuple[float, bool]] = {}
 _HEALTH_CACHE_TTL = 8.0
 
-MOTION_TEMPLATES = ("stat_compare", "checklist_steps", "kinetic_punch", "quote_callout")
+MOTION_TEMPLATES = (
+    "stat_compare",
+    "checklist_steps",
+    "kinetic_punch",
+    "quote_callout",
+    "article_highlight",
+    "terminal_insert",
+    "timeline_progress",
+    "cause_effect",
+    "mini_callout",
+    "speaker_strap",
+    "custom_html",
+)
 MOTION_MODES = ("cutaway", "overlay_card")
-MOTION_CUE_MAX = 2
+# Editorial surfaces: one flat accent per surface, never a light source.
+MOTION_THEMES = ("warm_light", "clean_dark", "light_grid", "dark_grid")
+MOTION_DEFAULT_THEME = "clean_dark"
+
+# A custom cue carries its own document, so its fields get a bigger budget.
+MOTION_CUSTOM_HTML_MAX = {"html": 12 * 1024, "css": 8 * 1024, "js": 8 * 1024}
+# Nothing that reaches the network, spawns a script, or breaks the seek.
+MOTION_CUSTOM_HTML_FORBIDDEN = (
+    "<script",
+    "<iframe",
+    "<object",
+    "<embed",
+    "<link",
+    "fetch(",
+    "xmlhttprequest",
+    "websocket",
+    "eventsource",
+    "sendbeacon",
+    "import(",
+    "eval(",
+    "new function",
+    "document.write",
+    "document.cookie",
+    "localstorage",
+    "sessionstorage",
+    "indexeddb",
+    "postmessage",
+    "window.open",
+    "location.href",
+    "location.assign",
+    "location.replace",
+    "settimeout(",
+    "setinterval(",
+    "requestanimationframe",
+    "math.random",
+    "date.now",
+    "performance.now",
+)
 MOTION_CUE_MIN_DURATION = 2.5
 MOTION_CUE_MAX_DURATION = 5.5
 MOTION_CUE_MIN_START = 3.5
 MOTION_CUE_MIN_GAP = 3.0
+MOTION_CUE_MIN_GAP_OVERLAY = 1.5
 MOTION_CUE_TAIL_GUARD = 1.5
+# The card settles just before the keyword is spoken, so the graphic is ready
+# on the beat instead of chasing it.
+MOTION_CUE_LEAD_IN = 0.20
+MOTION_CUE_LEAD_IN_MAX = 1.0
 
 
-def _motion_data(raw: Any) -> Dict[str, Any]:
+def _motion_cue_cap(clip_duration: Optional[float]) -> Optional[int]:
+    """How many cues a clip may carry.
+
+    Unset (or 0) leaves the count to the timing guardrails, so a dense 90s
+    clip can carry more than two cues. "auto" scales with clip length, a
+    number caps it outright.
+    """
+    raw = os.environ.get("BANG_MOTION_MAX_CUES", "").strip().lower()
+    if not raw or raw == "0":
+        return None
+    if raw == "auto":
+        if not clip_duration or not math.isfinite(float(clip_duration)):
+            return None
+        return max(2, int((float(clip_duration) - 5.0) / 7.0))
+    try:
+        cap = int(raw)
+    except ValueError:
+        return None
+    return cap if cap > 0 else None
+
+
+def _motion_gap(mode_a: str, mode_b: str) -> float:
+    """A full-screen cutaway needs the longer breath before the next cue."""
+    return max(
+        MOTION_CUE_MIN_GAP_OVERLAY if mode_a == "overlay_card" else MOTION_CUE_MIN_GAP,
+        MOTION_CUE_MIN_GAP_OVERLAY if mode_b == "overlay_card" else MOTION_CUE_MIN_GAP,
+    )
+
+
+def _motion_start(raw: Any) -> float:
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return 0.0
+    return value if math.isfinite(value) else 0.0
+
+
+def _motion_lead_in(raw: Any) -> Optional[float]:
+    """Per-cue lead in, so a card can settle right before its own keyword."""
+    if raw is None:
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(value):
+        return None
+    return round(max(0.0, min(MOTION_CUE_LEAD_IN_MAX, value)), 3)
+
+
+def _punch_words(data: Dict[str, Any]) -> List[str]:
+    """The words a punch headline carries: an explicit list, or the headline."""
+    raw = data.get("punch_words")
+    if isinstance(raw, list):
+        words = [str(item).strip() for item in raw if isinstance(item, str) and item.strip()]
+        if words:
+            return words
+    return [word for word in str(data.get("headline") or "").split() if word]
+
+
+def _motion_data(raw: Any, template: str = "") -> Dict[str, Any]:
     """Keep only scalar cue fields, with text length bounds."""
     data: Dict[str, Any] = {}
     if not isinstance(raw, dict):
         return data
+    custom = template == "custom_html"
     for key, value in raw.items():
         if isinstance(value, str):
-            data[key] = value[:240]
+            limit = MOTION_CUSTOM_HTML_MAX.get(key, 240) if custom else 240
+            data[key] = value[:limit]
         elif isinstance(value, bool):
             data[key] = value
         elif isinstance(value, (int, float)) and math.isfinite(value):
             data[key] = value
         elif isinstance(value, list):
             data[key] = [item[:140] for item in value if isinstance(item, str)][:6]
+    if template == "kinetic_punch":
+        # The accent may only land on a word the headline actually carries.
+        accent = str(data.get("accent_word") or "").strip().lower()
+        if accent and accent not in {word.lower() for word in _punch_words(data)}:
+            data.pop("accent_word", None)
     return data
+
+
+def _custom_html_is_safe(data: Dict[str, Any]) -> bool:
+    """A custom cue may not reach the network or break the deterministic seek.
+
+    The render service runs the same screen with stricter patterns, so a
+    payload that slips past here is still refused before it is executed.
+    """
+    blob = " ".join(str(data.get(key, "")) for key in ("html", "css", "js")).lower()
+    return not any(pattern in blob for pattern in MOTION_CUSTOM_HTML_FORBIDDEN)
 
 
 def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> List[Dict[str, Any]]:
     """Validate the motion cues an agent attached to a clip.
 
-    Guardrails: at most two cues per clip, safe durations, no collision with the
-    auto-hook at the head of the clip, and enough air between cues so the clip
-    never turns into a slideshow. Invalid cues are dropped, never repaired.
+    Guardrails: safe durations, no collision with the auto-hook at the head of
+    the clip, enough air between cues so the clip never turns into a
+    slideshow, and a cue count the timing rules can actually carry. Invalid
+    cues are dropped, never repaired.
     """
     if not isinstance(cues, list):
         return []
 
+    cap = _motion_cue_cap(clip_duration)
     accepted: List[Dict[str, Any]] = []
-    for raw in cues:
-        if len(accepted) >= MOTION_CUE_MAX:
+
+    # Sorting first keeps the overlap check consistent no matter what order the
+    # agent (or the anchor snap) produced the cues in.
+    candidates = sorted(
+        (cue for cue in cues if isinstance(cue, dict)),
+        key=lambda cue: (_motion_start(cue.get("start_offset")), str(cue.get("id") or "")),
+    )
+
+    for raw in candidates:
+        if cap is not None and len(accepted) >= cap:
             break
         if not isinstance(raw, dict):
             continue
@@ -94,6 +235,22 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
         duration = min(MOTION_CUE_MAX_DURATION, max(MOTION_CUE_MIN_DURATION, duration))
         start = max(MOTION_CUE_MIN_START, start)
 
+        mode = str(raw.get("mode") or "cutaway")
+        if mode not in MOTION_MODES:
+            mode = "cutaway"
+        if template == "speaker_strap":
+            # A name strap only makes sense over the speaker, never as a takeover.
+            mode = "overlay_card"
+
+        theme = str(raw.get("theme") or "").strip().lower()
+        if theme not in MOTION_THEMES:
+            theme = MOTION_DEFAULT_THEME
+
+        data = _motion_data(raw.get("data"), template)
+        if template == "custom_html" and not _custom_html_is_safe(data):
+            # A hostile custom payload never reaches the job metadata.
+            continue
+
         if clip_duration and math.isfinite(clip_duration):
             latest = clip_duration - MOTION_CUE_TAIL_GUARD - duration
             if latest < MOTION_CUE_MIN_START:
@@ -101,26 +258,28 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
             start = min(start, latest)
 
         overlaps = any(
-            start < cue["start_offset"] + cue["duration"] + MOTION_CUE_MIN_GAP
-            and cue["start_offset"] < start + duration + MOTION_CUE_MIN_GAP
+            start < cue["start_offset"] + cue["duration"] + _motion_gap(mode, cue["mode"])
+            and cue["start_offset"] < start + duration + _motion_gap(mode, cue["mode"])
             for cue in accepted
         )
         if overlaps:
             continue
 
-        mode = str(raw.get("mode") or "cutaway")
         cue = {
             "id": str(raw.get("id") or f"cue_{len(accepted) + 1}"),
             "template": template,
             "mode": mode if mode in MOTION_MODES else "cutaway",
             "start_offset": round(start, 3),
             "duration": round(duration, 3),
-            "theme": str(raw.get("theme") or "editorial_dark"),
-            "data": _motion_data(raw.get("data")),
+            "theme": theme,
+            "data": data,
         }
         anchor = str(raw.get("anchor_phrase") or "").strip()[:80]
         if anchor:
             cue["anchor_phrase"] = anchor
+        lead_in = _motion_lead_in(raw.get("lead_in"))
+        if lead_in is not None:
+            cue["lead_in"] = lead_in
         accepted.append(cue)
 
     return accepted
@@ -256,12 +415,13 @@ def snap_motion_cues_to_transcript(
     transcript: Optional[Dict[str, Any]],
     clip_start: float,
     clip_end: float,
-    lead_in: float = 0.15,
+    lead_in: float = MOTION_CUE_LEAD_IN,
 ) -> List[Dict[str, Any]]:
     """Move every cue to the exact moment its anchor phrase is spoken.
 
     A missed anchor keeps the curated offset, so a cue is never lost because
-    the phrase was not found.
+    the phrase was not found. A cue may carry its own ``lead_in`` to settle
+    earlier or later than the default.
     """
     if not isinstance(cues, list) or not cues:
         return []
@@ -297,7 +457,10 @@ def snap_motion_cues_to_transcript(
             updated.append(cue)
             continue
 
-        new_offset = round(max(MOTION_CUE_MIN_START, match_start - clip_start - lead_in), 3)
+        cue_lead_in = _motion_lead_in(cue.get("lead_in"))
+        if cue_lead_in is None:
+            cue_lead_in = lead_in
+        new_offset = round(max(MOTION_CUE_MIN_START, match_start - clip_start - cue_lead_in), 3)
         print(
             f"🎯 [motion-sync] {cue.get('id')} snapped {old_offset}s -> {new_offset}s "
             f"(anchor={anchor!r})",

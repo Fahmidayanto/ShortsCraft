@@ -28,6 +28,48 @@ HOOK_PATHS = [
 ]
 
 
+def motion_cues_enabled() -> bool:
+    """Whether Groq Mode 1 should ask for motion cues.
+
+    On by default: a curated clip without kinetic overlays is a plain clip.
+    """
+    raw = os.environ.get("ENABLE_GROQ_MOTION_CUES", "1").strip().lower()
+    return raw not in ("0", "false", "off", "no")
+
+
+def build_cue_timeline(segments, clip_start: float, clip_end: float, limit: int = 80) -> str:
+    """Timestamped transcript lines, relative to the start of the clip.
+
+    The model cannot place a cue on a second it cannot see, so every line
+    carries the clip-local clock it is spoken on. A very dense clip can have
+    more segments than the limit, so the head and the tail are kept: the
+    opening carries the hook, the tail carries the punchline.
+    """
+    lines = []
+    for seg in segments:
+        text = (seg.get("text") or "").strip()
+        if not text:
+            continue
+        try:
+            start = float(seg.get("start", 0.0))
+            end = float(seg.get("end", start))
+        except (TypeError, ValueError):
+            continue
+        if end < clip_start or start > clip_end:
+            continue
+        rel_start = max(0.0, start - clip_start)
+        rel_end = max(0.0, end - clip_start)
+        lines.append(f"[{rel_start:.1f}-{rel_end:.1f}] {text}")
+
+    if limit <= 0:
+        return ""
+    if len(lines) > limit:
+        head = limit // 2
+        tail = limit - head
+        lines = lines[:head] + (lines[-tail:] if tail else [])
+    return "\n".join(lines)
+
+
 def auto_curate_hypit_clip(output_dir: str, source: str = "watcher_groq_fallback"):
     bp_path = os.path.join(output_dir, "hypit_blueprint.json")
     tr_path = os.path.join(output_dir, "agent_transcript_ready.json")
@@ -137,15 +179,25 @@ def auto_curate_hypit_clip(output_dir: str, source: str = "watcher_groq_fallback
         clean_title = title_label or tr_data.get("video_title") or "Viral Highlight"
 
         # Collect full spoken transcript text for this clip window
-        window_segs = [
-            s.get("text", "").strip()
-            for s in segments[start_idx:]
+        window_segments = [
+            s for s in segments[start_idx:]
             if s.get("end", 0.0) <= end_time + 1.5
         ]
+        window_segs = [s.get("text", "").strip() for s in window_segments]
         window_transcript_text = " ".join(window_segs)
 
+        # Mode 1 asks the same Groq call for kinetic cues, with the clip-local
+        # clock so the model can place them on the second they are spoken.
+        want_motion_cues = motion_cues_enabled()
+        cue_timeline = (
+            build_cue_timeline(window_segments, start_time, end_time) if want_motion_cues else ""
+        )
+
         captions = marketing_campaign.generate_platform_captions_llm(
-            clean_title, hook_text, transcript_text=window_transcript_text, blueprint_desc=topic_focus or blueprint_title, language=lang
+            clean_title, hook_text, transcript_text=window_transcript_text,
+            blueprint_desc=topic_focus or blueprint_title, language=lang,
+            motion_cues=want_motion_cues, cue_timeline=cue_timeline,
+            cue_clip_duration=end_time - start_time,
         )
 
         viral_hook = captions.get("viral_hook_text")
@@ -156,7 +208,7 @@ def auto_curate_hypit_clip(output_dir: str, source: str = "watcher_groq_fallback
         if not yt_title or yt_title == f"{clean_title} #Shorts":
             yt_title = f"{viral_hook} #Shorts" if viral_hook else f"{clean_title} #Shorts"
 
-        return {
+        clip = {
             "start": start_time,
             "end": end_time,
             "title": clean_title,
@@ -169,6 +221,14 @@ def auto_curate_hypit_clip(output_dir: str, source: str = "watcher_groq_fallback
             "reasoning": f"Curated {round(end_time - start_time, 1)}s window ({start_time}s-{end_time}s) matching Studio target [{int(min_secs)}-{int(max_secs)}s].",
             "virality_score": 98
         }
+
+        # The cues stay raw here: submit_agent_clips() is the single gate that
+        # sanitizes them against this clip's duration.
+        raw_cues = captions.get("motion_cues")
+        if want_motion_cues and isinstance(raw_cues, list) and raw_cues:
+            clip["motion_cues"] = raw_cues
+
+        return clip
 
     strong_transition_phrases = [
         "caranya gini", "caranya adalah", "solusinya gini", "solusinya adalah",
