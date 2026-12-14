@@ -65,6 +65,7 @@ cloudflared.exe
 
 # Batch & test scripts
 *.bat
+!services-start/*.bat
 test_cinematic.py
 
 # Graphify
