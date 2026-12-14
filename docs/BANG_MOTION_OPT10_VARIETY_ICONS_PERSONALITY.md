@@ -105,7 +105,7 @@ Karena font emoji tidak dibundel, jalur utama adalah **pustaka ikon SVG inline**
 | `reaction_burst` | Kata/ikon reaksi singkat | `text`, `icon` | overlay |
 | `lower_third` | Strap nama/jabatan gaya broadcast, selalu overlay | `title`, `subtitle`, `tag` | overlay |
 
-Semua memakai aturan zona aman: konten cutaway selesai di atas ~68% tinggi layar, overlay di zona atas `6%-46%`, bebas dari zona subtitle bawah (`72%-88%`). Teks panjang memakai tangga ukuran seperti `punchFontSizePx()`.
+Semua memakai aturan zona aman yang sama dengan CSS: area `overlay_card` `18%–62%` (`.mode-overlay_card .safe` = `top:18%; bottom:38%`), konten cutaway ter-center berakhir di atas `~65%` (`stat_compare` sampai `~68%`, lihat OPT9), dan subtitle duduk di band `68%–84%` dengan zona ASS `72%–88%` bebas. Teks panjang memakai tangga ukuran seperti `punchFontSizePx()`.
 
 ### F. Transisi Antar-Cue
 

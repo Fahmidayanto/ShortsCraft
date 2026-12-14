@@ -5,7 +5,7 @@
 
 ## 1. Masalah
 
-Cue motion graphic menempati band atas frame (kontrak: `overlay_card` 18%–62%, `cutaway` kartu ter-center berakhir ~65%), sedangkan subtitle harus duduk di band bawah (68%–84% / zona 72%–88%).
+Cue motion graphic menempati band atas frame (kontrak: `overlay_card` 18%–62%, `cutaway` kartu ter-center berakhir di atas ~65% dengan `stat_compare` ~68%, lihat OPT9), sedangkan subtitle harus duduk di band bawah (68%–84% / zona 72%–88%).
 
 Planner subtitle tidak tahu ada cue: `generate_ass()` sudah menerima `motion_cues`, tetapi tidak meneruskannya ke plan builder. Akibatnya anchor `y` bisa jatuh di band atas:
 
