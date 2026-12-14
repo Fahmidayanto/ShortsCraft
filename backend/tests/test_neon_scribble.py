@@ -189,3 +189,70 @@ def test_neon_scribble_side_punch_safety():
     assert phrases[1]["captionSide"] == "right"
     for w in phrases[1]["words"]:
         assert w["x"] > 1080 * 0.50  # placed safely on the right half
+
+
+def _cue(start=0.0, duration=3.0):
+    return {
+        "id": "cue_1",
+        "template": "checklist_steps",
+        "mode": "cutaway",
+        "start_offset": start,
+        "duration": duration,
+        "theme": "warm_light",
+        "data": {},
+    }
+
+
+def test_motion_cue_overlap_detection():
+    """The cue window is clip-relative and only counts a real overlap."""
+    from pipeline.dynamic_captions import _cue_covers_range
+
+    cue = _cue(start=2.0, duration=3.0)  # covers 2.0s - 5.0s
+    assert _cue_covers_range([cue], 2.5, 4.0) is True
+    assert _cue_covers_range([cue], 1.0, 2.2) is True
+    assert _cue_covers_range([cue], 5.5, 6.0) is False
+    assert _cue_covers_range([cue], 0.0, 1.5) is False
+    assert _cue_covers_range([], 0.0, 5.0) is False
+    assert _cue_covers_range(None, 0.0, 5.0) is False
+
+
+def test_neon_scribble_caption_leaves_head_band_during_motion_cue():
+    """A cue owns the upper band, so the caption drops to the subtitle band."""
+    transcript = make_sample_transcript(5)
+
+    top_plan = build_neon_scribble_plan(
+        transcript, 0, 15, width=1080, height=1920, alignment="top", fontsize=84
+    )
+    assert top_plan["phrases"][0]["words"][0]["y"] < 1920 * 0.30
+
+    cue_plan = build_neon_scribble_plan(
+        transcript, 0, 15, width=1080, height=1920, alignment="top", fontsize=84,
+        motion_cues=[_cue(start=0.0, duration=3.0)],
+    )
+    for phrase in cue_plan["phrases"][:3]:
+        assert phrase["captionSide"] is None
+        assert phrase["verticalSlot"] == "bottom"
+        for word in phrase["words"]:
+            assert word["y"] >= 1920 * 0.68
+
+
+def test_neon_scribble_side_punch_dropped_during_motion_cue():
+    """The head slot is abandoned while a cue plays."""
+    transcript = make_sample_transcript(2)
+    side_ranges = [(0, 1.5, "left"), (1.5, 3.0, "right")]
+
+    side_plan = build_neon_scribble_plan(
+        transcript, 0, 5, width=1080, height=1920, side_punch_ranges=side_ranges
+    )
+    assert side_plan["phrases"][0]["captionSide"] == "left"
+
+    cue_plan = build_neon_scribble_plan(
+        transcript, 0, 5, width=1080, height=1920, side_punch_ranges=side_ranges,
+        motion_cues=[_cue(start=0.0, duration=3.0)],
+    )
+    for phrase in cue_plan["phrases"]:
+        assert phrase["captionSide"] is None
+        assert phrase["verticalSlot"] == "bottom"
+        for word in phrase["words"]:
+            assert word["y"] >= 1920 * 0.68
+            assert abs(word["x"] - 1080 * 0.50) < 1080 * 0.20

@@ -1,11 +1,13 @@
 """Contract tests for the bang-motion cue pipeline (Phase 3 -> Phase 5)."""
 
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import patch
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -257,6 +259,25 @@ class KineticTypographyTests(unittest.TestCase):
         self.assertEqual(len(cues), 1)
         self.assertEqual(cues[0]["mode"], "overlay_card")
 
+    def test_lower_third_always_renders_as_an_overlay_card(self):
+        # The renderer resolves a lower third to an overlay card too, so both
+        # sides have to read the same mode.
+        cues = agent_hook.sanitize_motion_cues([_cue(template="lower_third", mode="cutaway")])
+        self.assertEqual(len(cues), 1)
+        self.assertEqual(cues[0]["mode"], "overlay_card")
+
+    def test_a_lower_third_needs_the_same_gap_as_the_renderer_uses(self):
+        # A lower third counts as an overlay, so it only needs the overlay gap.
+        # Counting it as a cutaway would drop a cue the renderer keeps.
+        cues = agent_hook.sanitize_motion_cues([
+            _cue(id="a", template="lower_third", mode="cutaway",
+                 start_offset=3.5, duration=2.5),
+            _cue(id="b", template="stat_compare", mode="overlay_card",
+                 start_offset=8.0, duration=2.5),
+        ])
+        self.assertEqual([cue["id"] for cue in cues], ["a", "b"])
+        self.assertEqual(cues[0]["mode"], "overlay_card")
+
     def test_the_accent_word_must_exist_in_the_headline(self):
         matched = agent_hook.sanitize_motion_cues([
             _cue(template="kinetic_punch",
@@ -329,6 +350,155 @@ class ExpandedTemplateTests(unittest.TestCase):
         self.assertEqual(cues[0]["data"]["steps"], ["2021", "2023"])
         self.assertEqual(cues[0]["data"]["notes"], ["a", "b"])
         self.assertEqual(cues[1]["data"]["command"], "ls -la")
+
+
+class VarietyTemplateTests(unittest.TestCase):
+    """The six variety templates pass the gate like the older ones."""
+
+    NEW_TEMPLATES = (
+        "big_number",
+        "donut_progress",
+        "bar_compare",
+        "icon_grid",
+        "reaction_burst",
+        "lower_third",
+    )
+
+    def test_new_templates_are_accepted(self):
+        for template in self.NEW_TEMPLATES:
+            cues = agent_hook.sanitize_motion_cues([_cue(template=template)])
+            self.assertEqual(len(cues), 1, template)
+            self.assertEqual(cues[0]["template"], template)
+
+    def test_every_sanitized_cue_carries_an_entrance(self):
+        cues = agent_hook.sanitize_motion_cues([_cue(template="big_number")])
+        self.assertIn(cues[0]["entrance"], agent_hook.ENTRANCE_VARIANTS)
+
+
+class MotionCueFieldTests(unittest.TestCase):
+    """Personality, entrance, exit and the icon fields stay inside their sets."""
+
+    def test_unknown_personality_and_exit_fall_back_to_the_defaults(self):
+        cues = agent_hook.sanitize_motion_cues([_cue(personality="shouty", exit="vanish")])
+        self.assertEqual(cues[0]["personality"], "firm")
+        self.assertEqual(cues[0]["exit"], "pull_back")
+
+    def test_a_cue_without_personality_or_exit_gets_the_defaults(self):
+        cues = agent_hook.sanitize_motion_cues([_cue()])
+        self.assertEqual(cues[0]["personality"], "firm")
+        self.assertEqual(cues[0]["exit"], "pull_back")
+
+    def test_known_personality_and_exit_are_kept(self):
+        cues = agent_hook.sanitize_motion_cues([_cue(personality="energetic", exit="fade")])
+        self.assertEqual(cues[0]["personality"], "energetic")
+        self.assertEqual(cues[0]["exit"], "fade")
+
+    def test_an_unknown_entrance_is_replaced_by_the_default(self):
+        cues = agent_hook.sanitize_motion_cues([_cue(entrance="teleport")])
+        self.assertEqual(cues[0]["entrance"], agent_hook.ENTRANCE_VARIANTS[0])
+
+    def test_a_known_emoji_resolves_to_an_icon_id(self):
+        cues = agent_hook.sanitize_motion_cues([_cue(data={"emoji": "\U0001F4B0"})])
+        self.assertEqual(cues[0]["data"]["emoji"], "money")
+        self.assertEqual(agent_hook.resolve_motion_icon("\U0001F4B0"), "money")
+        self.assertEqual(agent_hook.resolve_motion_icon("money"), "money")
+
+    def test_an_unknown_icon_is_dropped_without_dropping_the_cue(self):
+        cues = agent_hook.sanitize_motion_cues([
+            _cue(data={"icon": "unicorn", "emoji": "\U0001F600", "icons": ["money", "unicorn"]}),
+        ])
+        self.assertEqual(len(cues), 1)
+        self.assertNotIn("icon", cues[0]["data"])
+        self.assertNotIn("emoji", cues[0]["data"])
+        self.assertEqual(cues[0]["data"]["icons"], ["money"])
+
+    def test_items_may_be_objects(self):
+        cues = agent_hook.sanitize_motion_cues([
+            _cue(template="icon_grid", data={"items": [
+                {"icon": "money", "label": "Budget", "value": "10", "extra": "drop me"},
+                {"label": "No icon", "value": 42},
+            ]}),
+        ])
+        items = cues[0]["data"]["items"]
+        self.assertEqual(items[0], {"icon": "money", "label": "Budget", "value": "10"})
+        self.assertEqual(items[1], {"label": "No icon", "value": 42})
+
+    def test_plain_string_items_still_work(self):
+        cues = agent_hook.sanitize_motion_cues([_cue(data={"items": ["a", "b"]})])
+        self.assertEqual(cues[0]["data"]["items"], ["a", "b"])
+
+
+class DiversifyMotionCuesTests(unittest.TestCase):
+    """Every cue gets an entrance, and a repeated template rotates it."""
+
+    def test_a_second_cue_with_the_same_template_rotates_its_entrance(self):
+        cues = agent_hook.diversify_motion_cues([
+            {"template": "stat_compare", "entrance": "rise"},
+            {"template": "stat_compare", "entrance": "rise"},
+        ])
+        self.assertEqual(len(cues), 2)
+        self.assertEqual(cues[0]["entrance"], "rise")
+        self.assertEqual(cues[1]["entrance"], "slide_left")
+
+    def test_the_input_is_not_mutated(self):
+        source = [{"template": "stat_compare"}]
+        agent_hook.diversify_motion_cues(source)
+        self.assertNotIn("entrance", source[0])
+
+    def test_diversify_is_idempotent(self):
+        source = [
+            {"template": "stat_compare", "entrance": "rise"},
+            {"template": "stat_compare", "entrance": "rise"},
+            {"template": "mini_callout"},
+        ]
+        first = agent_hook.diversify_motion_cues(source)
+        second = agent_hook.diversify_motion_cues(first)
+        self.assertEqual([cue["entrance"] for cue in first], [cue["entrance"] for cue in second])
+
+    def test_a_missing_entrance_gets_the_rotating_default(self):
+        cues = agent_hook.diversify_motion_cues([{"template": "stat_compare"} for _ in range(5)])
+        self.assertEqual(
+            [cue["entrance"] for cue in cues],
+            ["rise", "slide_left", "slide_right", "scale_pop", "mask_wipe"],
+        )
+
+    def test_three_cues_with_the_same_mode_are_kept_and_only_warned(self):
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            cues = agent_hook.diversify_motion_cues([
+                {"template": "stat_compare", "mode": "cutaway"},
+                {"template": "mini_callout", "mode": "cutaway"},
+                {"template": "big_number", "mode": "cutaway"},
+            ])
+        self.assertEqual(len(cues), 3)
+        self.assertEqual(
+            [cue["entrance"] for cue in cues], ["rise", "slide_left", "slide_right"]
+        )
+        self.assertIn("[motion-diversify]", buffer.getvalue())
+        self.assertIn("cutaway", buffer.getvalue())
+
+
+class MotionCuePromptTests(unittest.TestCase):
+    """The prompt carries the new templates, fields and icon ids."""
+
+    def test_prompt_mentions_the_new_templates_and_fields(self):
+        from services import marketing_campaign
+
+        prompt = marketing_campaign.MOTION_CUE_PROMPT
+        for template in ("big_number", "donut_progress", "bar_compare", "icon_grid",
+                         "reaction_burst", "lower_third"):
+            self.assertIn(template, prompt)
+        for field in ("personality", "entrance", "exit", "icon", "emoji", "icons"):
+            self.assertIn(field, prompt)
+
+    def test_prompt_carries_the_icon_ids_and_the_rhythm_rules(self):
+        from services import marketing_campaign
+
+        prompt = marketing_campaign.MOTION_CUE_PROMPT
+        for icon_id in agent_hook.MOTION_ICON_IDS:
+            self.assertIn(icon_id, prompt)
+        self.assertIn("3.5s", prompt)
+        self.assertIn("1.5s", prompt)
 
 
 class CustomHtmlCueTests(unittest.TestCase):

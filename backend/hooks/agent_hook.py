@@ -47,11 +47,90 @@ MOTION_TEMPLATES = (
     "mini_callout",
     "speaker_strap",
     "custom_html",
+    "big_number",
+    "donut_progress",
+    "bar_compare",
+    "icon_grid",
+    "reaction_burst",
+    "lower_third",
 )
 MOTION_MODES = ("cutaway", "overlay_card")
 # Editorial surfaces: one flat accent per surface, never a light source.
 MOTION_THEMES = ("warm_light", "clean_dark", "light_grid", "dark_grid")
 MOTION_DEFAULT_THEME = "clean_dark"
+
+# How a cue moves in and out, and how hard it lands.
+MOTION_PERSONALITIES = ("calm", "firm", "energetic")
+MOTION_DEFAULT_PERSONALITY = "firm"
+ENTRANCE_VARIANTS = ("rise", "slide_left", "slide_right", "scale_pop", "mask_wipe")
+MOTION_EXITS = ("pull_back", "fade", "slide_out")
+MOTION_DEFAULT_EXIT = "pull_back"
+
+# Flat icon ids the renderer ships, so an unknown icon is simply ignored.
+MOTION_ICON_IDS = (
+    "money",
+    "chart_up",
+    "chart_down",
+    "warning",
+    "check",
+    "cross",
+    "brain",
+    "clock",
+    "person",
+    "people",
+    "target",
+    "bulb",
+    "lock",
+    "rocket",
+    "fire",
+    "heart",
+    "question",
+    "star",
+    "arrow_right",
+    "calendar",
+    "book",
+    "bank",
+    "phone",
+    "globe",
+)
+# Emoji character to icon id, matched after the variation selectors are stripped.
+MOTION_ICON_EMOJI_ALIASES = {
+    "\U0001F4B0": "money",
+    "\U0001F4C8": "chart_up",
+    "\U0001F4C9": "chart_down",
+    "\u26A0": "warning",
+    "\u2714": "check",
+    "\u274C": "cross",
+    "\U0001F9E0": "brain",
+    "\u23F0": "clock",
+    "\U0001F464": "person",
+    "\U0001F465": "people",
+    "\U0001F3AF": "target",
+    "\U0001F4A1": "bulb",
+    "\U0001F512": "lock",
+    "\U0001F680": "rocket",
+    "\U0001F525": "fire",
+    "\u2665": "heart",
+    "\u2753": "question",
+    "\u2B50": "star",
+    "\u27A1": "arrow_right",
+    "\U0001F4C5": "calendar",
+    "\U0001F4D6": "book",
+    "\U0001F3E6": "bank",
+    "\U0001F4DE": "phone",
+    "\U0001F310": "globe",
+    # Characters that have no emoji presentation of their own.
+    "\u2705": "check",
+    "\u2713": "check",
+    "\u26A1": "rocket",
+    "\u279C": "arrow_right",
+    "\u2192": "arrow_right",
+    "\u2764": "heart",
+    "\U0001F552": "clock",
+    "\U0001F4F1": "phone",
+    "\U0001F4DA": "book",
+    "\U0001F4D5": "book",
+}
 
 # A custom cue carries its own document, so its fields get a bigger budget.
 MOTION_CUSTOM_HTML_MAX = {"html": 12 * 1024, "css": 8 * 1024, "js": 8 * 1024}
@@ -159,6 +238,57 @@ def _punch_words(data: Dict[str, Any]) -> List[str]:
     return [word for word in str(data.get("headline") or "").split() if word]
 
 
+def resolve_motion_icon(raw: Any) -> Optional[str]:
+    """Canonical icon id for an icon id or an emoji character.
+
+    An unknown value resolves to None, so the cue renders without an icon
+    instead of losing the cue.
+    """
+    if not isinstance(raw, str):
+        return None
+    value = raw.strip().replace("\uFE0E", "").replace("\uFE0F", "").strip()
+    if not value:
+        return None
+    lowered = value.lower()
+    if lowered in MOTION_ICON_IDS:
+        return lowered
+    return MOTION_ICON_EMOJI_ALIASES.get(value)
+
+
+def _motion_item(raw: Dict[str, Any]) -> Dict[str, Any]:
+    """One item object: label, value and a resolved icon, nothing else."""
+    item: Dict[str, Any] = {}
+    label = raw.get("label")
+    if isinstance(label, str):
+        item["label"] = label[:60]
+    value = raw.get("value")
+    if isinstance(value, str):
+        item["value"] = value[:40]
+    elif isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+        item["value"] = value
+    icon = raw.get("icon")
+    if isinstance(icon, str):
+        resolved = resolve_motion_icon(icon[:40])
+        if resolved:
+            item["icon"] = resolved
+    return item
+
+
+def _motion_items(raw: Any) -> List[Any]:
+    """Up to six item entries, as plain strings or as clean objects."""
+    items: List[Any] = []
+    for entry in raw:
+        if len(items) >= 6:
+            break
+        if isinstance(entry, str):
+            items.append(entry[:140])
+        elif isinstance(entry, dict):
+            cleaned = _motion_item(entry)
+            if cleaned:
+                items.append(cleaned)
+    return items
+
+
 def _motion_data(raw: Any, template: str = "") -> Dict[str, Any]:
     """Keep only scalar cue fields, with text length bounds."""
     data: Dict[str, Any] = {}
@@ -174,7 +304,32 @@ def _motion_data(raw: Any, template: str = "") -> Dict[str, Any]:
         elif isinstance(value, (int, float)) and math.isfinite(value):
             data[key] = value
         elif isinstance(value, list):
-            data[key] = [item[:140] for item in value if isinstance(item, str)][:6]
+            if key == "items":
+                data[key] = _motion_items(value)
+            elif key != "icons":
+                data[key] = [item[:140] for item in value if isinstance(item, str)][:6]
+
+    for key in ("icon", "emoji"):
+        resolved = resolve_motion_icon(data.get(key))
+        if resolved:
+            data[key] = resolved
+        else:
+            data.pop(key, None)
+
+    icons: List[str] = []
+    for entry in raw.get("icons") or []:
+        if not isinstance(entry, str):
+            continue
+        resolved = resolve_motion_icon(entry[:40])
+        if resolved:
+            icons.append(resolved)
+        if len(icons) >= 6:
+            break
+    if icons:
+        data["icons"] = icons
+    else:
+        data.pop("icons", None)
+
     if template == "kinetic_punch":
         # The accent may only land on a word the headline actually carries.
         accent = str(data.get("accent_word") or "").strip().lower()
@@ -191,6 +346,59 @@ def _custom_html_is_safe(data: Dict[str, Any]) -> bool:
     """
     blob = " ".join(str(data.get(key, "")) for key in ("html", "css", "js")).lower()
     return not any(pattern in blob for pattern in MOTION_CUSTOM_HTML_FORBIDDEN)
+
+
+def _warn_mode_runs(cues: List[Dict[str, Any]]) -> None:
+    """Warn about three cues in a row with the same mode."""
+    run_mode: Optional[str] = None
+    run_length = 0
+    for cue in cues:
+        if not isinstance(cue, dict):
+            continue
+        mode = str(cue.get("mode") or "")
+        if mode == run_mode:
+            run_length += 1
+            continue
+        _print_mode_run(run_mode, run_length)
+        run_mode = mode
+        run_length = 1
+    _print_mode_run(run_mode, run_length)
+
+
+def _print_mode_run(mode: Optional[str], length: int) -> None:
+    if mode and length >= 3:
+        print(
+            f"[motion-diversify] {length} consecutive cues share mode '{mode}' (kept as is)",
+            flush=True,
+        )
+
+
+def diversify_motion_cues(cues: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Give every cue an entrance and keep repeated templates apart.
+
+    A cue that repeats the template of the cue before it keeps its place, but
+    its entrance rotates to the next variant, so the movement never repeats
+    itself. Three cues in a row with the same mode are left alone: moving a
+    layout without knowing the clip is not our call, so it only gets a warning.
+    """
+    _warn_mode_runs(cues)
+
+    diversified: List[Dict[str, Any]] = []
+    previous_template: Optional[str] = None
+    previous_entrance: Optional[str] = None
+    for index, cue in enumerate(cues):
+        if not isinstance(cue, dict):
+            continue
+        explicit = str(cue.get("entrance") or "").strip().lower()
+        entrance = explicit if explicit in ENTRANCE_VARIANTS else ENTRANCE_VARIANTS[index % len(ENTRANCE_VARIANTS)]
+        if index > 0 and cue.get("template") == previous_template and previous_entrance == entrance:
+            entrance = ENTRANCE_VARIANTS[(ENTRANCE_VARIANTS.index(entrance) + 1) % len(ENTRANCE_VARIANTS)]
+        diversified_cue = dict(cue)
+        diversified_cue["entrance"] = entrance
+        diversified.append(diversified_cue)
+        previous_template = diversified_cue.get("template")
+        previous_entrance = entrance
+    return diversified
 
 
 def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> List[Dict[str, Any]]:
@@ -238,8 +446,10 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
         mode = str(raw.get("mode") or "cutaway")
         if mode not in MOTION_MODES:
             mode = "cutaway"
-        if template == "speaker_strap":
-            # A name strap only makes sense over the speaker, never as a takeover.
+        if template in ("speaker_strap", "lower_third"):
+            # A name strap or a lower third is a panel over the video, never a
+            # takeover. The renderer resolves the same rule, so both sides read
+            # the same gap and drop the same cues.
             mode = "overlay_card"
 
         theme = str(raw.get("theme") or "").strip().lower()
@@ -265,6 +475,16 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
         if overlaps:
             continue
 
+        personality = str(raw.get("personality") or "").strip().lower()
+        if personality not in MOTION_PERSONALITIES:
+            personality = MOTION_DEFAULT_PERSONALITY
+        exit_style = str(raw.get("exit") or "").strip().lower()
+        if exit_style not in MOTION_EXITS:
+            exit_style = MOTION_DEFAULT_EXIT
+        entrance = str(raw.get("entrance") or "").strip().lower()
+        if entrance not in ENTRANCE_VARIANTS:
+            entrance = ""
+
         cue = {
             "id": str(raw.get("id") or f"cue_{len(accepted) + 1}"),
             "template": template,
@@ -272,8 +492,12 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
             "start_offset": round(start, 3),
             "duration": round(duration, 3),
             "theme": theme,
+            "personality": personality,
+            "exit": exit_style,
             "data": data,
         }
+        if entrance:
+            cue["entrance"] = entrance
         anchor = str(raw.get("anchor_phrase") or "").strip()[:80]
         if anchor:
             cue["anchor_phrase"] = anchor
@@ -282,7 +506,7 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
             cue["lead_in"] = lead_in
         accepted.append(cue)
 
-    return accepted
+    return diversify_motion_cues(accepted)
 
 
 _WORD_TOKEN_RE = re.compile(r"[^a-z0-9$%]+")

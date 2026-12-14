@@ -138,6 +138,19 @@ class DynamicCaptionsTest(unittest.TestCase):
                 self.assertGreaterEqual(word["y"], 1920 * 0.70)
                 self.assertLess(word["y"] + word["fontSize"], 1920 * 0.90)
 
+    def test_caption_box_clears_the_cue_band_not_only_its_middle(self):
+        cue = {"id": "cue_1", "template": "checklist_steps", "mode": "cutaway",
+               "start_offset": 0.0, "duration": 8.0, "theme": "warm_light", "data": {}}
+        plan = build_dynamic_plan(transcript(), 0, 10, width=1080, height=1920,
+                                  alignment="bottom", motion_cues=[cue])
+        for phrase in plan["phrases"]:
+            top = min(word["y"] - word["fontSize"] / 2.0 for word in phrase["words"])
+            bottom = max(word["y"] + word["fontSize"] / 2.0 for word in phrase["words"])
+            # The whole text box stays inside the subtitle band, so a two line
+            # caption never reaches up into the cue.
+            self.assertGreaterEqual(top, 1920 * 0.70)
+            self.assertLessEqual(bottom, 1920 * 0.84)
+
     @patch("dynamic_captions._evaluate_body_collision")
     def test_dynamic_plan_avoids_body_collision(self, mock_collision):
         mock_collision.return_value = (None, 540.0, 1580.0)

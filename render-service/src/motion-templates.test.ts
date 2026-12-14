@@ -3,17 +3,29 @@ import assert from "node:assert/strict";
 import {
   buildCustomMotionHtml,
   buildMotionCueHtml,
+  diversifyMotionCues,
+  entranceFromState,
+  entranceToState,
   escapeHtml,
+  exitToState,
+  motionCueModeWarnings,
+  MOTION_ENTRANCES,
+  MOTION_EXITS,
+  MOTION_PERSONALITIES,
   MOTION_TEMPLATE_IDS,
   MOTION_THEMES,
   punchFontSizePx,
   punchWords,
+  resolveMotionTiming,
   resolveMotionTheme,
   sanitizeMotionCues,
   splitHighlight,
+  statValueFontSizePx,
   validateCustomCuePayload,
   type MotionCue,
 } from "./motion-templates.js";
+import { MOTION_ICON_IDS, motionIconSvg, resolveMotionIcon } from "./motion-icons.js";
+import { motionCueSchema } from "./motion-cue-schema.js";
 import { buildCueInputArgs, buildOverlayFiltergraph } from "./motion-ffmpeg.js";
 import { localRemotionBrowserCandidates, resolveMotionConcurrency } from "./motion-renderer.js";
 import {
@@ -566,4 +578,324 @@ test("the context line also accepts a kicker", () => {
   );
   assert.ok(both.includes('<div class="punch-context">Satu hal</div>'));
   assert.ok(!both.includes("diabaikan"));
+});
+
+test("the comparison value shrinks with its length", () => {
+  assert.equal(statValueFontSizePx("-8%"), 124);
+  assert.equal(statValueFontSizePx("+42%"), 124);
+  assert.equal(statValueFontSizePx("MANUAL"), 92);
+  assert.equal(statValueFontSizePx("$120K"), 92);
+  assert.equal(statValueFontSizePx("AI AGENT"), 72);
+  assert.equal(statValueFontSizePx("1234567890123"), 58);
+});
+
+test("the comparison values use the balanced face and a fitted size", () => {
+  const html = buildMotionCueHtml(
+    cue({
+      template: "stat_compare",
+      data: { left_value: "MANUAL", right_value: "AI AGENT" },
+    }),
+    { gsapSource: GSAP_STUB }
+  );
+
+  assert.ok(/\.display\{[^}]*font-family:'Space Grotesk'/.test(html));
+  assert.ok(!/\.display\{[^}]*Syne/.test(html));
+  assert.ok(html.includes("--val-size:92px"));
+  assert.ok(html.includes("--val-size:72px"));
+});
+
+test("two labels keep readable bars instead of a sliver", () => {
+  const labels = buildMotionCueHtml(
+    cue({
+      template: "stat_compare",
+      data: { left_value: "MANUAL", right_value: "AI AGENT" },
+    }),
+    { gsapSource: GSAP_STUB }
+  );
+  assert.ok(labels.includes("--h:42%"));
+  assert.ok(labels.includes("--h:78%"));
+  assert.ok(labels.includes("--tone:var(--accent)"));
+
+  const numbers = buildMotionCueHtml(
+    cue({
+      template: "stat_compare",
+      data: { left_value: "-8%", right_value: "-40%" },
+    }),
+    { gsapSource: GSAP_STUB }
+  );
+  assert.ok(numbers.includes("--h:20%"));
+  assert.ok(numbers.includes("--h:100%"));
+});
+
+test("a cutaway panel sits clear of the subtitle band", () => {
+  const html = buildMotionCueHtml(
+    cue({
+      template: "checklist_steps",
+      data: { heading: "3 SYARAT", items: ["satu", "dua", "tiga"] },
+    }),
+    { gsapSource: GSAP_STUB }
+  );
+
+  assert.ok(
+    html.includes(".mode-cutaway .safe{position:absolute;inset:0;padding:120px 84px 260px")
+  );
+  assert.ok(html.includes(".mode-cutaway .safe .panel{width:100%}"));
+  // The quote card keeps its own width, so the shared rule cannot widen it.
+  assert.ok(html.includes(".mode-cutaway .safe .quote-card{width:auto}"));
+});
+
+test("the six variety templates render their own structure", () => {
+  const big = buildMotionCueHtml(
+    cue({ template: "big_number", data: { value: "1.2M", label: "Views", icon: "chart_up" } }),
+    { gsapSource: GSAP_STUB }
+  );
+  assert.ok(big.includes("bignum-value"));
+  assert.ok(big.includes("bignum-label"));
+  assert.ok(big.includes("<svg"));
+
+  const donut = buildMotionCueHtml(
+    cue({ template: "donut_progress", data: { percent: "72", label: "Retensi", sub: "7 hari" } }),
+    { gsapSource: GSAP_STUB }
+  );
+  assert.ok(donut.includes("donut-fill"));
+  assert.ok(donut.includes("stroke-dashoffset="));
+
+  const bars = buildMotionCueHtml(
+    cue({
+      template: "bar_compare",
+      data: { title: "Peringkat", items: [{ label: "Manual", value: 42 }, { label: "AI", value: 90 }] },
+    }),
+    { gsapSource: GSAP_STUB }
+  );
+  assert.ok(bars.includes("bar-row-label"));
+  assert.ok(bars.includes("Manual"));
+
+  const grid = buildMotionCueHtml(
+    cue({
+      template: "icon_grid",
+      data: {
+        items: [
+          { icon: "money", label: "Uang" },
+          { icon: "clock", label: "Waktu" },
+        ],
+      },
+    }),
+    { gsapSource: GSAP_STUB }
+  );
+  assert.ok(grid.includes("icon-cell"));
+  assert.ok(grid.includes("<svg"));
+
+  const burst = buildMotionCueHtml(
+    cue({ template: "reaction_burst", data: { text: "NAIK 3X", icon: "rocket" } }),
+    { gsapSource: GSAP_STUB }
+  );
+  assert.ok(burst.includes("burst-text"));
+
+  const lower = buildMotionCueHtml(
+    cue({
+      template: "lower_third",
+      data: { title: "RINA", subtitle: "Product Lead", tag: "Guest" },
+    }),
+    { gsapSource: GSAP_STUB }
+  );
+  assert.ok(lower.includes("lower-third"));
+  assert.ok(lower.includes("lt-title"));
+});
+
+test("an icon is drawn as inline svg, never as an emoji character", () => {
+  const html = buildMotionCueHtml(
+    cue({ template: "big_number", data: { value: "10", label: "Tip", emoji: "💰" } }),
+    { gsapSource: GSAP_STUB }
+  );
+
+  assert.ok(html.includes("<svg"));
+  assert.ok(!html.includes("💰"));
+  assert.equal(resolveMotionIcon("💰"), "money");
+  assert.equal(resolveMotionIcon("chart_up"), "chart_up");
+  assert.equal(resolveMotionIcon("not-an-icon"), null);
+  assert.equal(MOTION_ICON_IDS.length, 24);
+});
+
+test("every icon carries a stroke path and stays offline", () => {
+  for (const id of MOTION_ICON_IDS) {
+    const svg = motionIconSvg(id, 48);
+    assert.ok(svg.includes("<svg"), id);
+    assert.ok(svg.includes("</svg>"), id);
+    assert.ok(!svg.includes("http"), id);
+  }
+});
+
+test("a name strap and a lower third always render over the speaker", () => {
+  const cues = sanitizeMotionCues([
+    { id: "a", template: "lower_third", mode: "cutaway", start_offset: 8, duration: 3, data: {} },
+    { id: "b", template: "speaker_strap", mode: "cutaway", start_offset: 20, duration: 3, data: {} },
+  ]);
+  assert.equal(cues.length, 2);
+  assert.equal(cues[0].mode, "overlay_card");
+  assert.equal(cues[1].mode, "overlay_card");
+});
+
+test("the cue keeps a valid personality, entrance and exit", () => {
+  const cues = sanitizeMotionCues([
+    {
+      id: "a",
+      template: "big_number",
+      mode: "cutaway",
+      start_offset: 8,
+      duration: 3,
+      personality: "energetic",
+      entrance: "slide_left",
+      exit: "fade",
+      data: {},
+    },
+    {
+      id: "b",
+      template: "big_number",
+      mode: "cutaway",
+      start_offset: 20,
+      duration: 3,
+      personality: "wild",
+      entrance: "spin",
+      exit: "explode",
+      data: {},
+    },
+  ]);
+
+  assert.equal(cues[0].personality, "energetic");
+  assert.equal(cues[0].entrance, "slide_left");
+  assert.equal(cues[0].exit, "fade");
+  // An unknown value falls back to the default, never to a broken page.
+  assert.equal(cues[1].personality, "firm");
+  assert.equal(cues[1].exit, "pull_back");
+  assert.ok(MOTION_ENTRANCES.includes(cues[1].entrance as never));
+  assert.ok(MOTION_EXITS.includes(cues[1].exit as never));
+});
+
+test("the timing follows the personality of the clip", () => {
+  const calm = resolveMotionTiming("calm");
+  const firm = resolveMotionTiming("firm");
+  const energetic = resolveMotionTiming("energetic");
+
+  assert.equal(calm.in, 0.55);
+  assert.equal(calm.stagger, 0.14);
+  assert.equal(firm.in, 0.45);
+  assert.equal(firm.ease, "power3.out");
+  assert.equal(energetic.in, 0.3);
+  assert.equal(energetic.stagger, 0.07);
+  assert.ok(energetic.overshoot > 0);
+  // An unknown personality falls back to the firm default.
+  assert.equal(resolveMotionTiming(undefined).in, firm.in);
+});
+
+test("a repeated template gets a different entrance", () => {
+  const base: MotionCue[] = [
+    { id: "a", template: "big_number", mode: "cutaway", start_offset: 8, duration: 3 },
+    { id: "b", template: "big_number", mode: "cutaway", start_offset: 20, duration: 3 },
+  ];
+
+  const first = diversifyMotionCues(base);
+  assert.equal(first[0].entrance, "rise");
+  assert.equal(first[1].entrance, "slide_left");
+
+  // Running it again changes nothing.
+  const second = diversifyMotionCues(first);
+  assert.equal(second[0].entrance, first[0].entrance);
+  assert.equal(second[1].entrance, first[1].entrance);
+
+  // An explicit entrance is never overwritten, but a repeated one rotates.
+  const explicit = diversifyMotionCues([
+    { ...base[0], entrance: "rise" },
+    { ...base[1], entrance: "rise" },
+  ]);
+  assert.equal(explicit[0].entrance, "rise");
+  assert.equal(explicit[1].entrance, "slide_left");
+});
+
+test("three cues in a row with one mode only raise a warning", () => {
+  const cues: MotionCue[] = [
+    { id: "a", template: "big_number", mode: "cutaway", start_offset: 8, duration: 3 },
+    { id: "b", template: "donut_progress", mode: "cutaway", start_offset: 20, duration: 3 },
+    { id: "c", template: "icon_grid", mode: "cutaway", start_offset: 32, duration: 3 },
+  ];
+  const warnings = motionCueModeWarnings(cues);
+  assert.equal(warnings.length, 1);
+  assert.ok(warnings[0].includes("3 consecutive cues"));
+
+  const mixed = motionCueModeWarnings([
+    { ...cues[0], mode: "overlay_card" },
+    cues[1],
+    cues[2],
+  ]);
+  assert.equal(mixed.length, 0);
+});
+
+test("the entrance and the exit resolve to a concrete state", () => {
+  assert.equal(entranceFromState("rise").y, 64);
+  assert.equal(entranceFromState("slide_left").x, -80);
+  assert.equal(entranceFromState("scale_pop").scale, 0.86);
+  assert.equal(entranceFromState("mask_wipe").clipPath, "inset(0 100% 0 0)");
+  assert.equal(entranceToState("mask_wipe").clipPath, "inset(0 0% 0 0)");
+  assert.equal(entranceToState("rise").opacity, 1);
+
+  assert.equal(exitToState("pull_back").scale, 0.98);
+  assert.equal(exitToState("fade").opacity, 0);
+  assert.equal(exitToState("slide_out").x, 90);
+  assert.equal(exitToState(undefined).scale, 0.98);
+});
+
+test("the wire schema keeps the motion language of the cue", () => {
+  const parsed = motionCueSchema.parse({
+    id: "cue_1",
+    template: "big_number",
+    mode: "cutaway",
+    start_offset: 8,
+    duration: 3,
+    personality: "energetic",
+    entrance: "mask_wipe",
+    exit: "slide_out",
+    data: { value: "10", label: "Views" },
+  });
+
+  // Zod strips unknown keys, so a field missing here never reaches the page.
+  assert.equal(parsed.personality, "energetic");
+  assert.equal(parsed.entrance, "mask_wipe");
+  assert.equal(parsed.exit, "slide_out");
+});
+
+test("the page carries the motion language of the cue", () => {
+  const html = buildMotionCueHtml(
+    cue({
+      template: "big_number",
+      personality: "energetic",
+      entrance: "scale_pop",
+      exit: "slide_out",
+      data: { value: "10", label: "x" },
+    }),
+    { gsapSource: GSAP_STUB }
+  );
+
+  assert.ok(html.includes("var MOTION ="));
+  assert.ok(html.includes("var ENTRANCE ="));
+  assert.ok(html.includes("var EXIT ="));
+  assert.ok(html.includes("back.out(1.2)"));
+  assert.ok(html.includes("tl.fromTo('.bignum'"));
+  assert.ok(html.includes("tl.to('.rig', {...EXIT"));
+  assert.ok(MOTION_PERSONALITIES.includes("calm"));
+});
+
+test("a lower third is an overlay card on both sides of the gate", () => {
+  const cues = sanitizeMotionCues([
+    { id: "a", template: "lower_third", mode: "cutaway", start_offset: 8, duration: 4, data: {} },
+  ]);
+  assert.equal(cues.length, 1);
+  assert.equal(cues[0].mode, "overlay_card");
+
+  // Two overlays only need the short gap, so both cues survive.
+  const pair = sanitizeMotionCues([
+    { id: "a", template: "lower_third", mode: "cutaway", start_offset: 3.5, duration: 2.5, data: {} },
+    { id: "b", template: "stat_compare", mode: "overlay_card", start_offset: 8, duration: 2.5, data: {} },
+  ]);
+  assert.equal(pair.length, 2);
+  assert.equal(pair[0].mode, "overlay_card");
+  assert.equal(pair[1].mode, "overlay_card");
 });

@@ -188,25 +188,44 @@ def generate_platform_captions(
 MOTION_CUE_PROMPT = (
     "6. motion_cues: pick the moments of this clip that deserve a kinetic overlay. "
     "Return 1-{max_cues} cues (roughly one per 15 seconds of clip), each an object with:\n"
-    '   - "template": "stat_compare" (number vs number), "checklist_steps" (3 steps), '
-    '"kinetic_punch" (one bold phrase), "quote_callout" (a quoted line), '
-    '"article_highlight" (an article excerpt with a marked key phrase), '
-    '"terminal_insert" (a CLI run), "timeline_progress" (milestones over time), '
-    '"cause_effect" (cause leading to effect), "mini_callout" (one number or term, short), '
-    '"speaker_strap" (a name strap over the speaker, always "overlay_card")\n'
+    '   - "template": pick by content: two numbers compared -> "stat_compare"; '
+    'one important number -> "big_number"; steps or tips -> "checklist_steps"; '
+    'cause then effect -> "cause_effect"; a strong quote -> "quote_callout"; '
+    'a short term or definition -> "mini_callout"; a news or research quote -> "article_highlight"; '
+    'technical or CLI -> "terminal_insert"; a speaker intro -> "speaker_strap"; '
+    'a short reaction -> "reaction_burst"; a short list of terms -> "icon_grid"; '
+    'progress over time -> "timeline_progress"; a percentage -> "donut_progress"; '
+    'several bars -> "bar_compare"; a broadcast name strap -> "lower_third"\n'
     '   - "mode": "cutaway" (takes over the whole frame) or "overlay_card" (small card over the video)\n'
     '   - "theme": "warm_light", "clean_dark", "light_grid" or "dark_grid" '
     "(one flat accent per surface, no glow, no neon)\n"
+    '   - "personality": "calm", "firm" or "energetic" (one for the whole clip, default "firm")\n'
+    '   - "entrance": "rise", "slide_left", "slide_right", "scale_pop" or "mask_wipe"\n'
+    '   - "exit": "pull_back", "fade" or "slide_out"\n'
     '   - "start_offset": seconds from the START of the clip, read from the timeline below\n'
     '   - "duration": 3.0 to 5.0 seconds\n'
     '   - "anchor_phrase": 3-7 words copied VERBATIM from the transcript at that moment '
     "(this is what locks the cue to the exact spoken second)\n"
+    '   - "icon", "emoji", "icons": optional. One "icon" id, one "emoji" character, or '
+    'up to 6 "icons". Ids: money, chart_up, chart_down, warning, check, cross, brain, clock, '
+    "person, people, target, bulb, lock, rocket, fire, heart, question, star, arrow_right, "
+    "calendar, book, bank, phone, globe. Or the emoji "
+    "\U0001F4B0 \U0001F4C8 \U0001F4C9 \u26A0\uFE0F \u2714\uFE0F \u274C \U0001F9E0 \u23F0 "
+    "\U0001F464 \U0001F465 \U0001F3AF \U0001F4A1 \U0001F512 \U0001F680 \U0001F525 "
+    "\u2764\uFE0F \u2753 \u2B50 \u279C \U0001F4C5 \U0001F4DA \U0001F3E6 \U0001F4F1 "
+    "\U0001F310. An unknown icon is ignored, the cue still shows.\n"
     '   - "data": the template payload. stat_compare {"kicker","left_value","right_value"}, '
     'checklist_steps {"heading","items"}, kinetic_punch {"headline","subline","accent_word"}, '
     'quote_callout {"value","context"}, article_highlight {"source","headline","highlight","body"}, '
     'terminal_insert {"command","lines","success"}, timeline_progress {"kicker","steps","notes"}, '
     'cause_effect {"cause_title","cause_text","effect_title","effect_text"}, '
-    'mini_callout {"value","label"}, speaker_strap {"title","subtitle","tag"}\n'
+    'mini_callout {"value","label"}, speaker_strap {"title","subtitle","tag"}, '
+    'big_number {"value","label","icon"}, donut_progress {"percent","label","sub"}, '
+    'bar_compare {"items":[{"label","value"}]}, icon_grid {"items":[{"icon","label"}]}, '
+    'reaction_burst {"text","icon"}, lower_third {"title","subtitle","tag"}\n'
+    "   Rhythm: the first 3.5s and the last 1.5s of the clip are speaker only. Never two cues "
+    "in a row with the same template, never three in a row with the same mode. Mix cutaway and "
+    "overlay_card, at most half of the cues may be cutaway. Not every sentence needs a cue.\n"
     "   Only use numbers that were actually spoken. Spread the cues out, and never pad the list.\n"
 )
 

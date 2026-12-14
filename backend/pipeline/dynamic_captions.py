@@ -518,7 +518,8 @@ def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1
                        font_color="#FFFFFF", highlight_color="#F8FF62",
                        border_color="#161320", border_width=2, uppercase=False,
                        bg_color="#000000", bg_opacity=0, split_ranges=None,
-                       side_punch_ranges=None, style_mode="dynamic", video_path=None):
+                       side_punch_ranges=None, style_mode="dynamic", motion_cues=None,
+                       video_path=None):
     """Reuse phrase boundaries/keyword ranking; change treatment per phrase.
 
     Position stays inside the selected band, with compact captions at split
@@ -547,8 +548,9 @@ def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1
     for index, phrase in enumerate(build_story_plan(transcript, clip_start, clip_end, split_ranges)):
         source, key = phrase["words"], phrase["keyword"]
         seam = phrase["layout"] == "seam"
+        cue_conflict = _cue_covers_range(motion_cues, phrase["start"], phrase["end"])
         caption_side = None
-        if not seam:
+        if not seam and not cue_conflict:
             for zone in side_punch_ranges or []:
                 try:
                     if isinstance(zone, dict):
@@ -729,6 +731,13 @@ def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1
             center_x = width * 0.50
             center_y = height * 0.50
 
+        if cue_conflict:
+            # The cue owns the upper band while it plays. The caption leaves the
+            # head slot and drops to the subtitle band so the two never overlap.
+            caption_side = None
+            side = False
+            center_x = width * 0.50
+
         # Calculate dimensions and scale for each row
         row_data = []
         row_heights = []
@@ -752,6 +761,9 @@ def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1
         # Space lines comfortably apart without any chance of collision or overlap
         line_gap = max(18.0 * unit, body * 0.35)
         total_block_h = sum(row_heights) + line_gap * max(0, len(rows) - 1)
+
+        if cue_conflict:
+            center_y = _caption_band_center(center_y, total_block_h, height)
 
         # Bound the ENTIRE block as a single rigid unit within safe bounds
         safe_top = height * 0.08
@@ -824,7 +836,7 @@ def build_cinematic_plan(transcript, clip_start, clip_end, *, width=1080, height
                          font_color="#FFFFFF", highlight_color="#E8FF00",
                          border_color="#000000", border_width=6, uppercase=True,
                          bg_color="#000000", bg_opacity=0, split_ranges=None,
-                         side_punch_ranges=None, video_path=None):
+                         side_punch_ranges=None, motion_cues=None, video_path=None):
     """Build a DynamicCaptionPlan with cinematic word styles.
 
     Produces phrases where each word gets a styleVariant of "script", "spaced",
@@ -859,10 +871,11 @@ def build_cinematic_plan(transcript, clip_start, clip_end, *, width=1080, height
     for index, phrase in enumerate(build_story_plan(transcript, clip_start, clip_end, split_ranges)):
         source, key = phrase["words"], phrase["keyword"]
         seam = phrase["layout"] == "seam"
+        cue_conflict = _cue_covers_range(motion_cues, phrase["start"], phrase["end"])
 
         # Determine caption side from side_punch_ranges
         caption_side = None
-        if not seam:
+        if not seam and not cue_conflict:
             for zone in side_punch_ranges or []:
                 try:
                     if isinstance(zone, dict):
@@ -959,6 +972,13 @@ def build_cinematic_plan(transcript, clip_start, clip_end, *, width=1080, height
             center_x = width * 0.50
             center_y = height * 0.50
 
+        if cue_conflict:
+            # The cue owns the upper band while it plays. The caption leaves the
+            # head slot and drops to the subtitle band so the two never overlap.
+            caption_side = None
+            side = False
+            center_x = width * 0.50
+
         # Calculate row dimensions
         row_data = []
         row_heights = []
@@ -975,6 +995,9 @@ def build_cinematic_plan(transcript, clip_start, clip_end, *, width=1080, height
 
         line_gap = max(42.0 * unit, body * 0.60)
         total_block_h = sum(row_heights) + line_gap * max(0, len(rows) - 1)
+
+        if cue_conflict:
+            center_y = _caption_band_center(center_y, total_block_h, height)
 
         safe_top = height * 0.08
         safe_bottom = height * 0.86
@@ -1175,7 +1198,7 @@ def build_beveled_cutout_plan(transcript, clip_start, clip_end, *, width=1080, h
                               font_color="#FF9D00", highlight_color="#FFC400",
                               border_color="#1A0500", border_width=8, uppercase=False,
                               bg_color="#000000", bg_opacity=0, split_ranges=None,
-                              side_punch_ranges=None, video_path=None, **kwargs):
+                              side_punch_ranges=None, motion_cues=None, video_path=None, **kwargs):
     """Build a DynamicCaptionPlan for the 3D Beveled Cutout preset.
 
     Groups words into short punchy phrases (2-3 words max) and places them in
@@ -1256,8 +1279,9 @@ def build_beveled_cutout_plan(transcript, clip_start, clip_end, *, width=1080, h
             continue
 
         seam = phrase.get("layout") == "seam"
+        cue_conflict = _cue_covers_range(motion_cues, phrase["start"], phrase["end"])
         caption_side = None
-        if not seam:
+        if not seam and not cue_conflict:
             for zone in side_punch_ranges or []:
                 try:
                     if isinstance(zone, dict):
@@ -1323,6 +1347,14 @@ def build_beveled_cutout_plan(transcript, clip_start, clip_end, *, width=1080, h
             center_x = width * 0.50
             center_y = height * 0.50
             dyn_limit = None
+
+        if cue_conflict:
+            # The cue owns the upper band while it plays. The caption leaves the
+            # head slot and drops to the subtitle band so the two never overlap.
+            caption_side = None
+            side = False
+            vertical_slot = "bottom"
+            center_x = width * 0.50
 
         head_margin = 75.0 * (width / 1080.0)
         fallback_head_left = width * 0.50
@@ -1408,8 +1440,12 @@ def build_beveled_cutout_plan(transcript, clip_start, clip_end, *, width=1080, h
             row_limit = width * 0.85
             total_w = sum(w_list) + gap * max(0, n_words - 1)
             line_h = max(fs * 1.25, fs + 24.0 * unit)
+            one_row = total_w <= row_limit or n_words <= 2
+            if cue_conflict:
+                # Two rows reach 1.1 line heights above and below the middle.
+                center_y = _caption_band_center(center_y, (1.0 if one_row else 2.1) * line_h, height)
 
-            if total_w <= row_limit or n_words <= 2:
+            if one_row:
                 fit = min(1.0, row_limit / max(1.0, total_w))
                 scaled_w = [w * fit for w in w_list]
                 scaled_fs = [fs * fit for _ in w_list]
@@ -1632,7 +1668,7 @@ def build_slime_drip_plan(transcript, clip_start, clip_end, *, width=1080, heigh
                           font_color="#FB740C", highlight_color="#FFD304",
                           border_color="#000000", border_width=8, uppercase=True,
                           bg_color="#000000", bg_opacity=0.0, split_ranges=None,
-                          side_punch_ranges=None, video_path=None, **kwargs):
+                          side_punch_ranges=None, motion_cues=None, video_path=None, **kwargs):
     """Build a DynamicCaptionPlan for the Slime Drip preset.
 
     Groups words into punchy phrases (2-3 words max, duration <= 1.4s) with subtle
@@ -1712,8 +1748,9 @@ def build_slime_drip_plan(transcript, clip_start, clip_end, *, width=1080, heigh
             continue
 
         seam = phrase.get("layout") == "seam"
+        cue_conflict = _cue_covers_range(motion_cues, phrase["start"], phrase["end"])
         caption_side = None
-        if not seam:
+        if not seam and not cue_conflict:
             for zone in side_punch_ranges or []:
                 try:
                     if isinstance(zone, dict):
@@ -1779,6 +1816,14 @@ def build_slime_drip_plan(transcript, clip_start, clip_end, *, width=1080, heigh
             center_x = width * 0.50
             center_y = height * 0.50
             dyn_limit = None
+
+        if cue_conflict:
+            # The cue owns the upper band while it plays. The caption leaves the
+            # head slot and drops to the subtitle band so the two never overlap.
+            caption_side = None
+            side = False
+            vertical_slot = "bottom"
+            center_x = width * 0.50
 
         head_margin = 75.0 * (width / 1080.0)
         fallback_head_left = width * 0.50
@@ -1864,8 +1909,12 @@ def build_slime_drip_plan(transcript, clip_start, clip_end, *, width=1080, heigh
             row_limit = width * 0.85
             total_w = sum(w_list) + gap * max(0, n_words - 1)
             line_h = max(fs * 1.25, fs + 24.0 * unit)
+            one_row = total_w <= row_limit or n_words <= 2
+            if cue_conflict:
+                # Two rows reach 1.1 line heights above and below the middle.
+                center_y = _caption_band_center(center_y, (1.0 if one_row else 2.1) * line_h, height)
 
-            if total_w <= row_limit or n_words <= 2:
+            if one_row:
                 fit = min(1.0, row_limit / max(1.0, total_w))
                 scaled_w = [w * fit for w in w_list]
                 scaled_fs = [fs * fit for _ in w_list]
@@ -2083,18 +2132,65 @@ def render_slime_drip(plan, video_path, output_path, timeout=1800, hook_config=N
         return False
 
 
+# A motion cue plays in the upper band of the frame, so a caption that overlaps
+# it has to move down to the subtitle band instead of the head slot.
+MOTION_CUE_CAPTION_BAND_TOP = 0.70
+MOTION_CUE_CAPTION_BAND_BOTTOM = 0.84
+MOTION_CUE_CAPTION_BAND_FALLBACK = 0.78
+
+
+def _caption_band_center(center_y, block_height, height):
+    """Keep the whole caption box inside the subtitle band.
+
+    The band check has to use the text box bounds, not its middle: a tall or
+    two-line caption whose centre sits in the band still reaches up into the
+    cue area above it.
+    """
+    band_top = height * MOTION_CUE_CAPTION_BAND_TOP
+    band_bottom = height * MOTION_CUE_CAPTION_BAND_BOTTOM
+    half = max(0.0, float(block_height)) / 2.0
+    if band_top <= center_y - half and center_y + half <= band_bottom:
+        return center_y
+    if band_top + 2.0 * half <= band_bottom:
+        return min(max(height * MOTION_CUE_CAPTION_BAND_FALLBACK, band_top + half),
+                   band_bottom - half)
+    # Taller than the band itself, so only the top edge can be kept clear.
+    return band_top + half
+
+
+def _cue_covers_range(cues, start_sec, end_sec):
+    """True when a motion cue is on screen during this clip-relative window."""
+    for cue in cues or []:
+        if not isinstance(cue, dict):
+            continue
+        try:
+            cue_start = float(cue.get("start_offset", 0))
+            cue_end = cue_start + float(cue.get("duration", 0))
+        except (TypeError, ValueError):
+            continue
+        if cue_end <= cue_start:
+            continue
+        if start_sec < cue_end and cue_start < end_sec:
+            return True
+    return False
+
+
 def build_neon_scribble_plan(transcript, clip_start, clip_end, *, width=1080, height=1920,
                              alignment="bottom", fontsize=84, font_name="Outfit",
                              font_color="#FFFFFF", highlight_color="#00F5D4",
                              border_color="#000000", border_width=4, uppercase=False,
                              bg_color="#000000", bg_opacity=0.0, split_ranges=None,
-                             side_punch_ranges=None, video_path=None, **kwargs):
+                             side_punch_ranges=None, motion_cues=None, video_path=None, **kwargs):
     """Build a DynamicCaptionPlan for the Neon Scribble preset.
 
     Groups words into punchy phrases (2-4 words per phrase, <= 1.6s duration)
     with keyword script emphasis (Caveat or Outfit bold, cyan/green highlight #00F5D4 / #22C55E),
     and neon scribble paths (5 viral preset variations cycling per phrase).
     Integrates multi-frame face & YOLO body tracking for side punch collision avoidance.
+
+    motion_cues: clip-relative motion graphic cues. A cue takes over the upper
+    band of the frame while it plays, so phrases inside a cue window move to
+    the subtitle band instead of the head slot.
     """
     width, height = max(1, int(width)), max(1, int(height))
     unit = min(width / 1080, height / 1920)
@@ -2201,8 +2297,9 @@ def build_neon_scribble_plan(transcript, clip_start, clip_end, *, width=1080, he
             continue
 
         seam = phrase.get("layout") == "seam"
+        cue_conflict = _cue_covers_range(motion_cues, phrase["start"], phrase["end"])
         caption_side = None
-        if not seam:
+        if not seam and not cue_conflict:
             for zone in side_punch_ranges or []:
                 try:
                     if isinstance(zone, dict):
@@ -2282,6 +2379,14 @@ def build_neon_scribble_plan(transcript, clip_start, clip_end, *, width=1080, he
             center_y = height * 0.50
             dyn_limit = None
             head_left = fallback_head_left
+
+        if cue_conflict:
+            # The cue owns the upper band while it plays. The caption leaves the
+            # head slot and drops to the subtitle band so the two never overlap.
+            caption_side = None
+            side = False
+            vertical_slot = "bottom"
+            center_x = width * 0.50
 
         safe_right_boundary = (center_x + dyn_limit / 2.0) if dyn_limit else (head_left - head_margin)
         available_w = max(100.0, safe_right_boundary - pocket_left_start)
@@ -2500,6 +2605,9 @@ def build_neon_scribble_plan(transcript, clip_start, clip_end, *, width=1080, he
 
             line_gap = max(28.0 * unit, fs * 0.40)
             total_block_h = sum(row_heights) + line_gap * max(0, len(rows) - 1)
+
+            if cue_conflict:
+                center_y = _caption_band_center(center_y, total_block_h, height)
 
             safe_top = height * 0.08
             safe_bottom = height * 0.88

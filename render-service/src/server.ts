@@ -6,6 +6,7 @@ import { z } from "zod";
 import { initBundle } from "./bundle.js";
 import { executeRender } from "./render-worker.js";
 import { sanitizeMotionCues } from "./motion-templates.js";
+import { motionCueSchema } from "./motion-cue-schema.js";
 
 // Auto-load .env from parent directories if not already provided by container/environment
 const envCandidates = [
@@ -58,17 +59,6 @@ function pumpRenderQueue(): void {
 }
 
 // --- Request validation schema ---
-
-const motionCueSchema = z.object({
-  id: z.string().optional(),
-  template: z.string(),
-  mode: z.string().optional(),
-  start_offset: z.number(),
-  duration: z.number(),
-  anchor_phrase: z.string().optional(),
-  theme: z.string().optional(),
-  data: z.record(z.string(), z.any()).optional(),
-});
 
 const renderRequestSchema = z.object({
   jobId: z.string().min(1),

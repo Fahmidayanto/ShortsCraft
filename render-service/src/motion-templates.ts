@@ -1,3 +1,5 @@
+import { MOTION_ICON_IDS, motionIconSvg, resolveMotionIcon, type MotionIconId } from "./motion-icons.js";
+
 export type MotionTemplateId =
   | "stat_compare"
   | "checklist_steps"
@@ -9,7 +11,13 @@ export type MotionTemplateId =
   | "cause_effect"
   | "mini_callout"
   | "speaker_strap"
-  | "custom_html";
+  | "custom_html"
+  | "big_number"
+  | "donut_progress"
+  | "bar_compare"
+  | "icon_grid"
+  | "reaction_burst"
+  | "lower_third";
 
 export type MotionMode = "cutaway" | "overlay_card";
 
@@ -19,6 +27,15 @@ export type MotionMode = "cutaway" | "overlay_card";
  */
 export type MotionTheme = "warm_light" | "clean_dark" | "light_grid" | "dark_grid";
 
+/** One language of motion per clip: the personality sets the pacing. */
+export type MotionPersonality = "calm" | "firm" | "energetic";
+
+/** How the cue enters the frame. */
+export type MotionEntrance = "rise" | "slide_left" | "slide_right" | "scale_pop" | "mask_wipe";
+
+/** How the cue leaves the frame. */
+export type MotionExit = "pull_back" | "fade" | "slide_out";
+
 export interface MotionCue {
   id: string;
   template: MotionTemplateId;
@@ -26,6 +43,9 @@ export interface MotionCue {
   start_offset: number;
   duration: number;
   theme?: MotionTheme;
+  personality?: MotionPersonality;
+  entrance?: MotionEntrance;
+  exit?: MotionExit;
   data?: Record<string, unknown>;
 }
 
@@ -41,6 +61,12 @@ export const MOTION_TEMPLATE_IDS: MotionTemplateId[] = [
   "mini_callout",
   "speaker_strap",
   "custom_html",
+  "big_number",
+  "donut_progress",
+  "bar_compare",
+  "icon_grid",
+  "reaction_burst",
+  "lower_third",
 ];
 
 export const MOTION_THEMES: MotionTheme[] = ["warm_light", "clean_dark", "light_grid", "dark_grid"];
@@ -48,6 +74,136 @@ export const MOTION_THEMES: MotionTheme[] = ["warm_light", "clean_dark", "light_
 export const MOTION_DEFAULT_THEME: MotionTheme = "clean_dark";
 
 export const MOTION_MODES: MotionMode[] = ["cutaway", "overlay_card"];
+
+export const MOTION_PERSONALITIES: MotionPersonality[] = ["calm", "firm", "energetic"];
+export const MOTION_ENTRANCES: MotionEntrance[] = [
+  "rise",
+  "slide_left",
+  "slide_right",
+  "scale_pop",
+  "mask_wipe",
+];
+export const MOTION_EXITS: MotionExit[] = ["pull_back", "fade", "slide_out"];
+
+export const MOTION_DEFAULT_PERSONALITY: MotionPersonality = "firm";
+export const MOTION_DEFAULT_EXIT: MotionExit = "pull_back";
+
+/**
+ * Pacing per personality. One clip picks one personality, so every cue in it
+ * shares the same timing language.
+ */
+export interface MotionTiming {
+  in: number;
+  ease: string;
+  stagger: number;
+  overshoot: number;
+}
+
+export function resolveMotionTiming(personality?: unknown): MotionTiming {
+  const value = String(personality ?? "").trim().toLowerCase();
+  if (value === "calm") return { in: 0.55, ease: "power2.out", stagger: 0.14, overshoot: 0 };
+  if (value === "energetic") return { in: 0.3, ease: "back.out(1.2)", stagger: 0.07, overshoot: 0.1 };
+  return { in: 0.45, ease: "power3.out", stagger: 0.1, overshoot: 0 };
+}
+
+/** The state a cue starts from, per entrance variant. */
+export function entranceFromState(entrance?: unknown): Record<string, number | string> {
+  switch (String(entrance ?? "").trim().toLowerCase()) {
+    case "slide_left":
+      return { x: -80, y: 0, opacity: 0 };
+    case "slide_right":
+      return { x: 80, y: 0, opacity: 0 };
+    case "scale_pop":
+      return { scale: 0.86, x: 0, y: 0, opacity: 0 };
+    case "mask_wipe":
+      return { clipPath: "inset(0 100% 0 0)", x: 0, y: 0, opacity: 1 };
+    default:
+      return { y: 64, x: 0, opacity: 0 };
+  }
+}
+
+/** The state a cue ends in, per entrance variant. */
+export function entranceToState(entrance?: unknown): Record<string, number | string> {
+  switch (String(entrance ?? "").trim().toLowerCase()) {
+    case "mask_wipe":
+      return { clipPath: "inset(0 0% 0 0)", x: 0, y: 0, opacity: 1 };
+    case "scale_pop":
+      return { scale: 1, x: 0, y: 0, opacity: 1 };
+    default:
+      return { x: 0, y: 0, opacity: 1 };
+  }
+}
+
+/** The state a cue leaves in, per exit variant. */
+export function exitToState(exit?: unknown): Record<string, number | string> {
+  switch (String(exit ?? "").trim().toLowerCase()) {
+    case "fade":
+      return { opacity: 0 };
+    case "slide_out":
+      return { x: 90, opacity: 0 };
+    default:
+      return { scale: 0.98, opacity: 0 };
+  }
+}
+
+/**
+ * Keeps a clip from repeating itself: a cue that follows a cue with the same
+ * template gets a different entrance, and a missing entrance rotates with the
+ * cue index. The Python sanitizer runs the same algorithm, so both gates
+ * agree on the result.
+ */
+export function diversifyMotionCues(cues: MotionCue[]): MotionCue[] {
+  const out: MotionCue[] = [];
+  let previousEntrance = "";
+
+  cues.forEach((cue, index) => {
+    const explicit = String(cue.entrance ?? "").trim().toLowerCase();
+    let entrance = (MOTION_ENTRANCES as string[]).includes(explicit)
+      ? (explicit as MotionEntrance)
+      : MOTION_ENTRANCES[index % MOTION_ENTRANCES.length];
+
+    const previous = out[index - 1];
+    if (previous && previous.template === cue.template && previousEntrance === entrance) {
+      const at = MOTION_ENTRANCES.indexOf(entrance);
+      entrance = MOTION_ENTRANCES[(at + 1) % MOTION_ENTRANCES.length];
+    }
+
+    previousEntrance = entrance;
+    out.push({ ...cue, entrance });
+  });
+
+  return out;
+}
+
+/**
+ * Warns about three cues in a row that share a mode. The layout is never
+ * changed behind the curator's back.
+ */
+export function motionCueModeWarnings(cues: MotionCue[]): string[] {
+  const warnings: string[] = [];
+  if (!cues.length) return warnings;
+
+  let run = 1;
+  for (let index = 1; index < cues.length; index++) {
+    if (cues[index].mode === cues[index - 1].mode) {
+      run += 1;
+      continue;
+    }
+    if (run >= 3) {
+      warnings.push(`${run} consecutive cues share mode '${cues[index - 1].mode}' (kept as is)`);
+    }
+    run = 1;
+  }
+  if (run >= 3) {
+    warnings.push(`${run} consecutive cues share mode '${cues[cues.length - 1].mode}' (kept as is)`);
+  }
+  return warnings;
+}
+
+function normalizeMotionField(raw: unknown, allowed: readonly string[]): string | undefined {
+  const value = String(raw ?? "").trim().toLowerCase();
+  return allowed.includes(value) ? value : undefined;
+}
 
 export const MOTION_CUE_MIN_DURATION = 2.5;
 export const MOTION_CUE_MAX_DURATION = 5.5;
@@ -215,7 +371,10 @@ export function sanitizeMotionCues(cues: unknown, clipDuration?: number): Motion
 
     const requestedMode: MotionMode = source.mode === "overlay_card" ? "overlay_card" : "cutaway";
     // A name strap only makes sense over the speaker, never as a full takeover.
-    const mode: MotionMode = template === "speaker_strap" ? "overlay_card" : requestedMode;
+    const mode: MotionMode =
+      template === "speaker_strap" || template === "lower_third"
+        ? "overlay_card"
+        : requestedMode;
 
     const collides = accepted.some((cue) => {
       const gap = motionGap(mode, cue.mode);
@@ -226,6 +385,12 @@ export function sanitizeMotionCues(cues: unknown, clipDuration?: number): Motion
     });
     if (collides) continue;
 
+    // The Python gate always writes the resolved personality and exit, so both
+    // sides hand the renderer the same shape.
+    const personality = normalizeMotionField(source.personality, MOTION_PERSONALITIES) ?? MOTION_DEFAULT_PERSONALITY;
+    const entrance = normalizeMotionField(source.entrance, MOTION_ENTRANCES);
+    const exit = normalizeMotionField(source.exit, MOTION_EXITS) ?? MOTION_DEFAULT_EXIT;
+
     accepted.push({
       id: String(source.id ?? `cue_${accepted.length + 1}`),
       template: template as MotionTemplateId,
@@ -233,11 +398,14 @@ export function sanitizeMotionCues(cues: unknown, clipDuration?: number): Motion
       start_offset: startOffset,
       duration,
       theme: resolveMotionTheme(source.theme),
+      personality: personality as MotionPersonality,
+      exit: exit as MotionExit,
+      ...(entrance ? { entrance: entrance as MotionEntrance } : {}),
       data: sanitizeCueData(source.data, template),
     });
   }
 
-  return accepted;
+  return diversifyMotionCues(accepted);
 }
 
 function sanitizeCueData(raw: unknown, template = ""): Record<string, unknown> {
@@ -256,11 +424,44 @@ function sanitizeCueData(raw: unknown, template = ""): Record<string, unknown> {
     } else if (typeof value === "boolean") {
       out[key] = value;
     } else if (Array.isArray(value)) {
-      out[key] = value
-        .filter((item) => typeof item === "string")
-        .map((item) => (item as string).slice(0, 140))
-        .slice(0, 6);
+      if (key === "items") {
+        // Item lists carry plain strings and clean objects side by side.
+        const items: unknown[] = [];
+        for (const entry of value) {
+          if (items.length >= 6) break;
+          if (typeof entry === "string") {
+            items.push(entry.slice(0, 140));
+          } else if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+            const cleaned = sanitizeCueItem(entry as Record<string, unknown>);
+            if (Object.keys(cleaned).length > 0) items.push(cleaned);
+          }
+        }
+        out[key] = items;
+      } else if (key !== "icons") {
+        out[key] = value
+          .filter((item) => typeof item === "string")
+          .map((item) => (item as string).slice(0, 140))
+          .slice(0, 6);
+      }
     }
+  }
+
+  // An icon only survives when it maps to a known icon id, so an emoji can
+  // never turn into an empty box on a machine without an emoji font.
+  const icon = resolveMotionIcon(out.icon);
+  if (icon) out.icon = icon;
+  else delete out.icon;
+
+  const emoji = resolveMotionIcon(out.emoji);
+  if (emoji) out.emoji = emoji;
+  else delete out.emoji;
+
+  if (Array.isArray(out.icons)) {
+    const icons = (out.icons as unknown[])
+      .map((item) => resolveMotionIcon(item))
+      .filter((item): item is MotionIconId => Boolean(item));
+    if (icons.length > 0) out.icons = icons;
+    else delete out.icons;
   }
 
   // The accent may only land on a word the headline actually carries.
@@ -271,6 +472,24 @@ function sanitizeCueData(raw: unknown, template = ""): Record<string, unknown> {
     }
   }
 
+  return out;
+}
+
+/** Keeps the scalar fields of one cue item, the way the Python gate does. */
+function sanitizeCueItem(item: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(item)) {
+    if (key === "label" && typeof value === "string") {
+      out.label = value.slice(0, 60);
+    } else if (key === "value" && typeof value === "string") {
+      out.value = value.slice(0, 40);
+    } else if (key === "value" && typeof value === "number" && isFinite(value)) {
+      out.value = value;
+    } else if (key === "icon") {
+      const icon = resolveMotionIcon(value);
+      if (icon) out.icon = icon;
+    }
+  }
   return out;
 }
 
@@ -302,7 +521,21 @@ function list(data: Record<string, unknown>, key: string): string[] {
     .filter((item) => item.length > 0);
 }
 
-/** The words a punch headline carries: an explicit list, or the headline itself. */
+/**
+ * The display size a comparison value gets. A long value shrinks instead of
+ * running past the edge of its column.
+ */
+export function statValueFontSizePx(raw: string): number {
+  const chars = String(raw ?? "").trim().length;
+  if (chars <= 4) return 124;
+  if (chars <= 7) return 92;
+  if (chars <= 11) return 72;
+  return 58;
+}
+
+/**
+ * The words a punch headline carries: an explicit list, or the headline itself.
+ */
 export function punchWords(data: Record<string, unknown>): string[] {
   const explicit = list(data, "punch_words").slice(0, 12);
   if (explicit.length > 0) return explicit;
@@ -325,6 +558,52 @@ export function punchFontSizePx(words: string[]): number {
   if (count <= 2 && chars <= 12) return 164;
   if (count === 3 || chars <= 20) return 136;
   return 112;
+}
+
+/**
+ * The display size a single headline number gets. A long value shrinks instead
+ * of running past the edge of its card.
+ */
+export function bigNumberFontSizePx(raw: string): number {
+  const chars = String(raw ?? "").trim().length;
+  if (chars <= 3) return 200;
+  if (chars <= 5) return 160;
+  if (chars <= 8) return 120;
+  return 92;
+}
+
+/** One cue item: a label, a value and an optional icon. */
+export interface MotionCueItem {
+  label: string;
+  value: string;
+  icon: MotionIconId | null;
+}
+
+/**
+ * Reads the item list of the templates that take objects, such as
+ * `bar_compare` and `icon_grid`.
+ */
+export function cueItemList(
+  data: Record<string, unknown>,
+  key: string,
+  limit = 6
+): MotionCueItem[] {
+  const raw = data?.[key];
+  if (!Array.isArray(raw)) return [];
+
+  const items: MotionCueItem[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const item = entry as Record<string, unknown>;
+    const value = item.value;
+    items.push({
+      label: typeof item.label === "string" ? item.label : "",
+      value: typeof value === "number" ? String(value) : typeof value === "string" ? value : "",
+      icon: resolveMotionIcon(item.icon),
+    });
+    if (items.length >= limit) break;
+  }
+  return items;
 }
 
 /** Splits "-8%" into parts so the counter can roll the number while the affixes stay still. */
@@ -399,10 +678,16 @@ html,body{width:1080px;height:1920px;overflow:hidden;background:transparent}
 .pad{position:absolute;inset:0;padding:132px 84px}
 .kicker{font-family:'JetBrains Mono',monospace;font-size:30px;letter-spacing:.14em;
   text-transform:uppercase;color:var(--ink-dim)}
-.display{font-family:'Syne',system-ui,sans-serif;font-weight:800;line-height:.92;
-  letter-spacing:-.02em}
+.display{font-family:'Space Grotesk',system-ui,sans-serif;font-weight:700;line-height:1;
+  letter-spacing:-.025em}
 .mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
 .mode-overlay_card .safe{position:absolute;left:76px;right:76px;top:18%;bottom:38%}
+/* A cutaway panel sits in the upper half, clear of the subtitle band. */
+.mode-cutaway .safe{position:absolute;inset:0;padding:120px 84px 260px;
+  display:flex;align-items:center;justify-content:center}
+.mode-cutaway .safe .panel{width:100%}
+/* The quote card keeps its own absolute position and width. */
+.mode-cutaway .safe .quote-card{width:auto}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:26px;padding:56px 52px;
   box-shadow:0 34px 80px var(--shadow)}
 /* A custom cue owns the whole stage; its own stylesheet can override this. */
@@ -410,18 +695,18 @@ html,body{width:1080px;height:1920px;overflow:hidden;background:transparent}
 `;
 
 const STAT_COMPARE_CSS = `
-.compare{position:absolute;left:84px;right:84px;top:34%;display:flex;gap:56px;align-items:flex-end}
-.col{flex:1;display:flex;flex-direction:column;gap:22px}
-.bar{position:relative;height:520px;background:rgba(244,241,234,.07);
+.compare{position:absolute;left:84px;right:84px;top:23%;display:flex;gap:44px;align-items:flex-end}
+.col{flex:1;min-width:0;display:flex;flex-direction:column;gap:22px}
+.bar{position:relative;height:360px;background:rgba(244,241,234,.07);
   border:1px solid var(--line);border-radius:18px;overflow:hidden}
 .fill{position:absolute;left:0;right:0;bottom:0;height:var(--h,100%);transform-origin:50% 100%;
   background:var(--tone)}
 .col-label{font-size:30px;letter-spacing:.10em;text-transform:uppercase;color:var(--ink-dim)}
-.col-value{font-size:132px}
-.stamp{position:absolute;right:88px;top:20%;padding:20px 34px;border:3px solid var(--accent);
+.col-value{font-size:var(--val-size,124px);line-height:1.02;overflow-wrap:anywhere}
+.stamp{position:absolute;right:88px;top:13%;padding:20px 34px;border:3px solid var(--accent);
   color:var(--accent);font-size:40px;letter-spacing:.08em;transform:rotate(-7deg);
   background:var(--panel)}
-.foot{position:absolute;left:84px;bottom:150px;font-family:'JetBrains Mono',monospace;
+.foot{position:absolute;left:84px;bottom:32%;font-family:'JetBrains Mono',monospace;
   font-size:26px;color:var(--ink-dim)}
 `;
 
@@ -484,8 +769,9 @@ const QUOTE_CSS = `
 .quote-card{position:absolute;left:76px;right:76px;top:20%}
 .big{font-family:'Syne',system-ui,sans-serif;font-weight:800;font-size:200px;line-height:.9;
   letter-spacing:-.04em}
-.quote-line{font-size:40px;color:var(--ink-dim);margin-top:22px}
-.progress{position:absolute;left:0;right:0;bottom:56px;height:10px;background:var(--line)}
+.quote-line{font-size:40px;color:var(--ink-dim);margin-top:22px;margin-bottom:44px}
+/* The rule lives in the card padding, so a wrapped quote line cannot hit it. */
+.progress{position:absolute;left:0;right:0;bottom:28px;height:10px;background:var(--line)}
 .progress span{display:block;height:100%;width:0;background:var(--accent)}
 `;
 
@@ -574,6 +860,89 @@ const MINI_CSS = `
 .mini-label{font-size:32px;line-height:1.24;color:var(--ink-dim);max-width:420px}
 `;
 
+const BIG_NUMBER_CSS = `
+.bignum{position:relative;margin:0 84px;display:flex;align-items:center;gap:44px;
+  background:var(--panel);border:1px solid var(--line);border-radius:26px;padding:56px 60px;
+  box-shadow:0 34px 80px var(--shadow)}
+.bignum-icon{display:flex;align-items:center;justify-content:center;width:132px;height:132px;
+  flex:none;border-radius:22px;background:var(--surface);border:1px solid var(--line);color:var(--accent)}
+.bignum-icon svg{width:78px;height:78px}
+.bignum-main{display:flex;flex-direction:column;gap:14px;min-width:0}
+.bignum-value{font-family:'Syne',system-ui,sans-serif;font-weight:800;font-size:var(--big-size,180px);
+  line-height:.9;letter-spacing:-.04em}
+.bignum-label{font-size:34px;line-height:1.24;color:var(--ink-dim);max-width:560px}
+.mode-cutaway .bignum{margin:0 110px;padding:66px 70px}
+`;
+
+const DONUT_CSS = `
+.donut{position:relative;margin:0 84px;display:flex;align-items:center;gap:52px;
+  background:var(--panel);border:1px solid var(--line);border-radius:26px;padding:56px 60px;
+  box-shadow:0 34px 80px var(--shadow)}
+.donut-ring{position:relative;width:300px;height:300px;flex:none}
+.donut-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.donut-track{fill:none;stroke:var(--line);stroke-width:18}
+.donut-fill{fill:none;stroke:var(--accent);stroke-width:18}
+.donut-value{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-family:'Syne',system-ui,sans-serif;font-weight:800;font-size:92px;letter-spacing:-.03em}
+.donut-main{display:flex;flex-direction:column;gap:16px;min-width:0}
+.donut-label{font-size:38px;line-height:1.2}
+.donut-sub{font-size:28px;line-height:1.3;color:var(--ink-dim)}
+.mode-cutaway .donut{margin:0 110px;padding:66px 70px}
+`;
+
+const BARS_CSS = `
+.bars{position:relative;margin:0 84px;display:flex;flex-direction:column;gap:28px;
+  background:var(--panel);border:1px solid var(--line);border-radius:26px;padding:52px 56px;
+  box-shadow:0 34px 80px var(--shadow)}
+.bars-title{font-family:'Space Grotesk',system-ui,sans-serif;font-weight:700;font-size:52px;line-height:1.06;
+  letter-spacing:-.02em}
+.bar-row{display:flex;flex-direction:column;gap:12px}
+.bar-row-head{display:flex;align-items:baseline;justify-content:space-between;gap:20px}
+.bar-row-label{font-size:32px;color:var(--ink)}
+.bar-row-value{font-family:'JetBrains Mono',monospace;font-size:28px;color:var(--ink-dim)}
+.bar-track{position:relative;height:26px;background:rgba(244,241,234,.07);border-radius:8px;overflow:hidden}
+.bar-fill{position:absolute;left:0;top:0;bottom:0;width:var(--w,50%);background:var(--tone,var(--accent));
+  transform-origin:0% 50%;transform:scaleX(0)}
+.mode-cutaway .bars{margin:0 110px;padding:62px 66px}
+`;
+
+const ICON_GRID_CSS = `
+.icon-grid{position:relative;margin:0 84px;display:grid;grid-template-columns:repeat(2,1fr);gap:26px;
+  background:var(--panel);border:1px solid var(--line);border-radius:26px;padding:52px 56px;
+  box-shadow:0 34px 80px var(--shadow)}
+.icon-grid.cols-3{grid-template-columns:repeat(3,1fr)}
+.icon-cell{display:flex;flex-direction:column;align-items:flex-start;gap:14px;padding:26px 24px;
+  border:1px solid var(--line);border-radius:18px}
+.icon-cell .icon{width:56px;height:56px;color:var(--accent)}
+.icon-cell-label{font-size:30px;line-height:1.22}
+.mode-cutaway .icon-grid{margin:0 110px;padding:62px 66px}
+`;
+
+const BURST_CSS = `
+.burst{position:relative;margin:0 96px;display:flex;align-items:center;gap:34px;
+  background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:42px 52px;
+  box-shadow:0 34px 80px var(--shadow)}
+.burst-icon{flex:none;color:var(--accent)}
+.burst-icon svg{width:88px;height:88px}
+.burst-text{font-family:'Syne',system-ui,sans-serif;font-weight:800;font-size:86px;line-height:.95;
+  letter-spacing:-.03em}
+`;
+
+const LOWER_THIRD_CSS = `
+.lower-third{position:absolute;left:76px;right:76px;top:52%;display:flex;align-items:stretch;
+  background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;
+  box-shadow:0 26px 64px var(--shadow)}
+.lt-bar{width:10px;flex:none;background:var(--accent)}
+.lt-main{display:flex;flex-direction:column;gap:8px;padding:26px 34px;flex:1;min-width:0}
+.lt-title{font-family:'Space Grotesk',system-ui,sans-serif;font-weight:700;font-size:56px;line-height:1.04;
+  letter-spacing:-.02em}
+.lt-sub{font-family:'JetBrains Mono',monospace;font-size:24px;letter-spacing:.10em;text-transform:uppercase;
+  color:var(--ink-dim)}
+.lt-tag{align-self:center;margin-right:30px;padding:12px 20px;border:1px solid var(--accent);
+  color:var(--accent);font-family:'JetBrains Mono',monospace;font-size:22px;letter-spacing:.12em;
+  text-transform:uppercase;flex:none}
+`;
+
 const TEMPLATE_CSS: Record<MotionTemplateId, string> = {
   stat_compare: STAT_COMPARE_CSS,
   checklist_steps: CHECKLIST_CSS,
@@ -585,6 +954,12 @@ const TEMPLATE_CSS: Record<MotionTemplateId, string> = {
   cause_effect: CAUSE_CSS,
   mini_callout: MINI_CSS,
   speaker_strap: SPEAKER_STRAP_CSS,
+  big_number: BIG_NUMBER_CSS,
+  donut_progress: DONUT_CSS,
+  bar_compare: BARS_CSS,
+  icon_grid: ICON_GRID_CSS,
+  reaction_burst: BURST_CSS,
+  lower_third: LOWER_THIRD_CSS,
   // A custom cue brings its own stylesheet.
   custom_html: "",
 };
@@ -628,16 +1003,37 @@ const DEBUG_JS = `
 `;
 
 function statCompareMarkup(data: Record<string, unknown>): string {
-  const left = numericAttrs(text(data, "left_value", "0"));
-  const right = numericAttrs(text(data, "right_value", "0"));
+  const leftRaw = text(data, "left_value", "0");
+  const rightRaw = text(data, "right_value", "0");
+  const left = numericAttrs(leftRaw);
+  const right = numericAttrs(rightRaw);
   const tone = (name: string, fallback: string) => {
     const value = text(data, name, fallback);
-    return value === "positive" ? "var(--positive)" : value === "danger" ? "var(--danger)" : "var(--ink)";
+    return value === "positive"
+      ? "var(--positive)"
+      : value === "danger"
+        ? "var(--danger)"
+        : value === "accent"
+          ? "var(--accent)"
+          : "var(--ink)";
   };
+  // Two labels carry no magnitude to compare, so the bars keep readable
+  // heights instead of collapsing to a sliver.
+  const leftNumeric = /\d/.test(leftRaw);
+  const rightNumeric = /\d/.test(rightRaw);
+  const bothLabels = !leftNumeric && !rightNumeric;
   // Bar height carries the comparison, so the two columns are read against each other.
-  const magnitudes = [Math.abs(splitNumeric(text(data, "left_value", "0")).num), Math.abs(splitNumeric(text(data, "right_value", "0")).num)];
+  const magnitudes = [Math.abs(splitNumeric(leftRaw).num), Math.abs(splitNumeric(rightRaw).num)];
   const peak = Math.max(...magnitudes, 1);
-  const heights = magnitudes.map((value) => `${Math.max(18, Math.round((value / peak) * 100))}%`);
+  const heights = bothLabels
+    ? ["42%", "78%"]
+    : magnitudes.map((value, index) => {
+        const own = index === 0 ? leftNumeric : rightNumeric;
+        if (!own) return "42%";
+        return `${Math.max(18, Math.round((value / peak) * 100))}%`;
+      });
+  const rightFallback = bothLabels ? "accent" : "neutral";
+
   return `
     <div class="world"></div>
     <div class="camera">
@@ -647,12 +1043,19 @@ function statCompareMarkup(data: Record<string, unknown>): string {
           <div class="col">
             <div class="bar"><span class="fill" style="--h:${heights[0]};--tone:${tone("left_tone", "neutral")}"></span></div>
             <div class="col-label">${escapeHtml(text(data, "left_label", "LEFT"))}</div>
-            <div class="col-value display" ${left.attrs}>${escapeHtml(left.display)}</div>
+            <div class="col-value display" ${left.attrs} style="--val-size:${statValueFontSizePx(
+              leftRaw
+            )}px">${escapeHtml(left.display)}</div>
           </div>
           <div class="col">
-            <div class="bar"><span class="fill" style="--h:${heights[1]};--tone:${tone("right_tone", "neutral")}"></span></div>
+            <div class="bar"><span class="fill" style="--h:${heights[1]};--tone:${tone(
+              "right_tone",
+              rightFallback
+            )}"></span></div>
             <div class="col-label">${escapeHtml(text(data, "right_label", "RIGHT"))}</div>
-            <div class="col-value display" ${right.attrs}>${escapeHtml(right.display)}</div>
+            <div class="col-value display" ${right.attrs} style="--val-size:${statValueFontSizePx(
+              rightRaw
+            )}px">${escapeHtml(right.display)}</div>
           </div>
         </div>
         <div class="stamp mono">${escapeHtml(text(data, "stamp", "DELTA"))}</div>
@@ -916,6 +1319,146 @@ function miniCalloutMarkup(data: Record<string, unknown>): string {
     </div>`;
 }
 
+function bigNumberMarkup(data: Record<string, unknown>): string {
+  const raw = text(data, "value", "0");
+  const parts = numericAttrs(raw);
+  const icon = resolveMotionIcon(data.icon ?? data.emoji);
+  const iconRow = icon ? `<span class="bignum-icon">${motionIconSvg(icon, 78)}</span>` : "";
+  return `
+    <div class="world"></div>
+    <div class="camera">
+      <div class="safe">
+        <div class="bignum">
+          ${iconRow}
+          <div class="bignum-main">
+            <div class="bignum-value" ${parts.attrs} style="--big-size:${bigNumberFontSizePx(
+              raw
+            )}px">${escapeHtml(parts.display)}</div>
+            <div class="bignum-label">${escapeHtml(text(data, "label", ""))}</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function donutProgressMarkup(data: Record<string, unknown>): string {
+  const raw = text(data, "percent", "0");
+  const percent = Math.max(0, Math.min(100, parseFloat(raw) || 0));
+  const parts = numericAttrs(`${percent}%`);
+  // The ring is a stroked circle, so the fill length is a dash offset.
+  const circumference = 2 * Math.PI * 130;
+  return `
+    <div class="world"></div>
+    <div class="camera">
+      <div class="safe">
+        <div class="donut">
+          <div class="donut-ring">
+            <svg viewBox="0 0 300 300">
+              <circle class="donut-track" cx="150" cy="150" r="130"/>
+              <circle class="donut-fill" cx="150" cy="150" r="130"
+                stroke-dasharray="${circumference.toFixed(1)}"
+                stroke-dashoffset="${circumference.toFixed(1)}"/>
+            </svg>
+            <div class="donut-value" ${parts.attrs}>${escapeHtml(parts.display)}</div>
+          </div>
+          <div class="donut-main">
+            <div class="donut-label">${escapeHtml(text(data, "label", ""))}</div>
+            <div class="donut-sub">${escapeHtml(text(data, "sub", ""))}</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function barCompareMarkup(data: Record<string, unknown>): string {
+  const items = cueItemList(data, "items", 4);
+  const numbers = items.map((item) => parseFloat(item.value)).filter((value) => isFinite(value));
+  const peak = numbers.length > 0 ? Math.max(...numbers.map((value) => Math.abs(value))) : 0;
+  const rows = items
+    .map((item, index) => {
+      const width =
+        peak > 0 && isFinite(parseFloat(item.value))
+          ? Math.max(12, Math.round((Math.abs(parseFloat(item.value)) / peak) * 100))
+          : Math.round((1 / Math.max(items.length, 1)) * 100);
+      const tone = index === 0 ? "var(--accent)" : "var(--ink-dim)";
+      return `
+        <div class="bar-row">
+          <div class="bar-row-head">
+            <span class="bar-row-label">${escapeHtml(item.label)}</span>
+            <span class="bar-row-value">${escapeHtml(item.value)}</span>
+          </div>
+          <div class="bar-track"><span class="bar-fill" style="--w:${width}%;--tone:${tone}"></span></div>
+        </div>`;
+    })
+    .join("");
+
+  return `
+    <div class="world"></div>
+    <div class="camera">
+      <div class="safe">
+        <div class="bars">
+          <div class="bars-title">${escapeHtml(text(data, "title", ""))}</div>
+          ${rows}
+        </div>
+      </div>
+    </div>`;
+}
+
+function iconGridMarkup(data: Record<string, unknown>): string {
+  const items = cueItemList(data, "items", 6);
+  const columns = items.length > 4 ? "cols-3" : "";
+  const cells = items
+    .map(
+      (item) => `
+        <div class="icon-cell">
+          ${item.icon ? motionIconSvg(item.icon, 56) : ""}
+          <span class="icon-cell-label">${escapeHtml(item.label)}</span>
+        </div>`
+    )
+    .join("");
+
+  return `
+    <div class="world"></div>
+    <div class="camera">
+      <div class="safe">
+        <div class="icon-grid ${columns}">
+          ${cells}
+        </div>
+      </div>
+    </div>`;
+}
+
+function reactionBurstMarkup(data: Record<string, unknown>): string {
+  const icon = resolveMotionIcon(data.icon ?? data.emoji);
+  const iconRow = icon ? `<span class="burst-icon">${motionIconSvg(icon, 88)}</span>` : "";
+  return `
+    <div class="world"></div>
+    <div class="camera">
+      <div class="safe">
+        <div class="burst">
+          ${iconRow}
+          <span class="burst-text">${escapeHtml(text(data, "text", ""))}</span>
+        </div>
+      </div>
+    </div>`;
+}
+
+function lowerThirdMarkup(data: Record<string, unknown>): string {
+  const tag = text(data, "tag", "");
+  const tagRow = tag ? `<span class="lt-tag">${escapeHtml(tag)}</span>` : "";
+  return `
+    <div class="camera">
+      <div class="lower-third">
+        <span class="lt-bar"></span>
+        <div class="lt-main">
+          <span class="lt-title">${escapeHtml(text(data, "title", "SPEAKER"))}</span>
+          <span class="lt-sub">${escapeHtml(text(data, "subtitle", ""))}</span>
+        </div>
+        ${tagRow}
+      </div>
+    </div>`;
+}
+
 const TEMPLATE_MARKUP: Record<MotionTemplateId, (data: Record<string, unknown>) => string> = {
   stat_compare: statCompareMarkup,
   checklist_steps: checklistMarkup,
@@ -927,42 +1470,89 @@ const TEMPLATE_MARKUP: Record<MotionTemplateId, (data: Record<string, unknown>) 
   cause_effect: causeEffectMarkup,
   mini_callout: miniCalloutMarkup,
   speaker_strap: speakerStrapMarkup,
+  big_number: bigNumberMarkup,
+  donut_progress: donutProgressMarkup,
+  bar_compare: barCompareMarkup,
+  icon_grid: iconGridMarkup,
+  reaction_burst: reactionBurstMarkup,
+  lower_third: lowerThirdMarkup,
   // A custom cue brings its own markup.
   custom_html: () => "",
 };
 
 /**
  * Camera rig shared by every template. The speaker hands over to the graphic
- * with a focus-in, the frame breathes while the cue plays, and it pulls back
- * to the speaker on the way out. Optical moves only, never light.
+ * with a focus-in and the frame breathes while the cue plays. Optical moves
+ * only, never light. The cue leaves the frame through its own exit variant,
+ * so the rig stays a camera and not a second actor.
  */
 function cameraRigJs(mode: MotionMode, duration: number): string {
-  const exitAt = Math.max(0.45, duration - 0.35);
-  const hold = Math.max(0.2, exitAt - 0.4);
+  const hold = Math.max(0.6, duration - 0.8);
 
   if (mode === "overlay_card") {
     return `
       tl.fromTo('.rig', {opacity:0}, {opacity:1, duration:0.35, ease:'power2.out'}, 0);
-      tl.to('.rig', {scale:1.02, duration:${hold}, ease:'sine.inOut'}, 0.35);
-      tl.to('.rig', {scale:0.98, opacity:0, duration:0.35, ease:'power2.in'}, ${exitAt});`;
+      tl.to('.rig', {scale:1.02, duration:${hold}, ease:'sine.inOut'}, 0.35);`;
   }
 
   return `
       tl.fromTo('.rig', {scale:1.04, y:26, filter:'blur(5px)'}, {scale:1, y:0, filter:'blur(0px)', duration:0.4, ease:'power3.inOut'}, 0);
-      tl.to('.rig', {scale:1.025, duration:${hold}, ease:'sine.inOut'}, 0.4);
-      tl.to('.rig', {scale:0.98, opacity:0, duration:0.35, ease:'power2.in'}, ${exitAt});`;
+      tl.to('.rig', {scale:1.025, duration:${hold}, ease:'sine.inOut'}, 0.4);`;
 }
+
+/**
+ * The element that carries the entrance of every template. The rig keeps the
+ * camera, so the graphic itself owns the way it arrives.
+ */
+const TEMPLATE_ENTRANCE_TARGET: Record<MotionTemplateId, string> = {
+  stat_compare: ".pad",
+  checklist_steps: ".panel",
+  kinetic_punch: ".punch-wrap",
+  quote_callout: ".quote-card",
+  article_highlight: ".paper",
+  terminal_insert: ".terminal",
+  timeline_progress: ".tl-wrap",
+  cause_effect: ".ce-wrap",
+  mini_callout: ".mini",
+  speaker_strap: ".strap-inner",
+  big_number: ".bignum",
+  donut_progress: ".donut",
+  bar_compare: ".bars",
+  icon_grid: ".icon-grid",
+  reaction_burst: ".burst",
+  lower_third: ".lower-third",
+  // A custom cue brings its own motion.
+  custom_html: "",
+};
 
 /** Timeline per template. Every value is a function of timeline time, so a seek is reproducible. */
 function buildTimelineJs(cue: MotionCue): string {
   const duration = Math.max(0.5, Number(cue.duration) || 4);
   const template = TEMPLATE_MARKUP[cue.template] ? cue.template : "kinetic_punch";
   const data = cue.data && typeof cue.data === "object" ? cue.data : {};
+  const timing = resolveMotionTiming(cue.personality);
+  const entranceFrom = entranceFromState(cue.entrance);
+  const entranceTo = entranceToState(cue.entrance);
+  const exitState = exitToState(cue.exit);
+  const target = TEMPLATE_ENTRANCE_TARGET[template] ?? "";
+  // The exit has to land before the cue ends, or the next one overlaps it.
+  const exitAt = Math.max(0.6, duration - 0.45);
 
   return `
+      var MOTION = ${JSON.stringify(timing)};
+      var ENTRANCE = {"from":${JSON.stringify(entranceFrom)},"to":${JSON.stringify(entranceTo)}};
+      var EXIT = ${JSON.stringify(exitState)};
       var tl = gsap.timeline({paused:true});
       ${cameraRigJs(cue.mode, duration)}
-      ${TEMPLATE_TIMELINE[template](duration, data)}`;
+      ${
+        target
+          ? `tl.fromTo('${target}', ENTRANCE.from, {...ENTRANCE.to, duration:MOTION.in, ease:MOTION.ease}, 0);
+      tl.to('${target}', {scale: 1 + MOTION.overshoot, duration:MOTION.in * 0.5, ease:'power2.out'}, MOTION.in);
+      tl.to('${target}', {scale: 1, duration:MOTION.in * 0.6, ease:'power2.inOut'}, MOTION.in * 1.5);`
+          : ""
+      }
+      ${TEMPLATE_TIMELINE[template](duration, data)}
+      tl.to('.rig', {...EXIT, duration:0.35, ease:'power2.in'}, ${exitAt});`;
 }
 
 const TEMPLATE_TIMELINE: Record<
@@ -971,10 +1561,10 @@ const TEMPLATE_TIMELINE: Record<
 > = {
   stat_compare: (duration) => `
       tl.fromTo('.camera', {scale:1.07, y:46}, {scale:1, y:0, duration:${duration}, ease:'power2.out'}, 0);
-      tl.from('.kicker', {xPercent:-14, opacity:0, duration:0.4, ease:'power3.out'}, 0.1);
+      tl.from('.kicker', {xPercent:-14, opacity:0, duration:MOTION.in, ease:MOTION.ease}, 0.1);
       var bars = document.querySelectorAll('.bar .fill');
       for (var i = 0; i < bars.length; i++) {
-        tl.from(bars[i], {scaleY:0, duration:0.85, ease:'back.out(1.7)'}, 0.2 + i * 0.12);
+        tl.from(bars[i], {scaleY:0, duration:0.85, ease:'back.out(1.7)'}, 0.2 + i * MOTION.stagger);
       }
       var values = document.querySelectorAll('.col-value');
       for (var v = 0; v < values.length; v++) { rollCount(values[v], tl, 0.42 + v * 0.1); }
@@ -984,14 +1574,13 @@ const TEMPLATE_TIMELINE: Record<
       tl.to('.camera', {x:-16, duration:${duration}, ease:'none'}, 0);`,
 
   checklist_steps: (duration) => `
-      tl.from('.panel', {y:70, opacity:0, duration:0.6, ease:'power3.out'}, 0);
-      tl.from('.rule', {scaleX:0, transformOrigin:'0% 50%', duration:0.45, ease:'power3.out'}, 0.12);
-      tl.from('.heading', {y:34, opacity:0, duration:0.5, ease:'power3.out'}, 0.2);
+      tl.from('.rule', {scaleX:0, transformOrigin:'0% 50%', duration:MOTION.in, ease:MOTION.ease}, 0.12);
+      tl.from('.heading', {y:34, opacity:0, duration:MOTION.in, ease:MOTION.ease}, 0.2);
       var rows = document.querySelectorAll('.row');
       for (var i = 0; i < rows.length; i++) {
-        tl.from(rows[i], {x:-54, opacity:0, duration:0.5, ease:'back.out(1.3)'}, 0.42 + i * 0.16);
+        tl.from(rows[i], {x:-54, opacity:0, duration:0.5, ease:'back.out(1.3)'}, 0.42 + i * MOTION.stagger);
         var check = rows[i].querySelector('.check path');
-        if (check) { tl.to(check, {strokeDashoffset:0, duration:0.4, ease:'power2.inOut'}, 0.62 + i * 0.16); }
+        if (check) { tl.to(check, {strokeDashoffset:0, duration:0.4, ease:'power2.inOut'}, 0.62 + i * MOTION.stagger); }
       }
       tl.to('.camera', {y:-14, duration:${duration}, ease:'none'}, 0);`,
 
@@ -1013,7 +1602,6 @@ const TEMPLATE_TIMELINE: Record<
   },
 
   quote_callout: (duration) => `
-      tl.from('.panel', {y:64, opacity:0, duration:0.55, ease:'power3.out'}, 0);
       var big = document.querySelector('.big');
       if (big) { rollCount(big, tl, 0.25); }
       tl.from('.quote-line', {y:24, opacity:0, duration:0.45, ease:'power2.out'}, 0.75);
@@ -1024,7 +1612,6 @@ const TEMPLATE_TIMELINE: Record<
       tl.to('.camera', {y:-12, duration:${duration}, ease:'none'}, 0);`,
 
   article_highlight: (duration) => `
-      tl.from('.paper', {y:40, opacity:0, scale:0.985, duration:0.5, ease:'power3.out'}, 0.08);
       tl.from('.article-source', {opacity:0, y:18, duration:0.4, ease:'power2.out'}, 0.25);
       tl.from('.article-headline', {opacity:0, y:26, duration:0.5, ease:'power3.out'}, 0.35);
       tl.from('.article-body', {opacity:0, y:18, duration:0.45, ease:'power2.out'}, 0.55);
@@ -1036,7 +1623,6 @@ const TEMPLATE_TIMELINE: Record<
       tl.to('.camera', {y:-12, duration:${duration}, ease:'none'}, 0);`,
 
   terminal_insert: (duration) => `
-      tl.from('.terminal', {opacity:0, y:34, rotateX:16, transformOrigin:'50% 30%', duration:0.55, ease:'power3.out'}, 0.05);
       var cmdEl = document.querySelector('.term-text');
       var cmdStr = cmdEl ? (cmdEl.getAttribute('data-cmd') || '') : '';
       if (cmdStr) {
@@ -1060,7 +1646,6 @@ const TEMPLATE_TIMELINE: Record<
       tl.to('.camera', {y:-10, duration:${duration}, ease:'none'}, 0);`,
 
   timeline_progress: (duration) => `
-      tl.from('.tl-wrap', {opacity:0, y:26, duration:0.5, ease:'power3.out'}, 0.05);
       var tlNodes = document.querySelectorAll('.tl-node');
       for (var n = 0; n < tlNodes.length; n++) {
         tl.from(tlNodes[n], {opacity:0, y:20, duration:0.45, ease:'power2.out'}, 0.3 + n * 0.16);
@@ -1078,7 +1663,6 @@ const TEMPLATE_TIMELINE: Record<
       tl.to('.camera', {x:-14, duration:${duration}, ease:'none'}, 0);`,
 
   cause_effect: (duration) => `
-      tl.from('.ce-cause', {opacity:0, y:28, duration:0.5, ease:'power3.out'}, 0.08);
       tl.fromTo('.ce-arrow-line', {scaleY:0}, {scaleY:1, duration:0.45, ease:'power2.inOut'}, 0.7);
       tl.from('.ce-arrow-label', {opacity:0, duration:0.35}, 0.9);
       tl.from('.ce-arrow-head', {opacity:0, y:-14, duration:0.35, ease:'power2.out'}, 1.05);
@@ -1086,7 +1670,6 @@ const TEMPLATE_TIMELINE: Record<
       tl.to('.camera', {y:-22, duration:${duration}, ease:'none'}, 0);`,
 
   mini_callout: (duration) => `
-      tl.from('.mini', {opacity:0, y:26, scale:0.97, duration:0.45, ease:'power3.out'}, 0.05);
       tl.from('.mini-kicker', {opacity:0, x:-12, duration:0.35, ease:'power2.out'}, 0.25);
       var miniValue = document.querySelector('.mini-value');
       if (miniValue) { rollCount(miniValue, tl, 0.3); }
@@ -1095,10 +1678,63 @@ const TEMPLATE_TIMELINE: Record<
 
   speaker_strap: (duration) => `
       tl.fromTo('.strap', {scaleX:0, transformOrigin:'0% 50%'}, {scaleX:1, duration:0.5, ease:'power3.inOut'}, 0.05);
-      tl.from('.strap-inner', {opacity:0, x:-30, duration:0.45, ease:'power2.out'}, 0.16);
       tl.from('.strap-rule', {scaleY:0, transformOrigin:'50% 0%', duration:0.4, ease:'power3.out'}, 0.24);
       tl.from('.strap-tag', {opacity:0, scale:0.92, duration:0.35, ease:'power2.out'}, 0.3);
       tl.to('.camera', {y:-10, duration:${duration}, ease:'none'}, 0);`,
+
+  big_number: (duration) => `
+      tl.from('.bignum-icon', {scale:0.55, opacity:0, duration:MOTION.in, ease:'back.out(1.8)'}, 0.1);
+      var bigValue = document.querySelector('.bignum-value');
+      if (bigValue) { rollCount(bigValue, tl, 0.2); }
+      tl.from('.bignum-label', {y:18, opacity:0, duration:MOTION.in, ease:MOTION.ease}, 0.35);
+      tl.to('.camera', {x:-12, duration:${duration}, ease:'none'}, 0);`,
+
+  donut_progress: (duration, data) => {
+    const percent = Math.max(0, Math.min(100, parseFloat(text(data, "percent", "0")) || 0));
+    // The ring is a stroked circle, so the progress is a dash offset.
+    const circumference = 2 * Math.PI * 130;
+    const target = circumference * (1 - percent / 100);
+    return `
+      tl.fromTo('.donut-fill', {strokeDashoffset:${circumference.toFixed(2)}}, {strokeDashoffset:${target.toFixed(
+      2
+    )}, duration:Math.max(0.5, ${duration} - 1.1), ease:'power2.out'}, 0.2);
+      var donutValue = document.querySelector('.donut-value');
+      if (donutValue) { rollCount(donutValue, tl, 0.2); }
+      tl.from('.donut-label', {y:20, opacity:0, duration:MOTION.in, ease:MOTION.ease}, 0.4);
+      tl.from('.donut-sub', {y:14, opacity:0, duration:0.4, ease:MOTION.ease}, 0.55);
+      tl.to('.camera', {x:-12, duration:${duration}, ease:'none'}, 0);`;
+  },
+
+  bar_compare: (duration) => `
+      tl.from('.bars-title', {y:18, opacity:0, duration:MOTION.in, ease:MOTION.ease}, 0.12);
+      var barFills = document.querySelectorAll('.bar-fill');
+      for (var b = 0; b < barFills.length; b++) {
+        tl.fromTo(barFills[b], {scaleX:0}, {scaleX:1, duration:0.6, ease:MOTION.ease}, 0.28 + b * MOTION.stagger);
+      }
+      var barRows = document.querySelectorAll('.bar-row');
+      for (var r = 0; r < barRows.length; r++) {
+        tl.from(barRows[r], {x:-24, opacity:0, duration:0.4, ease:'power2.out'}, 0.2 + r * MOTION.stagger);
+      }
+      tl.to('.camera', {x:-14, duration:${duration}, ease:'none'}, 0);`,
+
+  icon_grid: (duration) => `
+      var cells = document.querySelectorAll('.icon-cell');
+      for (var c = 0; c < cells.length; c++) {
+        tl.from(cells[c], {y:20, opacity:0, duration:0.45, ease:MOTION.ease}, 0.22 + c * MOTION.stagger);
+      }
+      tl.to('.camera', {x:-10, duration:${duration}, ease:'none'}, 0);`,
+
+  reaction_burst: (duration) => `
+      tl.from('.burst-icon', {scale:0.35, opacity:0, duration:MOTION.in, ease:'back.out(2.2)'}, 0.08);
+      tl.from('.burst-text', {scale:0.78, opacity:0, duration:MOTION.in, ease:MOTION.ease}, 0.16);
+      tl.to('.camera', {x:8, duration:${duration}, ease:'none'}, 0);`,
+
+  lower_third: (duration) => `
+      tl.from('.lt-bar', {scaleY:0, transformOrigin:'50% 0%', duration:MOTION.in, ease:MOTION.ease}, 0.05);
+      tl.from('.lt-title', {x:-26, opacity:0, duration:MOTION.in, ease:MOTION.ease}, 0.14);
+      tl.from('.lt-sub', {x:-20, opacity:0, duration:0.4, ease:'power2.out'}, 0.26);
+      tl.from('.lt-tag', {scale:0.9, opacity:0, duration:0.35, ease:'power2.out'}, 0.34);
+      tl.to('.camera', {y:-6, duration:${duration}, ease:'none'}, 0);`,
 
   // A custom cue brings its own timeline.
   custom_html: () => "",

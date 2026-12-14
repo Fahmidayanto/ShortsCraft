@@ -473,7 +473,7 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
             border_color=border_color, border_width=border_width, uppercase=uppercase,
             bg_color=bg_color, bg_opacity=bg_opacity, split_ranges=split_ranges,
             side_punch_ranges=side_punch_ranges, style_mode=effect,
-            video_path=video_path)
+            motion_cues=motion_cues, video_path=video_path)
         if effect == "multi_style" and video_path and video_output_path:
             try:
                 ok = render_multi_style(video_path, plan, video_output_path, hook_config=hook_config,
@@ -492,7 +492,8 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
             font_color=font_color, highlight_color=highlight_color,
             border_color=border_color, border_width=border_width, uppercase=uppercase,
             bg_color=bg_color, bg_opacity=bg_opacity, split_ranges=split_ranges,
-            side_punch_ranges=side_punch_ranges, video_path=video_path)
+            side_punch_ranges=side_punch_ranges, motion_cues=motion_cues,
+            video_path=video_path)
         if video_path and video_output_path:
             try:
                 ok = render_cinematic(video_path, plan, video_output_path, hook_config=hook_config,
@@ -513,7 +514,8 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
             font_color=font_color, highlight_color=highlight_color,
             border_color=border_color, border_width=border_width, uppercase=uppercase,
             bg_color=bg_color, bg_opacity=bg_opacity, split_ranges=split_ranges,
-            side_punch_ranges=side_punch_ranges, video_path=video_path,
+            side_punch_ranges=side_punch_ranges, motion_cues=motion_cues,
+            video_path=video_path,
         )
         if video_path and video_output_path:
             try:
@@ -535,7 +537,8 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
             font_color=font_color, highlight_color=highlight_color,
             border_color=border_color, border_width=border_width, uppercase=uppercase,
             bg_color=bg_color, bg_opacity=bg_opacity, split_ranges=split_ranges,
-            side_punch_ranges=side_punch_ranges, video_path=video_path,
+            side_punch_ranges=side_punch_ranges, motion_cues=motion_cues,
+            video_path=video_path,
         )
         if video_path and video_output_path:
             try:
@@ -557,7 +560,8 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
             font_color=font_color, highlight_color=highlight_color,
             border_color=border_color, border_width=border_width, uppercase=uppercase,
             bg_color=bg_color, bg_opacity=bg_opacity, split_ranges=split_ranges,
-            side_punch_ranges=side_punch_ranges, video_path=video_path,
+            side_punch_ranges=side_punch_ranges, motion_cues=motion_cues,
+            video_path=video_path,
         )
         if video_path and video_output_path:
             try:
