@@ -1,0 +1,266 @@
+"""Contract tests for the Explainer Studio router and runner helpers."""
+
+import asyncio
+import os
+import sys
+import unittest
+from unittest.mock import patch
+
+BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if BACKEND_DIR not in sys.path:
+    sys.path.insert(0, BACKEND_DIR)
+
+from fastapi import HTTPException
+
+from routers import explainer as router
+from services import explainer_runner
+
+
+class ExplainerCatalogTests(unittest.TestCase):
+    def test_catalog_loads_132_styles_with_six_categories(self):
+        catalog = explainer_runner.load_catalog()
+        self.assertEqual(int(catalog.get("total") or 0), 132)
+        self.assertEqual(len(catalog.get("styles") or []), 132)
+        self.assertEqual(
+            sorted(catalog.get("categories") or []),
+            sorted(["3D Cinema", "Editorial / Vox", "Finance & Data", "Map & History", "Science & Math", "Tech & Dev"]),
+        )
+
+    def test_styles_filter_by_query_and_category(self):
+        all_styles = asyncio.run(router.explainer_styles(category="", q="", engine=""))
+        self.assertEqual(all_styles["total"], 132)
+
+        found = asyncio.run(router.explainer_styles(category="", q="vox-halftone", engine=""))
+        self.assertEqual(found["total"], 1)
+        self.assertEqual(found["styles"][0]["id"], "vox-halftone")
+
+        by_cat = asyncio.run(router.explainer_styles(category="Science & Math", q="", engine=""))
+        self.assertGreater(by_cat["total"], 0)
+        self.assertTrue(all(s["category"] == "Science & Math" for s in by_cat["styles"]))
+
+
+class ExplainerHealthTests(unittest.TestCase):
+    def test_health_reports_engine_presence(self):
+        with patch.object(explainer_runner, "engine_health", return_value={
+            "ready": True, "node_ok": True, "playwright_ok": True, "three_ok": True,
+            "styles_count": 132, "chrome_path": "/usr/bin/chromium",
+        }):
+            res = asyncio.run(router.explainer_health())
+        self.assertTrue(res["ready"])
+        self.assertEqual(res["styles_count"], 132)
+
+
+class ExplainerScriptAndJobTests(unittest.TestCase):
+    def test_script_endpoint_falls_back_offline_and_builds_scenes(self):
+        with patch.object(explainer_runner, "_llm_scenes", return_value=None):
+            res = asyncio.run(router.explainer_script(router.ScriptRequest(
+                topic="Why the sky is blue",
+                style_id="vox-halftone",
+                aspect="9:16",
+                duration_sec=30,
+                language="en",
+            )))
+        self.assertTrue(res["title"])
+        self.assertGreaterEqual(len(res["scenes"]), 2)
+        self.assertTrue(all("voiceover" in s for s in res["scenes"]))
+
+    def test_script_rejects_unknown_style_and_empty_topic(self):
+        with self.assertRaises(HTTPException) as bad_style:
+            asyncio.run(router.explainer_script(router.ScriptRequest(topic="x", style_id="../etc")))
+        self.assertEqual(bad_style.exception.status_code, 400)
+
+        with self.assertRaises(HTTPException) as empty:
+            asyncio.run(router.explainer_script(router.ScriptRequest(topic="   ", style_id="vox-halftone")))
+        self.assertEqual(empty.exception.status_code, 400)
+
+    def test_generate_validates_and_tracks_job_state(self):
+        async def fake_run(job_id, params, state):
+            state["status"] = "completed"
+            state["progress"] = 100
+            state["video_url"] = f"/videos/explainer_{job_id}/final.mp4"
+
+        with patch.object(explainer_runner, "run_explainer_job", side_effect=fake_run):
+            res = asyncio.run(router.explainer_generate(router.GenerateRequest(
+                topic="Compound interest",
+                style_id="vox-halftone",
+                aspect="9:16",
+                language="en",
+                duration_sec=30,
+                bgm_enabled=True,
+            )))
+        job_id = res["job_id"]
+        self.assertRegex(job_id, r"^[a-zA-Z0-9_-]{8,64}$")
+        self.assertEqual(res["status"], "queued")
+
+        status = asyncio.run(router.explainer_status(job_id))
+        self.assertIn(status["status"], ("queued", "running", "completed"))
+        self.assertEqual(status["job_id"], job_id)
+
+        with self.assertRaises(HTTPException) as bad:
+            asyncio.run(router.explainer_generate(router.GenerateRequest(topic="x", style_id="does-not-exist")))
+        self.assertEqual(bad.exception.status_code, 400)
+
+    def test_status_and_cancel_validation(self):
+        with self.assertRaises(HTTPException) as invalid:
+            asyncio.run(router.explainer_status("bad id!"))
+        self.assertEqual(invalid.exception.status_code, 400)
+
+        with self.assertRaises(HTTPException) as missing:
+            asyncio.run(router.explainer_status("zzzzzzzzzzzz"))
+        self.assertEqual(missing.exception.status_code, 404)
+
+        router.explainer_jobs["job_cancel_test"] = {
+            "job_id": "job_cancel_test", "status": "running", "logs": [],
+        }
+        with patch.object(explainer_runner, "request_cancel", return_value=True):
+            res = asyncio.run(router.explainer_cancel("job_cancel_test"))
+        self.assertEqual(res["status"], "cancelled")
+
+
+class SceneHtmlTests(unittest.TestCase):
+    def test_scene_html_carries_explainer_contract(self):
+        style = explainer_runner.get_style("vox-halftone")
+        html = explainer_runner.build_scene_html(
+            "Test Title",
+            [{"heading": "One", "text": "First beat", "voiceover": "First spoken line."}],
+            style,
+            "9:16",
+            "en",
+            15,
+        )
+        self.assertIn("window.EXPLAINER_META", html)
+        self.assertIn("window.seekTo = seekTo", html)
+        self.assertIn("window.READY = true", html)
+        self.assertIn("__EXPLAINER_READCHECK__", html)
+        self.assertIn("Test Title", html)
+        self.assertIn("1080px", html)
+
+    def test_injected_scene_uses_style_demo_with_payload(self):
+        style = explainer_runner.get_style("vox-halftone")
+        html = explainer_runner.build_injected_scene_html(
+            "Why the sky is blue",
+            [
+                {"heading": "Light enters", "text": "Sunlight hits the atmosphere.", "voiceover": "Sunlight hits the atmosphere."},
+                {"heading": "Blue scatters", "text": "Short waves scatter more.", "voiceover": "Short waves scatter more."},
+            ],
+            style,
+            "9:16",
+            "en",
+            30,
+        )
+        # Keeps the Three.js/Canvas style demo shell instead of the generic scene.
+        self.assertIn("ExplainerStage", html)
+        self.assertIn("/core/runtime/stage.js", html)
+        self.assertIn("<title>Why the sky is blue</title>", html)
+        self.assertIn("window.__EXPLAINER_PAYLOAD_INJECTED__", html)
+        self.assertIn("Why the sky is blue", html)
+        self.assertIn("Light enters", html)
+        self.assertIn("stage.drawText = function", html)
+        self.assertIn("window.seekTo = (t)", html)
+
+    def test_injected_scene_falls_back_to_generic_when_demo_missing(self):
+        html = explainer_runner.build_injected_scene_html(
+            "Fallback title",
+            [{"heading": "One", "text": "Beat", "voiceover": "Beat."}],
+            {"id": "does-not-exist", "palette": ["#111", "#fff", "#000"]},
+            "9:16",
+            "en",
+            15,
+        )
+        self.assertIn("window.EXPLAINER_META", html)
+        self.assertIn("Fallback title", html)
+
+    def test_scene_timeline_syncs_to_audio_and_captions(self):
+        scenes = [
+            {"heading": "One", "text": "a b", "voiceover": "alpha beta"},
+            {"heading": "Two", "text": "c d", "voiceover": "gamma delta"},
+            {"heading": "Three", "text": "e f", "voiceover": "epsilon zeta"},
+        ]
+        captions = {
+            "duration": 4.0,
+            "words": [
+                {"word": "alpha", "start": 0.0, "end": 0.4},
+                {"word": "beta", "start": 0.5, "end": 0.9},
+                {"word": "gamma", "start": 1.2, "end": 1.6},
+                {"word": "delta", "start": 1.7, "end": 2.1},
+                {"word": "epsilon", "start": 2.5, "end": 2.9},
+                {"word": "zeta", "start": 3.1, "end": 3.6},
+            ],
+            "cues": [
+                {"start": 0.0, "end": 0.9, "text": "alpha beta"},
+                {"start": 1.2, "end": 2.1, "text": "gamma delta"},
+            ],
+        }
+        timed, video_duration, caption_list = explainer_runner.build_scene_timeline(scenes, captions, 4.0)
+        self.assertEqual(timed[0]["start"], 0.0)
+        self.assertGreater(timed[1]["start"], 1.0)
+        self.assertGreater(timed[2]["start"], 2.0)
+        self.assertGreaterEqual(timed[-1]["end"], 4.0)
+        self.assertAlmostEqual(video_duration, 0.25 + 4.0 + 0.7, places=2)
+        self.assertEqual(len(caption_list), 2)
+        # caption timestamps are shifted by the voice offset used by mix_master
+        self.assertAlmostEqual(caption_list[0]["start"], 0.25, places=2)
+
+    def test_reference_url_is_resolved_through_repo_ingest(self):
+        from types import SimpleNamespace
+
+        fake_proc = SimpleNamespace(
+            returncode=0,
+            stdout='{"fullName":"acme/demo","tagline":"Demo lib","language":"JavaScript"}\n',
+            stderr="",
+        )
+        fake_resp = SimpleNamespace(
+            status_code=200,
+            text="<html><body><h1>Reference title</h1><p>Useful body content here.</p></body></html>",
+        )
+        with patch.object(explainer_runner.subprocess, "run", return_value=fake_proc) as run_mock, \
+                patch.object(explainer_runner.httpx, "get", return_value=fake_resp):
+            ref = explainer_runner.resolve_reference_url("https://github.com/acme/demo")
+        self.assertEqual(ref["ingest"]["fullName"], "acme/demo")
+        self.assertIn("Useful body content here.", ref["excerpt"])
+        cmd = run_mock.call_args[0][0]
+        self.assertEqual(cmd[0], "node")
+        self.assertIn("repo-ingest.mjs", " ".join(cmd))
+
+    def test_generate_script_passes_reference_to_llm(self):
+        with patch.object(explainer_runner, "resolve_reference_url", return_value={
+            "url": "https://example.com/a", "ingest": {"name": "Site"}, "excerpt": "Page excerpt text",
+        }) as ref_mock, patch.object(explainer_runner, "_llm_scenes", return_value={
+            "title": "Ref title", "scenes": [{"heading": "H", "text": "T", "voiceover": "T."}],
+        }) as llm_mock:
+            result = explainer_runner.generate_script(
+                "Topic", "vox-halftone", "9:16", 30, "en", "https://example.com/a"
+            )
+        ref_mock.assert_called_once_with("https://example.com/a")
+        self.assertEqual(llm_mock.call_args.kwargs["reference"]["ingest"]["name"], "Site")
+        self.assertEqual(result["reference"]["url"], "https://example.com/a")
+
+    def test_injected_scene_carries_timed_scenes_and_caption_overlay(self):
+        style = explainer_runner.get_style("vox-halftone")
+        html = explainer_runner.build_injected_scene_html(
+            "Synced title",
+            [
+                {"heading": "One", "text": "First", "voiceover": "First line.", "start": 0.0, "end": 2.4},
+                {"heading": "Two", "text": "Second", "voiceover": "Second line.", "start": 2.4, "end": 5.0},
+            ],
+            style,
+            "9:16",
+            "en",
+            5.5,
+            captions=[{"start": 0.25, "end": 2.4, "text": "First line."}],
+        )
+        self.assertIn("explainer-injected-captions", html)
+        self.assertIn('"start": 0.0', html)
+        self.assertIn('"start": 2.4', html)
+        self.assertIn("First line.", html)
+        self.assertIn("updateCaption", html)
+
+    def test_voice_picker_supports_indonesian_and_english(self):
+        self.assertEqual(explainer_runner._pick_voice("id", ""), "id-ID-ArdiNeural")
+        self.assertEqual(explainer_runner._pick_voice("id", "female"), "id-ID-GadisNeural")
+        self.assertEqual(explainer_runner._pick_voice("en", ""), "en-US-AndrewNeural")
+        self.assertEqual(explainer_runner._pick_voice("en", "female"), "en-US-AvaNeural")
+
+
+if __name__ == "__main__":
+    unittest.main()

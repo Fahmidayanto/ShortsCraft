@@ -1,0 +1,4026 @@
+{
+  "engine": "shortscraft-explainer-engine",
+  "version": 1,
+  "total": 132,
+  "categories": [
+    "3D Cinema",
+    "Editorial / Vox",
+    "Finance & Data",
+    "Map & History",
+    "Science & Math",
+    "Tech & Dev"
+  ],
+  "styles": [
+    {
+      "id": "macbook-3d-showcase",
+      "name": "Titanium Laptop Reveal",
+      "category": "Tech & Dev",
+      "tags": [
+        "SaaS & developer tool launches",
+        "Product Hunt & X announcement videos",
+        "AI desktop app walkthroughs",
+        "Three.js ACESFilmic tone mapping",
+        "PCFSoftShadowMap soft shadows",
+        "Physical World · gallery-daylight"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A hinged notebook opens on a porcelain turntable. Its live blue display carries the camera into a personalized repository launch.",
+      "bgm": "minimal_pad",
+      "palette": [
+        "#FBF9F5",
+        "#D4D4D8",
+        "#18181B",
+        "#2563EB",
+        "#52525B"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "saas-spatial-tour",
+      "name": "Spatial Glass Walkthrough",
+      "category": "Tech & Dev",
+      "tags": [
+        "B2B SaaS & AI workspace product tours",
+        "Linear, Raycast & developer cloud feature launches",
+        "Interactive ⌘K workflow & live MRR growth reels",
+        "Refractive optical glass",
+        "Anodized aperture frames",
+        "Z-axis exploded assembly"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Perspective-tilted frosted workspace with animated cursor choreography, Command-K modal, and live metrics.",
+      "bgm": "cyber_grid",
+      "palette": [
+        "#FBF9F5",
+        "#EAE5DC",
+        "#2563EB",
+        "#93C5FD",
+        "#14161C"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "iphone-spatial-reel",
+      "name": "Mobile Studio Reel",
+      "category": "Tech & Dev",
+      "tags": [
+        "iOS & Android flagship app launches",
+        "AI voice assistant & fintech promos",
+        "App Store preview & Reels ads",
+        "Three.js PBR",
+        "Dynamic Island UI",
+        "Warm Cyclorama"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Warm cyclorama 3D smartphone showcase with live Dynamic Island waveforms and swipeable cards.",
+      "bgm": "bento_warm",
+      "palette": [
+        "#F5EFE6",
+        "#111827",
+        "#2563EB",
+        "#EC4899",
+        "#10B981"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "spatial-command-k",
+      "name": "Command-K Spotlight",
+      "category": "Tech & Dev",
+      "tags": [
+        "Developer productivity & AI CLI/IDE tools",
+        "Cloud edge, serverless & API platform launches",
+        "Linear / Raycast style SaaS feature drops",
+        "Machined ceramic keycaps",
+        "Helical brass switches",
+        "Five optical paths"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Aurora mesh-gradient shader behind a frosted spotlight bar, keystroke search, and edge deployment pulse.",
+      "bgm": "cyber_grid",
+      "palette": [
+        "#F2EFE9",
+        "#DDD7CC",
+        "#18181B",
+        "#D97706",
+        "#2563EB"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "github-3d-skyline",
+      "name": "Commit Skyline",
+      "category": "Tech & Dev",
+      "tags": [
+        "Open-source GitHub repository announcements",
+        "Developer year-in-review & milestone reels",
+        "CLI, SDK & framework v2.0 release trailers",
+        "Three.js Skyline",
+        "16x7 Commit Grid",
+        "3D Drone Flythrough"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Isometric 3D city of emerald contribution towers with low-altitude camera fly-through and release milestones.",
+      "bgm": "cyber_grid",
+      "palette": [
+        "#060D14",
+        "#10B981",
+        "#34D399",
+        "#FACC15",
+        "#E2E8F0"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "bento-keynote",
+      "name": "Keynote Bento Grid",
+      "category": "Tech & Dev",
+      "tags": [
+        "Apple-style hardware & flagship v2.0 keynotes",
+        "AI model benchmark & capability summary walls",
+        "SaaS changelog & multi-feature launch reels",
+        "Milled six-pocket tray",
+        "Ceramic compartment liners",
+        "Sculpted hardware lift"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Daylight architectural Bento layout with macro camera dives into custom silicon and performance tiles.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#FBF9F5",
+        "#E5E0D5",
+        "#18181B",
+        "#D4AF37",
+        "#2563EB"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "product-hunt-teaser",
+      "name": "Launch Day Reel",
+      "category": "Tech & Dev",
+      "tags": [
+        "Product Hunt launch day #1 gallery trailers",
+        "Open-source & indie SaaS problem-to-solution reels",
+        "High-converting landing page hero videos",
+        "Hinged split-flap digits",
+        "Brushed terracotta and brass",
+        "Ballistic upvote tokens"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Before-and-after workflow contrast, 3D product card flip, maker quotes, and launch-day milestone lockup.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#F2EFE9",
+        "#DDD7CC",
+        "#EA580C",
+        "#D4AF37",
+        "#18181B"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "before-after-ux-slider",
+      "name": "Before & After Split Wipe",
+      "category": "Tech & Dev",
+      "tags": [
+        "Checkout redesign launches",
+        "UX case studies",
+        "Conversion experiment recaps",
+        "Optical glass transmission",
+        "Brushed brass end fittings",
+        "Position-driven block alignment"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "One checkout stays in register as a laser handle strips away competing controls.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#FBF9F5",
+        "#EAE5DC",
+        "#2563EB",
+        "#94A3B8",
+        "#14161C"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "pricing-tier-magnet",
+      "name": "SaaS Pricing & Pro-Tier Spotlight",
+      "category": "Tech & Dev",
+      "tags": [
+        "SaaS pricing launches",
+        "Billing cycle walkthroughs",
+        "Subscription revenue stories",
+        "Fluted architectural plinths",
+        "Gilded magnetic collector",
+        "Curved silver bead trajectories"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Three glass plans orbit a billing switch before the Pro cohort resolves into monthly revenue.",
+      "bgm": "bento_warm",
+      "palette": [
+        "#FBF9F5",
+        "#EAE5DC",
+        "#2563EB",
+        "#D4AF37",
+        "#14161C"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "founder-mrr-milestone",
+      "name": "Founder Revenue Milestone",
+      "category": "Tech & Dev",
+      "tags": [
+        "Founder updates",
+        "Subscription product launches",
+        "Revenue retrospectives",
+        "Twelve sequenced stone treads",
+        "Stepped architectural arcade",
+        "Gilded summit arch"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow the first subscription through a sapphire ledger to a five-figure monthly run rate.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#DCEAF7",
+        "#1E4E8C",
+        "#FFFFFF",
+        "#D4AF37",
+        "#0F172A"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "kinetic-stomp-drums",
+      "name": "Percussion Type Stomp",
+      "category": "3D Cinema",
+      "tags": [
+        "High-voltage product teasers & sizzle openers",
+        "Thumb-stopping X, TikTok & Shorts launch ads",
+        "Keynote hype reels & bold creator manifestos",
+        "Beat Color Inversion",
+        "Spring Type Slam",
+        "Kinetic Sunburst"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "canvas",
+      "description": "Full-bleed color inversions and beat-synced typographic slams built for fast-paced teasers.",
+      "bgm": "kinetic_drums",
+      "palette": [
+        "#BEF264",
+        "#09090B",
+        "#2563EB",
+        "#FB7185",
+        "#FFFFFF"
+      ],
+      "fps": 30,
+      "duration": 18
+    },
+    {
+      "id": "social-thread-viral",
+      "name": "Thread & Chat Breakdown",
+      "category": "3D Cinema",
+      "tags": [
+        "Founder build-in-public stories & viral X thread breakdowns",
+        "SaaS ROI teardowns & leaked chat receipt reels",
+        "High-retention Shorts, Reels & TikTok social proof hooks",
+        "Folded paper geometry",
+        "Branching flight formation",
+        "Gallery daylight and soft shadows"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "3D-angled social post thread paired with team chat excerpts and optical highlight zoom.",
+      "bgm": "kinetic_drums",
+      "palette": [
+        "#FBF9F5",
+        "#EAE5DC",
+        "#0284C7",
+        "#F43F5E",
+        "#14161C"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "year-wrapped-recap",
+      "name": "Annual Wrapped Reel",
+      "category": "3D Cinema",
+      "tags": [
+        "Annual product, SaaS & creator Wrapped recaps",
+        "GitHub Unwrapped & community milestone showreels",
+        "Shareable user persona & achievement trading cards",
+        "Starburst Ribbons",
+        "Rolling Odometer",
+        "Memphis Geometry"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "canvas",
+      "description": "Kinetic geometric ribbons, rolling milestone odometers, ranked highlights, and summary persona card.",
+      "bgm": "kinetic_drums",
+      "palette": [
+        "#1E0038",
+        "#FF007F",
+        "#CCFF00",
+        "#00F5D4",
+        "#FF6D00"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "satire-punch-explainer",
+      "name": "Satire Punch Explainer",
+      "category": "3D Cinema",
+      "tags": [
+        "Satirical science and technology explainers",
+        "Study habits and dubious productivity hacks",
+        "Short cause-and-effect countdowns",
+        "Canvas 2D stroke lettering and articulated stick figures",
+        "Three.js orthographic projection with edge-pivot domino contacts",
+        "Analytical gauge springs and 12-frame musical accents"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A smug stick figure makes one tiny change. Hand-lettered punchlines and a row of toppling dominoes do the rest.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#020202",
+        "#5DDDE5",
+        "#F8F8F4",
+        "#FF3D41",
+        "#4DE983",
+        "#62A6FF",
+        "#FF863D",
+        "#FFD454"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "quiz-countdown-hook",
+      "name": "5-Second Brain-Teaser Quiz Reel",
+      "category": "3D Cinema",
+      "tags": [
+        "Spatial puzzles",
+        "Classroom warm-ups",
+        "Pause-and-guess reels",
+        "Three.js physical world (gallery-daylight)",
+        "Pivoted brass metronome",
+        "Lettered hollow ceramic vessels"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Three folds, one hole, and five seconds to call the result.",
+      "bgm": "cyber_grid",
+      "palette": [
+        "#FBF9F5",
+        "#EAE5DC",
+        "#2563EB",
+        "#D97706",
+        "#14161C"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "receipt-expose-scroll",
+      "name": "Itemized Cost Receipt Unroll",
+      "category": "3D Cinema",
+      "tags": [
+        "Checkout breakdowns",
+        "Travel budgets",
+        "Fee investigations",
+        "Perspective paper feed",
+        "Thermal print grain",
+        "Hand-drawn fee circles"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "canvas",
+      "description": "An adding machine follows a cabin quote all the way to checkout.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#211D22",
+        "#FF5C68",
+        "#EABB84",
+        "#FFF0CE",
+        "#75696C"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "day30-challenge-tracker",
+      "name": "30-Day Experiment Scoreboard",
+      "category": "3D Cinema",
+      "tags": [
+        "Side-hustle experiments",
+        "Monthly habit recaps",
+        "Maker revenue diaries",
+        "Three.js physical world (sunlit-concrete)",
+        "Six-by-five oak frame with brass axles",
+        "Double-sided numbered wood and gold tiles"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A printmaker's order log stamps every sale and every quiet day.",
+      "bgm": "bento_warm",
+      "palette": [
+        "#F2EFE9",
+        "#DDD7CC",
+        "#D97706",
+        "#059669",
+        "#18181B"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "quote-highlighter-reel",
+      "name": "Editorial Book Quote Highlighter",
+      "category": "3D Cinema",
+      "tags": [
+        "Original poetry reels",
+        "Reading journal excerpts",
+        "Independent author teasers",
+        "Affine page projection",
+        "Seeded rag-paper fibers",
+        "Chisel-nib ink geometry"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "canvas",
+      "description": "An open clothbound book becomes a two-color pull quote you can pass on.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#372E2B",
+        "#D79A35",
+        "#438E73",
+        "#FAEBCB",
+        "#382B22"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "viral-retention-hook",
+      "name": "3-Second Pattern-Interrupt Hook",
+      "category": "3D Cinema",
+      "tags": [
+        "Creator editing lessons",
+        "Short-form hook breakdowns",
+        "Retention analytics walkthroughs",
+        "Stratified limestone cutaway",
+        "Hinged magnetic bridge",
+        "Analytical rolling and free fall"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A drop jumps back into the pipette, posing a question that holds the cut together.",
+      "bgm": "cyber_grid",
+      "palette": [
+        "#FBF9F5",
+        "#EAE5DC",
+        "#E11D48",
+        "#2563EB",
+        "#14161C"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "casually-minimal-doodle",
+      "name": "Deadpan Minimalist Stick Doodle",
+      "category": "3D Cinema",
+      "tags": [
+        "Workplace satire",
+        "Social psychology explainers",
+        "Comic rankings and diagrams",
+        "Canvas 2D line art",
+        "Cutout reaction poses",
+        "Stepped chart reveals"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A crooked marker line, an uncomfortably long stare and a chart that gives away the joke.",
+      "bgm": "minimal_pad",
+      "palette": [
+        "#FFFFFF",
+        "#000000",
+        "#79C9FF",
+        "#F40000",
+        "#F7BA61",
+        "#C5ECFD",
+        "#FAFF0C",
+        "#BB3EE0",
+        "#75FF59"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "infographics-flat-motion",
+      "name": "Bold Flat Motion Infographic",
+      "category": "3D Cinema",
+      "tags": [
+        "Economic explainers",
+        "Public policy stories",
+        "Classroom animations",
+        "Canvas 2D",
+        "Articulated character rigs",
+        "ExplainerStage camera"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A broker takes a four-dollar coupon from the bank steps to a crowded market and a classroom.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#2DC9B3",
+        "#6FE0CC",
+        "#D9A947",
+        "#AD3131",
+        "#6C8782",
+        "#0D0C2B",
+        "#F5F3E7"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "agent-swarm-orch",
+      "name": "Multi-Agent Topology",
+      "category": "Tech & Dev",
+      "tags": [
+        "Multi-agent framework, SDK & orchestrator launches",
+        "Autonomous coding, shader & QA pipeline demos",
+        "AI architecture & parallel workflow explainers",
+        "180 instanced polyhedra",
+        "Geodesic face centroids",
+        "Emissive conductor and physical rim light"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Central orchestrator fanning tasks across six live sandbox panes with self-healing QA feedback.",
+      "bgm": "cyber_grid",
+      "palette": [
+        "#0F1117",
+        "#1B1F2A",
+        "#F59E0B",
+        "#38BDF8",
+        "#F8FAFC"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "cinema-code-diff",
+      "name": "Code Diff & Flamegraph",
+      "category": "Tech & Dev",
+      "tags": [
+        "Developer tool & compiler release notes",
+        "Performance optimization case studies",
+        "AI coding assistant PR & refactor demos",
+        "Machined brass rail bench",
+        "Eight ejecting iron sorts",
+        "Four-to-one timed traversal"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Clean dark-mode editor showing a live algorithmic refactor alongside a collapsing latency flamegraph.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#F2EFE9",
+        "#DDD7CC",
+        "#DC2626",
+        "#059669",
+        "#18181B"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "cli-terminal-launch",
+      "name": "Frosted CLI Walkthrough",
+      "category": "Tech & Dev",
+      "tags": [
+        "Open-source CLI & developer SDK launches",
+        "GitHub README & Product Hunt release trailers",
+        "AI coding agent & build-tool announcements",
+        "Anodized instrument enclosure",
+        "Key travel and live repo payload",
+        "Recessed CanvasTexture OLED"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Translucent terminal over an aurora desktop running a one-line build alongside a live preview window.",
+      "bgm": "cyber_grid",
+      "palette": [
+        "#F2EFE9",
+        "#D4D4D8",
+        "#18181B",
+        "#EA580C",
+        "#059669"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "llm-transformer-3d",
+      "name": "3D Neural & Math Matrix",
+      "category": "Tech & Dev",
+      "tags": [
+        "LLM & foundation model architecture films",
+        "AI research paper visual summaries",
+        "Deep-learning keynote & launch reels",
+        "Three.js WebGL",
+        "Procedural weight matrices",
+        "Causal attention tubes"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow four tokens through a stack of matrices to see how context shapes the next word.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#080808",
+        "#FAF9F5",
+        "#58C4DD",
+        "#83C167",
+        "#FC6255",
+        "#FFFF00",
+        "#FFE36A"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "system-arch-iso",
+      "name": "Isometric Cloud Diagram",
+      "category": "Tech & Dev",
+      "tags": [
+        "System design & ByteByteGo-style explainers",
+        "Cloud infrastructure & SRE postmortems",
+        "Enterprise SaaS scalability & SLA decks",
+        "Three.js orthographic projection",
+        "Canvas vector shading",
+        "Arc-length request paths"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a profile request through an isometric server pool, Redis and PostgreSQL on a white diagram board.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#FFFFFF",
+        "#050505",
+        "#71E1BE",
+        "#80CBFF",
+        "#EED48B",
+        "#DC362E"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "algorithm-manim-canvas",
+      "name": "Animated Algorithm Visualizer",
+      "category": "Tech & Dev",
+      "tags": [
+        "Shortest paths and route planning",
+        "Visual comparisons of search algorithms",
+        "Graph theory and optimization lessons",
+        "ExplainerStage Canvas 2D",
+        "Three.js vectors and splines",
+        "Dijkstra and A* search traces"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Watch two search fronts cross a river of violet ink and trace the same shortest path.",
+      "bgm": "minimal_pad",
+      "palette": [
+        "#100D25",
+        "#361080",
+        "#7B32E3",
+        "#D9C6FF",
+        "#A7C5FF",
+        "#FFF568",
+        "#FFFBFF"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "intuitive-3d-physics",
+      "name": "Intuitive 3D Physics",
+      "category": "Tech & Dev",
+      "tags": [
+        "Transistors and circuits",
+        "Electric fields and charge transport",
+        "Vector diagrams in three dimensions",
+        "Three.js",
+        "Orthographic camera",
+        "Phong shading"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow the red arrows around a gold circuit, then look inside the transistor to see what sets the electrons in motion.",
+      "bgm": "cyber_grid",
+      "palette": [
+        "#000000",
+        "#FFCA22",
+        "#FF1018",
+        "#173DFF",
+        "#28ED42",
+        "#75E5FF"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "kinetic-data-poster",
+      "name": "Kinetic Data Poster",
+      "category": "Tech & Dev",
+      "tags": [
+        "EV and hardware launches",
+        "Quarterly company results",
+        "Product mix and growth comparisons",
+        "Three.js orthographic projection",
+        "Canvas vector illustration",
+        "Area-scaled symbols"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A red electric sedan races from a factory floor to a global delivery tally, one illustrated chart at a time.",
+      "bgm": "cyber_grid",
+      "palette": [
+        "#211E36",
+        "#FFCF49",
+        "#F9F7EF",
+        "#EA2643",
+        "#829BCD",
+        "#100F19"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "stat-chart-race",
+      "name": "Animated Bar Chart Race",
+      "category": "Tech & Dev",
+      "tags": [
+        "Long-run rankings",
+        "Technology adoption by category",
+        "Market share shifts",
+        "Canvas 2D bar race",
+        "Three.js orthographic projection",
+        "Procedural pictograms"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow ten colorful bars through a thousand years of changing ranks.",
+      "bgm": "cyber_grid",
+      "palette": [
+        "#FFFFFF",
+        "#131D32",
+        "#40B6B3",
+        "#F47358",
+        "#DA407C",
+        "#265AF1",
+        "#FFB734"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "ai-risk-creature-fable",
+      "name": "Illustrated Thought-Experiment Fable",
+      "category": "Tech & Dev",
+      "tags": [
+        "AI alignment and reward hacking",
+        "Thought experiments about power and oversight",
+        "Comic explanations of unintended incentives",
+        "Three.js articulated extruded silhouettes",
+        "Perspective projection and flat cel shading on Canvas",
+        "Seeded screen print textures and parallax"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A one-eyed guard earns a medal for locking up the rabbits it was meant to protect.",
+      "bgm": "cyber_grid",
+      "palette": [
+        "#0D0A12",
+        "#FA202C",
+        "#741526",
+        "#FFF0CB",
+        "#FFC34D",
+        "#599F95"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "ai-automation-pipeline",
+      "name": "Autonomous Content & Lead Pipeline",
+      "category": "Tech & Dev",
+      "tags": [
+        "Publishing automation",
+        "Lead generation demos",
+        "Agent workflow walkthroughs",
+        "Three.js ACESFilmic tone mapping",
+        "PCFSoftShadowMap soft shadows",
+        "Physical World · sunlit-concrete"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Slate marbles pass through three brass gates and a glass prism. A stream of gold takes over the flywheel.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#F2EFE9",
+        "#D4AF37",
+        "#2563EB",
+        "#18181B",
+        "#DDD7CC"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "old-vs-new-workflow",
+      "name": "Manual vs. AI Split Comparison",
+      "category": "Tech & Dev",
+      "tags": [
+        "Editing workflow comparisons",
+        "Creator time studies",
+        "Command-line demos",
+        "Three.js physical world (sunlit-concrete)",
+        "Ten radiused bends in a cutaway pipe",
+        "Elevated twin brass rails"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Run one edit through a tangled timeline and a single command.",
+      "bgm": "kinetic_drums",
+      "palette": [
+        "#F2EFE9",
+        "#DDD7CC",
+        "#DC2626",
+        "#2563EB",
+        "#18181B"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "prompt-to-profit-loop",
+      "name": "Multi-Channel Content Flywheel",
+      "category": "Tech & Dev",
+      "tags": [
+        "Content repurposing",
+        "Newsletter launches",
+        "Creator distribution strategy",
+        "Nested gimbal bearings",
+        "Brushed brass and cobalt enamel",
+        "Veined marble plinth"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Watch one research idea take five shapes and feed the next edition.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#FBF9F5",
+        "#EAE5DC",
+        "#D4AF37",
+        "#2563EB",
+        "#14161C"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "side-hustle-scoreboard",
+      "name": "ROI Tier & Ranking Scoreboard",
+      "category": "Tech & Dev",
+      "tags": [
+        "Creator business comparisons",
+        "ROI case studies",
+        "Digital product reviews",
+        "Architectural material studies",
+        "Staggered load and rebound",
+        "Telescoping titanium column"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Put five creator businesses on the same ninety-day score sheet.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#DCEAF7",
+        "#1E4E8C",
+        "#FFFFFF",
+        "#D4AF37",
+        "#0F172A"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "api-cost-showdown",
+      "name": "SaaS vs. Open-Source Cost Breakdown",
+      "category": "Tech & Dev",
+      "tags": [
+        "Software budget audits",
+        "Self-hosted stack reviews",
+        "Creator tooling comparisons",
+        "Parallel brass balance linkage",
+        "Damped impact response",
+        "Refractive crystal wafer"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Break a monthly software bill into four replaceable line items.",
+      "bgm": "cyber_grid",
+      "palette": [
+        "#FBF9F5",
+        "#EAE5DC",
+        "#18181B",
+        "#0284C7",
+        "#E11D48"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "local-vs-cloud-stack",
+      "name": "Cloud vs. Local AI Architecture",
+      "category": "Tech & Dev",
+      "tags": [
+        "Offline inference demos",
+        "Cloud cost explainers",
+        "Privacy architecture comparisons",
+        "CNC aluminum enclosure",
+        "Procedural quarter-sawn oak",
+        "Continuous cloud isosurface"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a single prompt from a throttled cloud gate into a shielded GPU.",
+      "bgm": "cyber_grid",
+      "palette": [
+        "#F2EFE9",
+        "#DDD7CC",
+        "#18181B",
+        "#059669",
+        "#DC2626"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "tool-stack-blueprint",
+      "name": "Solo Creator Tech Stack Layers",
+      "category": "Tech & Dev",
+      "tags": [
+        "Creator workflow tours",
+        "Production pipeline explainers",
+        "Solo studio tool reviews",
+        "Axonometric projection",
+        "Exploded glass assembly",
+        "Layer-local vector masks"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "canvas",
+      "description": "Explode a one-person production line into four glass plates and follow one idea through it.",
+      "bgm": "cyber_grid",
+      "palette": [
+        "#0B1832",
+        "#7DE7FF",
+        "#C8FF7A",
+        "#EFF7FC",
+        "#AC9FFF"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "branch-hardware-3d",
+      "name": "3D Microchip & Silicon Cutaway",
+      "category": "Tech & Dev",
+      "tags": [
+        "CPU architecture and electronics",
+        "Product teardowns",
+        "Semiconductor explainers",
+        "Three.js",
+        "Instanced components",
+        "Procedural PCB and die textures"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a processor from its voltage regulators down to a single conducting channel.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#1E1E1E",
+        "#BEBFBA",
+        "#58615E",
+        "#AAA9A3",
+        "#C77B4E",
+        "#FBEC65",
+        "#30D7F4"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "coldfusion-empire",
+      "name": "Dark Tech Empire Documentary",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Technology histories",
+        "Semiconductor supply chains",
+        "Business documentaries",
+        "Three.js projection and Canvas 2D compositing",
+        "Layered macro focus and seeded grain",
+        "Animated CRT flight simulator"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a graphics chip from a flight simulator to the racks of an AI data center.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#07111E",
+        "#343438",
+        "#CDCDCE",
+        "#FEFEFE",
+        "#83BDD1",
+        "#FFC728",
+        "#C50035",
+        "#62330D"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "vox-halftone",
+      "name": "Editorial Halftone & Relief Map",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Urban planning and architecture",
+        "Geographic comparisons",
+        "Documentary investigations",
+        "Satellite relief with elevation displacement",
+        "Textured print cartography",
+        "Photographic magnification"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Trace Vancouver’s shoreline from orbit, then see how a slender tower meets the street.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#FFDB26",
+        "#FFFDF7",
+        "#131313",
+        "#E9DBBE",
+        "#8FB4B4",
+        "#183953",
+        "#231425"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "magnates-corkboard",
+      "name": "Investigative Evidence Board",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Offshore ownership investigations",
+        "Forensic accounting and wire transfers",
+        "Corporate bankruptcies and leaked records",
+        "Three.js PhysicalWorld with ACES and soft spot shadows",
+        "Procedural photo prints and curled paper",
+        "Instanced brass pins and animated yarn splines"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a crimson thread from a shared mailbox to a midnight wire under a moving tungsten lamp.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#171213",
+        "#855736",
+        "#E7AC51",
+        "#F32238",
+        "#FFF4DC"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "split-timeline-heist",
+      "name": "Split Timeline Heist",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Escape and heist reconstructions",
+        "Parallel eyewitness accounts",
+        "Timed chains of events",
+        "Synchronized orthographic cameras",
+        "Articulated figure and coachwork",
+        "Filmic lighting and contact shadows"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "One clock follows a figure at a window and a car on the street until their paths meet.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#C5B8A4",
+        "#F5EBD6",
+        "#17232B",
+        "#EAB565",
+        "#FF560B",
+        "#F32809",
+        "#FFFFFF"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "sunnyv2-rise-fall",
+      "name": "Creator Rise & Fall Documentary",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Creator retrospectives",
+        "Audience analytics stories",
+        "Source-video comparisons",
+        "Canvas vector portrait and hand-lettered headlines",
+        "Time-synced subscriber curves",
+        "Three.js ACES filmic lighting and soft shadows"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A skater spends four years building an audience. In three minutes, 4.2 million subscribers leave.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#000000",
+        "#FFFFFF",
+        "#CC0714",
+        "#F8BE58",
+        "#E9A28A"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "aviation-blackbox-radar",
+      "name": "Flight Radar & Black-Box Timeline",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Flight data reconstruction",
+        "ATC track visualizations",
+        "Recorder chronology",
+        "Four-engine jet with lofted airfoils and shadowed nacelles",
+        "Banked horizon and procedural cloud deck",
+        "ATC sweep with a frozen last fix"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Radar loses Flight 721. The recorders capture another 36 seconds.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#15376E",
+        "#91C0EA",
+        "#FF3436",
+        "#FFFCF2",
+        "#061823",
+        "#65F3BA",
+        "#FFB655"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "fern-3d-crime-room",
+      "name": "3D Isometric Crime Scene",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Spatial investigations",
+        "Witness timelines",
+        "Architectural cutaways",
+        "Three.js Physical World · noir-maquette",
+        "ACES filmic tone mapping and PCF soft shadows",
+        "Instanced architecture and articulated vault hardware"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A steel door swings open. Follow a seven-second walk through the vault, then read the route on the floor plan.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#0A1420",
+        "#90A4AF",
+        "#72E6FF",
+        "#FFAA42",
+        "#FF3752",
+        "#F4F4EC"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "ponzi-pyramid-collapse",
+      "name": "3D Ponzi Liquidity Collapse",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Ponzi cash-flow explainers",
+        "Liquidity stress illustrations",
+        "Fraud investigations",
+        "Four faceted glass courses with gold rims",
+        "Procedural banknotes and illustrated investors",
+        "Perspective camera with native portrait blocking"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Trace a $100 deposit up a glass pyramid and watch the base split when the money stops.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#BC2026",
+        "#FFFFFF",
+        "#090909",
+        "#ED554C",
+        "#28A6D9",
+        "#AACA35",
+        "#FFD450",
+        "#D49B33"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "dayone-docu-essay",
+      "name": "Monochrome Ink & Crimson Essay",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Personal essays about attention and sleep",
+        "Visual investigations of hidden costs",
+        "Short psychological parables",
+        "Canvas ink silhouettes and articulated character poses",
+        "Three.js Bézier paths for charge transfer and marker strokes",
+        "Hand-lettered captions and seven-segment clock"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A shadow offers one more minute. A bedside clock keeps the receipt.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#0C0C0C",
+        "#040404",
+        "#2B2C3E",
+        "#646470",
+        "#DFDECD",
+        "#EEE9D5",
+        "#CF2D32"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "aviation-design-chronicle",
+      "name": "Cinematic 3D Aviation Cutaway",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Airliner design histories",
+        "Engineering cutaways",
+        "Polar route documentaries",
+        "Three.js lofted airframe and exposed cabin ribs",
+        "Procedural metal skin, ice ridges and layered cloud fields",
+        "Orthographic wing comparison and polar route projection"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Orbit a polar airliner, peel back its silver skin and trace the route that shaped its wings.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#141426",
+        "#144555",
+        "#77CEC7",
+        "#F6FBF3",
+        "#FFC662",
+        "#CD502B"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "kento-bento-blueprint",
+      "name": "Paper-Cut Heist Blueprint",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Heist reconstructions",
+        "Witness accounts",
+        "Locked-room mysteries",
+        "Canvas 2D",
+        "Articulated ink portraits",
+        "Architectural cutaway"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A broken cord, three suspects and two photographs trace a missing theatre mask.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#18171F",
+        "#EEB474",
+        "#38452B",
+        "#476C96",
+        "#4E2B4B",
+        "#FAF3ED",
+        "#B53031"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "lemmino-noir-dossier",
+      "name": "Dark Minimalist Mystery Dossier",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Historical investigations",
+        "Witness accounts",
+        "Architectural reconstructions",
+        "Three.js perspective survey",
+        "Instanced plaster architecture",
+        "ACES filmic lighting and soft shadows"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "An ink portrait leads to a single red landing and two witnesses, seventy-five minutes apart.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#101010",
+        "#EAE9E5",
+        "#C9CDD0",
+        "#D83D43",
+        "#98B7BA",
+        "#C7AD79"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "epichistory-3d-campaign",
+      "name": "Atmospheric 3D Historical Campaign",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Ancient campaigns",
+        "Naval history",
+        "Command portraits",
+        "Three.js perspective projection",
+        "Seeded cloud and bathymetric painting",
+        "Articulated cel animation"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A commander signals through a break in the storm. A painted chart follows his fleet through the narrows.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#DCECF4",
+        "#535660",
+        "#420F45",
+        "#661D26",
+        "#D7AB64",
+        "#1A303C",
+        "#457267",
+        "#F6EEE2"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "macmave-3d-mystery",
+      "name": "Noir 3D Night Mystery Scene",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Night searches",
+        "Eyewitness reconstructions",
+        "Unexplained encounters",
+        "Three.js",
+        "Procedural terrain and aircraft",
+        "Depth-aware volumetric searchlight"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A search helicopter banks over a mountain lake. A second light holds still above the water.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#021627",
+        "#1F3A53",
+        "#3C5E7D",
+        "#82A1B9",
+        "#062024",
+        "#46120C",
+        "#CC8C48",
+        "#E5CF99"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "3d-globe-network",
+      "name": "3D Subsea & Orbital Network",
+      "category": "Map & History",
+      "tags": [
+        "Global cloud & CDN infrastructure films",
+        "Telecom, subsea cable & satellite explainers",
+        "Geopolitical & cross-border payment stories",
+        "Three.js",
+        "Natural Earth coastlines",
+        "GLSL ocean and atmospheric scattering"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Trace a signal across the Atlantic, inside an armored fiber cable and through low Earth orbit.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#142235",
+        "#344A61",
+        "#ECF2F6",
+        "#1761AB",
+        "#65CEDD",
+        "#FFAD52"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "geopolitics-chokepoint",
+      "name": "3D Geopolitical Map & Globe",
+      "category": "Map & History",
+      "tags": [
+        "Geopolitical documentaries about maritime trade",
+        "Oil and LNG supply chains",
+        "Geography explainers about straits, canals and ports",
+        "Three.js spherical relief mesh",
+        "Natural Earth vector cartography",
+        "Procedural bathymetric bands and adaptive graticule"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Dive from a paper globe to tanker level, measure a strait and follow the oil east.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#0B2531",
+        "#DBC39A",
+        "#F4EBD4",
+        "#FFDA36",
+        "#71E9ED",
+        "#FF4A32"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "wealth-compounding",
+      "name": "Editorial Finance & Compounding",
+      "category": "Finance & Data",
+      "tags": [
+        "Personal finance & wealth-building explainers",
+        "Dividend reinvestment, FIRE & asset allocation",
+        "Fintech, private wealth & family office storytelling",
+        "Torn paper masks and engraved banknote detail",
+        "Hand-drawn condensed vector lettering",
+        "Proportional Sankey ribbons"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A torn banknote opens onto a working brass vault. Follow one deposit from a split paycheck to four decades of growth.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#395E3D",
+        "#051B14",
+        "#FFFDF7",
+        "#F6C15A",
+        "#86BBA0"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "macro-cycle-clock",
+      "name": "Macroeconomic Gear Train",
+      "category": "Finance & Data",
+      "tags": [
+        "Macroeconomic cycle & central bank explainers",
+        "Interest rate, inflation & liquidity breakdowns",
+        "Asset allocation & market regime deep dives",
+        "Hand-lettered vector titles",
+        "Three.js orthographic camera and extruded brass gears",
+        "Analytical tooth phasing"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A brass gear train shows how a rate change travels through credit, spending, inflation and asset prices.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#030921",
+        "#FBF8EE",
+        "#D7BD83",
+        "#9D6230",
+        "#B35132",
+        "#274263"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "rich-vs-broke-cashflow",
+      "name": "Dual-Path Cashflow Diagram",
+      "category": "Finance & Data",
+      "tags": [
+        "Household cashflow",
+        "Creator income models",
+        "Reinvestment explainers",
+        "Articulated vector portraits and layered city parallax",
+        "Two-weight geometric lettering",
+        "Three.js perspective projection with shaded coin relief"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "One paycheck splits between car payments and shares that can pay dividends.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#60275F",
+        "#FFD51B",
+        "#FFFFFF",
+        "#504B92",
+        "#EB1764",
+        "#14345A",
+        "#27D699"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "inflation-basket-shrink",
+      "name": "Purchasing Power & Shrinkflation",
+      "category": "Finance & Data",
+      "tags": [
+        "CPI comparisons",
+        "Package downsizing",
+        "Real-return explainers",
+        "Torn newsprint headlines",
+        "Reeded gold dollar relief",
+        "PBR wire basket and groceries"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow $100 through a grocery aisle, weigh a lighter pack and compare cash with a hypothetical CPI hedge.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#FFCF36",
+        "#101116",
+        "#FFF6DE",
+        "#C42021",
+        "#AB732B"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "spotlight-map-flyover",
+      "name": "Dark Topographic Spotlight Map",
+      "category": "Map & History",
+      "tags": [
+        "Island logistics",
+        "Port transfers",
+        "Maritime trade routes",
+        "Three.js ACES filmic lighting and PCF soft shadows",
+        "Procedural volcanic ridges, surf and a ship-relative wake",
+        "Instanced container stacks and animated gantry crane"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A spotlight follows one gold container from a ship in Honolulu to a barge bound for Hilo.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#061827",
+        "#137384",
+        "#55DDD3",
+        "#FFC134",
+        "#FA4939",
+        "#FFFDF6",
+        "#050506"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "empire-territory-timelapse",
+      "name": "Market Conquest Map Timelapse",
+      "category": "Finance & Data",
+      "tags": [
+        "Market concentration stories",
+        "Regional rollout timelines",
+        "Distribution network growth",
+        "Procedural shaded relief",
+        "Three.js orthographic camera",
+        "3D intermodal freight yard"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a fictional parcel carrier from one Portland depot to six rail hubs and 74% of U.S. parcel volume.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#070707",
+        "#FF8A00",
+        "#FFFFFF",
+        "#FFEA19",
+        "#C99865",
+        "#176575"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "battle-map-tactics",
+      "name": "Tactical Battle Maps",
+      "category": "Finance & Data",
+      "tags": [
+        "Ancient history documentaries",
+        "Battlefield reconstructions",
+        "Animated campaign maps",
+        "Three.js PhysicalWorld with instanced miniature ranks",
+        "Procedural parchment relief, engraved contours and riverbanks",
+        "Perspective camera tracking and projected tactical arrows"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Rank by rank, an army disappears inside a closing crescent on a sculpted parchment map.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#E5CB99",
+        "#9F192C",
+        "#184C98",
+        "#F5C765",
+        "#FFF4D7",
+        "#488F91",
+        "#312016"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "billion-dark-cinema",
+      "name": "Dark Minimalist Wealth Essay",
+      "category": "Finance & Data",
+      "tags": [
+        "Short essays on saving and patience",
+        "Visual explanations of compound growth",
+        "Motivational stories about everyday habits",
+        "Three.js turned brass and fluted obsidian",
+        "Procedural studio reflections and grazing light",
+        "Animated glass and granular sand"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A gold pawn advances, sand falls and a staircase climbs out of black marble.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#08090B",
+        "#222329",
+        "#895024",
+        "#E7B665",
+        "#FFF3D9"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "metro-line-growth",
+      "name": "Metro Line Growth",
+      "category": "Finance & Data",
+      "tags": [
+        "Metro histories",
+        "Rail expansion plans",
+        "Urban growth timelines",
+        "Three.js centripetal route splines",
+        "Seeded Canvas 2D street atlas",
+        "Arc-length station openings and distance counter"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a waterfront railway across the river and out to the suburbs, one station at a time.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#ACCCDF",
+        "#DEDEDC",
+        "#EC1625",
+        "#1244C7",
+        "#008949",
+        "#E7AA00",
+        "#101216"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "ops-room-track",
+      "name": "Tactical Radar & Naval Unit Tracks",
+      "category": "Map & History",
+      "tags": [
+        "Animated maritime history",
+        "Fleet and air movement timelines",
+        "Island geography and expedition routes",
+        "Procedural coastal hillshade and bathymetric contours",
+        "Three.js arc-length Catmull–Rom tracks",
+        "Canvas vector formations and foaming wakes"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a fleet and an air wing past a moonlit coastline, one GMT fix at a time.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#071C29",
+        "#226065",
+        "#81905A",
+        "#64DBFF",
+        "#FF6552",
+        "#FFCF78",
+        "#FFF9E9"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "military-toe-cards",
+      "name": "Military TO&E Cards",
+      "category": "Map & History",
+      "tags": [
+        "Unit organization charts",
+        "Illustrated equipment inventories",
+        "Before and after comparisons",
+        "Three.js orthographic card projection",
+        "Canvas vector vehicle and crew sprites",
+        "Seeded print grain"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow one field ambulance from an empty slot on a team card to the platoon inventory.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#101913",
+        "#F8EBC7",
+        "#697345",
+        "#0B3531",
+        "#F6A435",
+        "#C33922"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "siege-fortress-diagram",
+      "name": "Siege Fortress Diagram",
+      "category": "Map & History",
+      "tags": [
+        "Siege chronologies",
+        "Fortified port cities",
+        "Architectural cutaways",
+        "Three.js orthographic projection",
+        "Canvas ink and relief shading",
+        "Seeded map engraving"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "An engraved map of Candia tilts into relief as twenty-one years pass along the coast of Crete.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#209FE4",
+        "#699342",
+        "#F5E3BD",
+        "#91232B",
+        "#201A1C"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "naval-convoy-chart",
+      "name": "Naval Convoy Chart",
+      "category": "Map & History",
+      "tags": [
+        "Naval history documentaries",
+        "Merchant shipping and convoy routes",
+        "Maritime loss timelines",
+        "Three.js airframe projection",
+        "Procedural ocean and storm clouds",
+        "Engraved route chart"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a convoy from a banked aerial view to the pencil line on a wartime chart.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#121725",
+        "#454F65",
+        "#B6B9C2",
+        "#F4EDDA",
+        "#AB3026",
+        "#EBA755"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "polity-year-morph",
+      "name": "Year-by-Year Political Atlas",
+      "category": "Map & History",
+      "tags": [
+        "Political geography",
+        "Historical border changes",
+        "Regional diffusion maps",
+        "Three.js orthographic camera",
+        "Canvas 2D coastline clipping",
+        "Geographic border interpolation"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a moving frontier one year at a time, from the whole continent down to a single strait.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#151516",
+        "#535355",
+        "#61F345",
+        "#198DE4",
+        "#38D7F5",
+        "#F73E85",
+        "#F29A24",
+        "#E02134"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "empire-rank-timeline",
+      "name": "Empire Rank Timeline",
+      "category": "Map & History",
+      "tags": [
+        "Historical geography",
+        "Territorial comparisons",
+        "Rankings over time",
+        "Three.js orthographic camera",
+        "Canvas Path2D coastline masks",
+        "Peak-area ranking bars"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow five empires across the map and watch each take its place by peak land area.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#393E41",
+        "#5CABCB",
+        "#EBEBEB",
+        "#FF8083",
+        "#F5B840",
+        "#389672",
+        "#9369BA",
+        "#E94C58"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "border-microcartography",
+      "name": "Border Microcartography",
+      "category": "Map & History",
+      "tags": [
+        "Enclaves and exclaves",
+        "Political geography",
+        "Country size comparisons",
+        "Three.js orthographic projection",
+        "Canvas vector boundaries and seeded hillshading",
+        "Geographic callouts and magnified border traces"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a pin from a shaded world map into the twists of a single border.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#0D304E",
+        "#768445",
+        "#DFCB96",
+        "#D00D30",
+        "#050507",
+        "#FFFFFF"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "geo-puzzle-diagram",
+      "name": "Geography Puzzles",
+      "category": "Map & History",
+      "tags": [
+        "Ancient coastlines and lost ports",
+        "Landlocked countries and trade routes",
+        "Geography quizzes with before-and-after maps",
+        "Canvas 2D relief shading",
+        "Matched coastline maps",
+        "Three.js orthographic cutaway"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Spot the difference between two maps, then follow a boat and a grain of silt to the answer.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#E4CBA9",
+        "#4866A4",
+        "#548479",
+        "#FFDA16",
+        "#151419",
+        "#DA4328"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "nation-animated-chronicle",
+      "name": "Nation Animated Chronicle",
+      "category": "Map & History",
+      "tags": [
+        "National histories",
+        "Shifting borders",
+        "Dynastic rivalries",
+        "Three.js perspective projection of a hinged atlas",
+        "Canvas cutout characters with articulated poses",
+        "Shared-edge territorial morphs"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "The courtiers reach across the table. On the map beneath their hands, a country disappears.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#A32140",
+        "#E6B15B",
+        "#36567B",
+        "#428575",
+        "#EED4A1",
+        "#20151E"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "rise-fall-map-essay",
+      "name": "Bold Flat History Character & Map",
+      "category": "Map & History",
+      "tags": [
+        "Diplomatic history",
+        "Territorial change",
+        "Trade and political geography",
+        "Articulated Canvas 2D characters and cutout props",
+        "Axonometric harbor and Three.js sailing curve",
+        "Projected Natural Earth coastlines and a clipped territory wipe"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Two envoys agree on a price. A flag comes down and Alaska changes color.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#F57783",
+        "#067447",
+        "#F5CD4B",
+        "#010026",
+        "#3CD96C",
+        "#F3B351",
+        "#181419",
+        "#FFF6D9",
+        "#679FA4"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "ancient-civ-mapboard",
+      "name": "Ancient Civilization Mapboard",
+      "category": "Map & History",
+      "tags": [
+        "Ancient history explainers",
+        "Migration and settlement maps",
+        "Archaeological finds in context",
+        "Canvas 2D ink portraits",
+        "Three.js Bézier routes",
+        "Seeded parchment grain"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Ink portraits give way to a parchment atlas of sea crossings, coastal cities and painted pottery.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#FCF8EE",
+        "#211711",
+        "#E61710",
+        "#E4BD78",
+        "#87B9BB",
+        "#203D62"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "token-senate-diagram",
+      "name": "Senate Token Diagram",
+      "category": "Map & History",
+      "tags": [
+        "Parliamentary votes",
+        "Faction realignments",
+        "Trade and political history",
+        "Three.js orthographic camera",
+        "Canvas 2D engraving",
+        "Procedural harbor plan"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a single square across the senate floor and watch a tied vote release three ships.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#94B2CD",
+        "#DAC169",
+        "#201D19",
+        "#EDE4CF",
+        "#366BA5",
+        "#C14D3E"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "flotilla-track-diagram",
+      "name": "Flotilla Track Diagram",
+      "category": "Map & History",
+      "tags": [
+        "Naval history",
+        "Parallel event timelines",
+        "Fleet movements",
+        "Three.js orthographic projection",
+        "Canvas 2D procedural sea, flags and relief silhouettes",
+        "Time-coded track animation and loss counter"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow two white tracks across a midnight sea and watch the order of events reverse.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#041524",
+        "#FFD21B",
+        "#33CFFA",
+        "#FAFBEE",
+        "#F76410",
+        "#56BC2C"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "finance-diorama-3d",
+      "name": "Stylized Finance History Diorama",
+      "category": "Finance & Data",
+      "tags": [
+        "Stock market history",
+        "Banking investigations",
+        "Financial biographies",
+        "Multiplane cel animation",
+        "Three.js perspective projection",
+        "Engraved securities"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a bank receipt from a moonlit deal to a boardroom reckoning in Bombay.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#19191F",
+        "#1C2335",
+        "#614136",
+        "#AB7954",
+        "#F9F2D9",
+        "#45635D",
+        "#C95356"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "polymatter-vector-econ",
+      "name": "Pastel Vector Economics",
+      "category": "Finance & Data",
+      "tags": [
+        "Retail pricing",
+        "Last-mile logistics",
+        "Geographic comparisons",
+        "Seeded aerial cartography",
+        "Foil product cutouts",
+        "Tracked route"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow one bag of tortilla chips from a store roof to a doorstep and isolate the online markup.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#191F18",
+        "#F0F7EF",
+        "#13359D",
+        "#F9F4E8",
+        "#D56242",
+        "#64AEA5",
+        "#192D49",
+        "#64C66A"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "realdata-3d-columns",
+      "name": "3D Monument Scale Comparison",
+      "category": "Finance & Data",
+      "tags": [
+        "Monument heights",
+        "International rankings",
+        "Comparisons of scale",
+        "Three.js",
+        "Procedural sculpture",
+        "Perspective tracking shots"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Travel along a waterfront line of statues, then read their heights on flag-topped towers above the clouds.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#DDF9FA",
+        "#899FB2",
+        "#384F77",
+        "#10151D",
+        "#FFFFFF",
+        "#F9D525",
+        "#DD8D32",
+        "#68A997"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "bazbattles-war-parchment",
+      "name": "Parchment Heraldry Battle Map",
+      "category": "Map & History",
+      "tags": [
+        "Campaign histories",
+        "Frontier maps",
+        "Battle reconstructions",
+        "Canvas 2D hillshading",
+        "Three.js spline paths",
+        "Seeded engraving and parchment grain"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Ivory portraits and gilded standards track two armies across a crimson relief map.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#681B20",
+        "#44151B",
+        "#485D5B",
+        "#181509",
+        "#375328",
+        "#C8B8A9",
+        "#FFFCD7"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "eastory-frontline-map",
+      "name": "Animated Frontline War Map",
+      "category": "Map & History",
+      "tags": [
+        "Historical campaign maps",
+        "Territorial change over time",
+        "Day-by-day documentary sequences",
+        "Canvas 2D",
+        "Natural Earth vectors",
+        "Keyframed front contours"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a changing front day by day, from a continental atlas to individual counters on a relief map.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#736E5B",
+        "#B56548",
+        "#E9EDED",
+        "#557093",
+        "#D3675E",
+        "#E8B598",
+        "#742F28",
+        "#F3DF69"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "geohistory-map-chronicle",
+      "name": "Flat Atlas & Border Timelapse",
+      "category": "Map & History",
+      "tags": [
+        "Border changes",
+        "Diplomatic history",
+        "Political geography",
+        "Canvas 2D",
+        "Natural Earth vector paths",
+        "Projected city anchors"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow the line between two German states until it disappears from the map.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#1585AB",
+        "#F2F2F2",
+        "#F55464",
+        "#8EA2F9",
+        "#F690F6",
+        "#FFDE14"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "oversimplified-history-stage",
+      "name": "Comic Character & Map History",
+      "category": "Map & History",
+      "tags": [
+        "History spoofs",
+        "Animated campaign maps",
+        "Rivalry explainers",
+        "Canvas 2D",
+        "Articulated cutouts",
+        "Curved front arrows"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Two armies cross Europe for one carrot. A horse settles the dispute.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#FAF0E7",
+        "#393536",
+        "#538B34",
+        "#5DAA2A",
+        "#646043",
+        "#3B51B7",
+        "#C31136",
+        "#BC682A"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "blackhole-glsl",
+      "name": "Relativistic Black Hole",
+      "category": "Science & Math",
+      "tags": [
+        "Astrophysics & hard-science explainers",
+        "Deep-tech & compute engine reveals",
+        "Cosmology documentary cold opens",
+        "Three.js",
+        "GLSL Schwarzschild ray tracing",
+        "Doppler beaming"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Fall feet first toward a black hole and follow the light from the far side of its disk.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#090519",
+        "#56245E",
+        "#FF5321",
+        "#FFBF52",
+        "#3865FC",
+        "#8EEBFF",
+        "#FFFDEB",
+        "#FF1015"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "exploded-3d",
+      "name": "3D Compute Node Cutaway",
+      "category": "Science & Math",
+      "tags": [
+        "AI accelerators and advanced packaging",
+        "Liquid cooling and thermal design",
+        "Mechanical assemblies and industrial cutaways",
+        "Three.js PBR + planar reflection",
+        "Animated section planes",
+        "Instanced fins, rotors and microvias"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow coolant through copper fins, then lift the cooler to trace data from stacked memory to silicon.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#101C29",
+        "#C7D4DE",
+        "#E58649",
+        "#42D7FF",
+        "#63F5BD",
+        "#FFC266"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "kurzgesagt-cosmos",
+      "name": "Flat Vector Science Cosmos",
+      "category": "Science & Math",
+      "tags": [
+        "Light and color experiments",
+        "Character-led science stories",
+        "Space and planetary exploration",
+        "Canvas 2D vector animation",
+        "Three.js vector math",
+        "Articulated character rigs"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A seaside expedition follows a beam of white light through a crystal and into a sky full of color.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#78EBF9",
+        "#56FFE8",
+        "#153E32",
+        "#3D1662",
+        "#FF5770",
+        "#ED278F",
+        "#FFD349",
+        "#F2FFFA"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "bio-cellular-micro",
+      "name": "Clinical Anatomy & Cellular Cutaways",
+      "category": "Science & Math",
+      "tags": [
+        "Clinical anatomy",
+        "Cell physiology",
+        "Patient education",
+        "Three.js",
+        "Procedural tissue surfaces",
+        "Acinar cross section"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Travel from a glistening organ surface to the cells and ducts beneath it.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#CDE7FA",
+        "#9F4225",
+        "#F2ACA3",
+        "#EBC184",
+        "#922E48",
+        "#414990"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "wealth-scale-skyscraper",
+      "name": "3D City-Scale Size Comparison",
+      "category": "Science & Math",
+      "tags": [
+        "Million-to-billion comparisons",
+        "Orders of magnitude",
+        "Volume and floor counts",
+        "Three.js instanced beveled cubes",
+        "Procedural Earth and atmospheric scattering",
+        "Perspective camera cuts and projected rulers"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Stand beside a million-dollar cube, then watch a thousand of them rise above the city.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#040710",
+        "#1467D3",
+        "#FFEA19",
+        "#FF2010",
+        "#FAFCFF",
+        "#E8A62C"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "dopamine-brain-spike",
+      "name": "Neural Pathway Medical Diagram",
+      "category": "Science & Math",
+      "tags": [
+        "Reward-system explainers",
+        "Habit psychology essays",
+        "Qualitative signal comparisons",
+        "Three.js perspective projection",
+        "Translucent synaptic cutaway",
+        "Depth-sorted vesicles and membrane proteins"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow dopamine across a synapse, then compare a sharp spike with a gradual rise.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#000000",
+        "#081478",
+        "#244BFF",
+        "#FFF576",
+        "#48C474",
+        "#FFA36D",
+        "#81E6CA",
+        "#FFFFFF"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "clean-vector-explainer",
+      "name": "Clean Vector Explainer",
+      "category": "Science & Math",
+      "tags": [
+        "Habit formation and behavioral science",
+        "Feedback loops and control systems",
+        "Visual lessons about daily routines",
+        "Canvas 2D vector cutouts",
+        "Two-link inverse kinematics",
+        "Three.js Bézier paths"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A tiny runner pushes a giant switch. Each morning, a colored signal traces the habit taking shape.",
+      "bgm": "bento_warm",
+      "palette": [
+        "#B9E6F7",
+        "#162A45",
+        "#FF7848",
+        "#3677F6",
+        "#16B994",
+        "#FFF8E6"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "motorsport-crash-replay",
+      "name": "Motorsport Crash Replay",
+      "category": "Science & Math",
+      "tags": [
+        "Race incident analysis",
+        "Slipstream explainers",
+        "Slow-motion sports replays",
+        "Three.js swept bodywork, banked road mesh and procedural track textures",
+        "Time-sampled Catmull–Rom racing lines and trailing vortex ribbons",
+        "Wheel-relative impact vectors and projected dual-aspect replay cameras"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow the draft into a banked chicane and freeze the instant two wheels touch.",
+      "bgm": "cyber_grid",
+      "palette": [
+        "#E71024",
+        "#1353C7",
+        "#FFC328",
+        "#58595D",
+        "#0B1018",
+        "#F7FAFF"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "heritage-architecture-walk",
+      "name": "Heritage Architecture Walk",
+      "category": "Science & Math",
+      "tags": [
+        "Virtual heritage tours",
+        "Architectural reconstruction",
+        "Structural history explainers",
+        "Three.js instanced masonry and fluted shafts",
+        "Procedural marble, timber and terracotta",
+        "Perspective dimension lines"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Descend from tiled rooftops to a Roman forum, walk beneath its marble arches and watch the roof rise one truss at a time.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#F0E3CB",
+        "#CBB494",
+        "#AA5032",
+        "#762F2B",
+        "#C99C51",
+        "#394638",
+        "#342924"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "amerra-medical-3d",
+      "name": "Clinical 3D Tissue Cutaway",
+      "category": "Science & Math",
+      "tags": [
+        "Airway anatomy",
+        "Pharmaceutical device animation",
+        "Microscopic tissue sections",
+        "Three.js",
+        "Parametric anatomy",
+        "Fresnel cutaway"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a fine mist through a translucent nasal passage to the surface of the lining.",
+      "bgm": "minimal_pad",
+      "palette": [
+        "#E4FFF6",
+        "#81C8B8",
+        "#204C3D",
+        "#FDD0C5",
+        "#FBD4DA",
+        "#FBEF56",
+        "#A7364F",
+        "#502628",
+        "#BBDFE6",
+        "#745F5E"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "ancient-athens-3d",
+      "name": "3D Classical Temple Reconstruction",
+      "category": "Science & Math",
+      "tags": [
+        "Classical architecture",
+        "Archaeological site tours",
+        "Ancient city reconstructions",
+        "Three.js",
+        "Instanced fluted columns",
+        "Procedural stone and terrain"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Fly over a marble roof, look up into a painted pediment and cross the shaded hall toward daylight.",
+      "bgm": "minimal_pad",
+      "palette": [
+        "#EEF2F5",
+        "#C4DBF2",
+        "#9094C0",
+        "#9D8F75",
+        "#312429",
+        "#3E2512",
+        "#483B46"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "astrum-space-odyssey",
+      "name": "Deep Space Planetary Flyby",
+      "category": "Science & Math",
+      "tags": [
+        "Planetary flybys",
+        "Spacecraft anatomy",
+        "Deep-space documentaries",
+        "Three.js",
+        "GLSL",
+        "Procedural atmospheres"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow Voyager 1 past the cloud belts of Jupiter and the rings of Saturn into interstellar space.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#04060A",
+        "#141C35",
+        "#404A57",
+        "#828377",
+        "#D5EEFD",
+        "#563A3C",
+        "#F5FCFD"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "cellular-bio-3d",
+      "name": "Bioluminescent Microscopic 3D Biology",
+      "category": "Science & Math",
+      "tags": [
+        "Cell biology",
+        "Molecular mechanisms of action",
+        "Biomedical animation",
+        "Three.js",
+        "Refractive membranes",
+        "Instanced phospholipids"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Travel from a capillary bed through a translucent cell to the rotating machinery of a mitochondrial membrane.",
+      "bgm": "minimal_pad",
+      "palette": [
+        "#4F0A1E",
+        "#E7C1C3",
+        "#032B34",
+        "#176864",
+        "#95C9C2",
+        "#C8ECF4",
+        "#29424E",
+        "#628997",
+        "#183643"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "crash-physics-3d",
+      "name": "3D Vehicle Trajectory & Impact Physics",
+      "category": "Science & Math",
+      "tags": [
+        "Vehicle dynamics",
+        "Collision replays",
+        "Chase choreography",
+        "Three.js lofted car bodies",
+        "Time-parametric collision replay",
+        "World-space trajectory ribbons and contact normal"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a yellow coupe into a tunnel and replay the instant a glancing blow turns its nose.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#D8E233",
+        "#A8D3EA",
+        "#C4BDB7",
+        "#24272B",
+        "#5A181F",
+        "#FBF3B7",
+        "#A0E9CF"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "evolution-agent-blobs",
+      "name": "Evolutionary Blob Agents",
+      "category": "Science & Math",
+      "tags": [
+        "Evolutionary game theory",
+        "Agent-based simulations",
+        "Emergent cooperation",
+        "Three.js instanced lathed characters",
+        "Seeded hawk–dove selection model",
+        "Pairwise contact resolution and food trajectories"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Watch two blobs fight over lunch, then follow the cost of that fight across fifty generations.",
+      "bgm": "bento_warm",
+      "palette": [
+        "#1B1C1E",
+        "#F6F3EB",
+        "#F4EC66",
+        "#4799BF",
+        "#EF705B",
+        "#FFBD29"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "hoog-3d-monolith",
+      "name": "Stylized 3D Civil Engineering",
+      "category": "Science & Math",
+      "tags": [
+        "Civil engineering",
+        "Moving architecture",
+        "Port infrastructure",
+        "Three.js",
+        "ACES filmic lighting",
+        "Planar reflections"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A cargo ship approaches a low bridge. Four counterweights sink as the road rises above the mast.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#DEDBCD",
+        "#944347",
+        "#C98A37",
+        "#12181E",
+        "#1F2520",
+        "#F3F6F5"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "lesics-engineering-3d",
+      "name": "3D Electromechanical Cutaway",
+      "category": "Science & Math",
+      "tags": [
+        "Electric machines and drives",
+        "Electromagnetism",
+        "Mechanical cutaways",
+        "Three.js",
+        "Lathed steel and wound copper",
+        "Six-step commutation"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Slide a motor apart and follow the current from copper windings to a spinning fan.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#F2F2F2",
+        "#9E9E9E",
+        "#29292C",
+        "#BFC1C3",
+        "#CB733B",
+        "#00F2FA",
+        "#F4AC19",
+        "#00C848",
+        "#FFED16"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "science-scale-journeys",
+      "name": "3D Aerospace & Cosmic Scale",
+      "category": "Science & Math",
+      "tags": [
+        "Aviation documentaries",
+        "Solar physics",
+        "Astronomical scale comparisons",
+        "Three.js perspective geometry and software depth buffer",
+        "Procedural cloud relief and reflective metal",
+        "Solar filaments and layered stellar shells"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a silver research aircraft above the clouds, then pull back from a solar loop to the observable universe.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#CFD4C4",
+        "#525E69",
+        "#F9F6E8",
+        "#B1110C",
+        "#E87F36",
+        "#483C6C",
+        "#3D84B2",
+        "#112732",
+        "#000000"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "pharma-moa-whiteboard",
+      "name": "Pharmacology MOA Whiteboard",
+      "category": "Science & Math",
+      "tags": [
+        "Drug mechanisms",
+        "Receptor pharmacology",
+        "Physiology revision",
+        "Canvas organ cutaway",
+        "Marker-traced pathways",
+        "Receptor occupancy animation"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow the marker from a stomach cutaway to the receptor where famotidine acts.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#FFFFFF",
+        "#131315",
+        "#39B7F6",
+        "#F3B4A7",
+        "#247E55",
+        "#8346B5",
+        "#C82B39"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "machine-cutaway-3d",
+      "name": "3D Engineering Cutaway",
+      "category": "Science & Math",
+      "tags": [
+        "Construction equipment",
+        "Hydraulic systems",
+        "Exploded assembly walkthroughs",
+        "Three.js hard-surface modeling",
+        "Split cylinder meshes",
+        "Pivot-driven hydraulic linkage"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a moving part from the whole machine into a working cross section and back.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#090A0C",
+        "#F4B633",
+        "#C6CDD2",
+        "#40C363",
+        "#169BFF",
+        "#FF5627"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "engineering-force-diagram",
+      "name": "Engineering Force Diagram",
+      "category": "Science & Math",
+      "tags": [
+        "Fluid mechanics and hydraulics",
+        "Free-body diagrams and force balances",
+        "Worked engineering examples",
+        "Three.js orthographic projection",
+        "Canvas 2D",
+        "Variable-area flow"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a streamline through a narrowing pipe as section cuts, pressure forces and equations explain the flow.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#073782",
+        "#080F28",
+        "#900037",
+        "#49DEFF",
+        "#FFD458",
+        "#FAFCFF"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "civic-infra-exploded",
+      "name": "Civic Infrastructure Exploded",
+      "category": "Science & Math",
+      "tags": [
+        "Submarine fiber and urban broadband",
+        "District heating and water mains",
+        "Power distribution and underground utilities",
+        "Three.js orthographic diorama",
+        "Axial cable teardown",
+        "Procedural relief globe"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Lift a city street, peel back a submarine cable and follow a flash of light across the Atlantic.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#041626",
+        "#126479",
+        "#73DDE8",
+        "#FF9845",
+        "#FFE0A1",
+        "#F6FAFF"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "structural-load-sketch",
+      "name": "Structural Load Sketches",
+      "category": "Science & Math",
+      "tags": [
+        "Civil engineering lectures",
+        "Structural mechanics exam review",
+        "Foundation and retaining wall cutaways",
+        "Three.js orthographic projection",
+        "Canvas 2D section drafting",
+        "Seeded soil and aggregate"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Trace a load through a concrete section with force arrows, bending diagrams and a rotating cutaway.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#0B4067",
+        "#1C618D",
+        "#A6592E",
+        "#D3D6D8",
+        "#FF493C",
+        "#FFE451",
+        "#79F591"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "industrial-flow-cutaway",
+      "name": "Industrial Flow Cutaway",
+      "category": "Science & Math",
+      "tags": [
+        "Refinery and chemical plant walkthroughs",
+        "Industrial process training",
+        "Fluid systems and separation equipment",
+        "Three.js sectional CAD",
+        "Procedural studio reflections",
+        "Instanced vapor and liquid flow"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a stream through a cutaway plant, from the feed pipe to a glass of separated product.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#030608",
+        "#94DFE9",
+        "#D7DFE6",
+        "#FF941B",
+        "#FFF126"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "nautical-diagram-cutaway",
+      "name": "Nautical Engineering Cutaways",
+      "category": "Science & Math",
+      "tags": [
+        "Ship design and naval architecture",
+        "Buoyancy and stability lessons",
+        "Marine engineering comparisons",
+        "Three.js orthographic projection",
+        "Canvas 2D hull lofts",
+        "Animated section planes"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a trimaran from overhead to the waterline and see how a small float can right a leaning ship.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#04224A",
+        "#007ACE",
+        "#67E5FF",
+        "#F6FBFF",
+        "#FF9827",
+        "#FF303A",
+        "#B5FF32"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "anatomy-orbit-tutorial",
+      "name": "3D Anatomy Orbit Tutorial",
+      "category": "Science & Math",
+      "tags": [
+        "Musculoskeletal anatomy",
+        "Muscle attachment tutorials",
+        "Layer-by-layer anatomical dissections",
+        "Three.js orthographic orbit",
+        "Spline-lofted anatomy",
+        "Fibre bump mapping"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Orbit a dissected shoulder and follow each golden muscle from the shoulder blade to the upper arm.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#343C46",
+        "#B6C3D8",
+        "#F2E4CB",
+        "#AC3929",
+        "#FFDA43",
+        "#206E6B"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "organ-physiology-anim",
+      "name": "Clean Clinical Anatomy & Bloodflow",
+      "category": "Science & Math",
+      "tags": [
+        "Blood composition",
+        "Anatomical landmarks",
+        "Venous flow",
+        "Three.js biconcave cell meshes",
+        "Procedural vessel cross-sections",
+        "Layered glass and fluid surfaces"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a red cell through a vessel, examine separated blood and watch a valve close in a leg vein.",
+      "bgm": "minimal_pad",
+      "palette": [
+        "#FFFFFF",
+        "#0D0306",
+        "#AA060D",
+        "#D9B078",
+        "#101010",
+        "#213EB2",
+        "#FEAA9C",
+        "#783B91",
+        "#4D767A"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "clinical-procedure-3d",
+      "name": "Clinical Procedures & Childbirth in 3D",
+      "category": "Science & Math",
+      "tags": [
+        "Childbirth education",
+        "Patient guides to surgery",
+        "Anatomy and clinical procedures",
+        "Three.js",
+        "Parametric anatomy",
+        "Deformable tissue layers"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a birth from the first incision to the last stitch with close surgical views and a four-stage timeline.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#072A34",
+        "#12666B",
+        "#ECA378",
+        "#D87561",
+        "#FFF6E9"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "cosmos-ambient-odyssey",
+      "name": "Ambient Cosmos Odyssey",
+      "category": "Science & Math",
+      "tags": [
+        "Narrated astronomy documentaries",
+        "Cosmic distance comparisons",
+        "Large-scale structure flythroughs",
+        "Three.js perspective camera",
+        "Seeded 3D particle fields",
+        "Canvas 2D additive star sprites"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Drift through a spiral galaxy, follow filaments around a void and pull back to the horizon of visible space.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#02040C",
+        "#235796",
+        "#91DFFF",
+        "#856ACD",
+        "#FE948E",
+        "#FFF6E9"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "speculative-ship-systems",
+      "name": "Speculative Ship Systems",
+      "category": "Science & Math",
+      "tags": [
+        "Fictional spacecraft tours",
+        "Propulsion system cutaways",
+        "Vehicle performance comparisons",
+        "Three.js hard-surface modeling",
+        "Sectioned hull meshes",
+        "Projected callouts"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Orbit a starship, peel back its armor and follow a pulse from the core to the exhaust.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#FFCC00",
+        "#0A0B0D",
+        "#F9E3C7",
+        "#DA2139",
+        "#71E8FF",
+        "#F4F6F8"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "canon-ship-turntable",
+      "name": "Cinematic Ship Turntable",
+      "category": "Science & Math",
+      "tags": [
+        "Fictional spacecraft design critiques",
+        "Vehicle scale comparisons",
+        "Science fiction production design",
+        "Three.js section-lofted hull and telescoping landing gear",
+        "Procedural PMREM hangar lighting, panel wear and shadow mapping",
+        "Perspective orbit and orthographic clearance grid"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Orbit a weathered cargo tug, duck beneath its hull and measure the gap that makes the whole design work.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#101722",
+        "#718499",
+        "#D5D2BF",
+        "#EB4828",
+        "#FFC256"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "globaldata-3d-scale",
+      "name": "Dark Studio 3D Scale Arena",
+      "category": "Science & Math",
+      "tags": [
+        "Moon and planet diameters",
+        "Natural history specimens",
+        "Object size comparisons",
+        "Three.js",
+        "Procedural terrain and crater relief",
+        "Planar reflections"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Track a row of sculpted worlds from Hyperion to Ganymede, with their diameters suspended above the floor.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#000000",
+        "#545454",
+        "#343434",
+        "#C0B9B3",
+        "#BABDC4",
+        "#C3B09C",
+        "#F4F4F4"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "nasa-cosmos-sim",
+      "name": "Scientific Orbital & Space Simulation",
+      "category": "Science & Math",
+      "tags": [
+        "Space observatories",
+        "Stellar outflows",
+        "Gravitational lensing",
+        "Three.js",
+        "WebGL 2",
+        "Schwarzschild ray table"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow light from an orbiting observatory to the warped image of a black hole’s disk.",
+      "bgm": "docu_drone",
+      "palette": [
+        "#060606",
+        "#1B1C30",
+        "#80604E",
+        "#9991B8",
+        "#E1D6E7",
+        "#F67720",
+        "#F9D972",
+        "#FDF8B1"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "domino-chain-3d",
+      "name": "Exponential Domino Chain",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Compounding habits, strategy & leverage essays",
+        "Startup flywheel, growth & viral loop explainers",
+        "Financial compounding & systemic risk stories",
+        "Three.js ACES filmic daylight and PCF soft shadows",
+        "Bevelled stone with recessed pips and centre bars",
+        "Analytic edge pivots and moving contact constraints"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A steel ball tips a five-centimetre domino. The thirtieth towers over the park at 101 metres.",
+      "bgm": "minimal_pad",
+      "palette": [
+        "#D9DEDA",
+        "#596976",
+        "#EFD9AC",
+        "#908547",
+        "#91BEED",
+        "#22282D"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "pareto-80-20-lever",
+      "name": "Minimalist Productivity & Lever Diagram",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Sales concentration analysis",
+        "Solopreneur time audits",
+        "Business book summaries",
+        "Three.js orthographic camera and articulated lever",
+        "Canvas vector extrusion and hand-drawn lettering",
+        "Analytic rolling contact and directional highlights"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Four iron weights, one gold ball. See how a small share of the work can drive most of the results.",
+      "bgm": "minimal_pad",
+      "palette": [
+        "#F8F8F8",
+        "#009ECC",
+        "#E9090B",
+        "#F5B638",
+        "#101013"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "desktop-stickman-studio",
+      "name": "Desktop Stickman Animation",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Wordless physical comedy",
+        "Creative software demos",
+        "Coding stories",
+        "Canvas 2D vector animation",
+        "Two-bone inverse kinematics",
+        "Three.js perspective debris"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A stick figure steals the marquee tool and turns the tables on a very pushy cursor.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#191732",
+        "#FF5724",
+        "#FFBD54",
+        "#10E6DC",
+        "#346CFA",
+        "#F8F5FF"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "mindset-minimal-ink",
+      "name": "Minimal Ink Mindset Essays",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Attention and habit explainers",
+        "Everyday psychology stories",
+        "Illustrated book lessons",
+        "Canvas 2D ink contours and hand lettering",
+        "Three.js spatial thought orbits",
+        "Damped balance and pendulum motion"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A reader loses their place. A little red bell shows how to get it back.",
+      "bgm": "minimal_pad",
+      "palette": [
+        "#30302F",
+        "#FAF7EF",
+        "#FF6461",
+        "#B6B5AD",
+        "#454542"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "stick-qa-history",
+      "name": "Stick-Figure History Q&A",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Short history documentaries",
+        "Map-based explainers",
+        "Deadpan political comedy",
+        "Canvas 2D jointed cutouts",
+        "Three.js cloth projection",
+        "Tricolor silhouette maps"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "The Americans came for a port. France offered an entire territory.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#507B9D",
+        "#0B2B51",
+        "#FFFCF1",
+        "#D63245",
+        "#F9C34D",
+        "#17171D"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "illustrated-civilization-story",
+      "name": "Hand-Drawn Chalkboard History",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Illustrated history",
+        "Archaeology explainers",
+        "Character comedy",
+        "Canvas 2D ink paths",
+        "Articulated cutouts",
+        "Seeded paper grain"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A raised eyebrow, a clay impression and a question the Indus Valley left us.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#232726",
+        "#242328",
+        "#DCDCDC",
+        "#171219",
+        "#F3C441",
+        "#E6C68B",
+        "#BD2A3A",
+        "#27728B",
+        "#614B78"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "domain-knowledge-poster",
+      "name": "Subject Map & Knowledge Poster",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Subject overviews",
+        "Illustrated book summaries",
+        "Scientific family trees",
+        "Hand-drawn vector lettering",
+        "Seeded paper grain",
+        "Three.js orbital projection"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Follow a falling apple, a curved grid and a photon across one hand-lettered map of physics.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#FFBDA8",
+        "#A9D9EF",
+        "#DAADE2",
+        "#ACD488",
+        "#FFF6DD",
+        "#211B23"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "cgpgrey-stick-logic",
+      "name": "Monochrome Stick-Figure Logic",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Voting systems",
+        "Game theory",
+        "Rules and incentives",
+        "Canvas 2D",
+        "Articulated stick figures",
+        "Seeded paper texture"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Nine pirates, three candidates and a single very important hat.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#050505",
+        "#D4D4D4",
+        "#B4B4B4",
+        "#393F49",
+        "#487EA4",
+        "#6C8F59",
+        "#183998",
+        "#C21223",
+        "#087458",
+        "#F9CE49"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "schooloflife-vintage-collage",
+      "name": "Vintage Paper-Collage Essay",
+      "category": "Editorial / Vox",
+      "tags": [
+        "Dating and attachment",
+        "Philosophical questions",
+        "Illustrated book essays",
+        "Seeded paper grain",
+        "Cut-paper puppets",
+        "Two-colour ink animation"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Six paper portraits, two quiet people and a record that keeps skipping.",
+      "bgm": "minimal_pad",
+      "palette": [
+        "#CE9E54",
+        "#F8D5B5",
+        "#8C4845",
+        "#8A6F42",
+        "#60493B",
+        "#C8ACDD",
+        "#F74F0E",
+        "#13E3CB",
+        "#0F0E0D",
+        "#FCFCFC"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "quantum-fluid-shader",
+      "name": "Iridescent Wavefield",
+      "category": "3D Cinema",
+      "tags": [
+        "Frontier AI & foundation model launches",
+        "Quantum computing & research keynotes",
+        "Luxury deep-tech brand anthem films",
+        "Three.js Physical World",
+        "Instanced silver beads",
+        "Radial standing-wave nodes"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Domain-warped liquid shader resolving from organic turbulence into coherent wave interference.",
+      "bgm": "minimal_zen",
+      "palette": [
+        "#0F1117",
+        "#1B1F2A",
+        "#38BDF8",
+        "#E2E8F0",
+        "#F59E0B"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "swiss-kinetic",
+      "name": "Swiss Grid Typography",
+      "category": "3D Cinema",
+      "tags": [
+        "Design system & typography manifestos",
+        "Architecture, brand identity & product principles",
+        "Cultural commentary & creative studio reels",
+        "Modular Column Grid",
+        "Counter-Sliding Type",
+        "Signal-to-Ink Matrix"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "canvas",
+      "description": "Exposed modular grid rules, International Orange slabs, and counter-sliding grotesk bands.",
+      "bgm": "editorial_pulse",
+      "palette": [
+        "#F4F1EA",
+        "#0D0D0D",
+        "#FF3B00",
+        "#2563EB",
+        "#78716C"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "cyberpunk-glitch",
+      "name": "Industrial Glitch HUD",
+      "category": "3D Cinema",
+      "tags": [
+        "AI infrastructure, security & high-speed GPU launches",
+        "Cybersecurity, Red-Team & Web3 protocol trailers",
+        "High-energy gaming & hardware benchmark reels",
+        "Three.js Physical World",
+        "Beveled obsidian sections",
+        "Emissive crimson core"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "High-contrast yellow and carbon frames with chamfered type, telemetry matrices, and RGB cuts.",
+      "bgm": "cyber_grid",
+      "palette": [
+        "#0F1117",
+        "#1B1F2A",
+        "#F43F5E",
+        "#22D3EE",
+        "#F8FAFC"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "liquid-glass-manifesto",
+      "name": "Liquid Glass & Serif Manifesto",
+      "category": "3D Cinema",
+      "tags": [
+        "Design manifestos",
+        "Luxury object reveals",
+        "Material studies",
+        "Three.js ACESFilmic tone mapping",
+        "PCFSoftShadowMap soft shadows",
+        "Physical World · gallery-daylight"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "Three turning optics bring a suspended pair of crimson and cobalt spheres into and out of focus.",
+      "bgm": "minimal_pad",
+      "palette": [
+        "#FBF9F5",
+        "#14161C",
+        "#E11D48",
+        "#93C5FD",
+        "#5A5E6B"
+      ],
+      "fps": 30,
+      "duration": 20
+    },
+    {
+      "id": "teded-editorial-cutout",
+      "name": "Storybook Paper-Cut Animation",
+      "category": "3D Cinema",
+      "tags": [
+        "Natural history",
+        "Wordless science stories",
+        "Visual metaphors",
+        "Canvas 2D",
+        "Articulated cutouts",
+        "Seeded paper grain"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A breeze turns a dandelion's white filaments into a tiny traveler's parachute.",
+      "bgm": "minimal_pad",
+      "palette": [
+        "#86AEA2",
+        "#5FB7A5",
+        "#A5AF9D",
+        "#5C6D45",
+        "#F4AC9C",
+        "#D76343",
+        "#B5DAE3",
+        "#DACD7E",
+        "#F3AF45",
+        "#272849",
+        "#321F19"
+      ],
+      "fps": 30,
+      "duration": 24
+    },
+    {
+      "id": "sports-telestrator",
+      "name": "3D Sports Tactical Telestrator",
+      "category": "3D Cinema",
+      "tags": [
+        "Football & basketball tactical breakdowns",
+        "Competitive strategy & market positioning analogies",
+        "Esports VOD reviews & frame-by-frame playbooks",
+        "Three.js perspective camera",
+        "Cel-shaded vector illustration",
+        "Seeded letterpress type"
+      ],
+      "aspect_support": [
+        "16:9",
+        "9:16"
+      ],
+      "engine": "threejs",
+      "description": "A winger pulls a defender wide. Freeze the play, draw the passing lane and watch the move unfold.",
+      "bgm": "minimal_pad",
+      "palette": [
+        "#2BCE7D",
+        "#128455",
+        "#FFDA59",
+        "#101827",
+        "#F5FF40",
+        "#ED3651",
+        "#FFFEF2"
+      ],
+      "fps": 30,
+      "duration": 24
+    }
+  ]
+}

@@ -12,6 +12,7 @@ export { default as ClipEditor } from './studio/ClipEditor';
 export { default as ClipGeneratorStudio } from './studio/ClipGeneratorStudio';
 export { default as ClipTutorial } from './layout/ClipTutorial';
 export { default as DeleteAccountCard } from './auth/DeleteAccountCard';
+export { default as ExplainerStudioTab } from './explainer/ExplainerStudioTab';
 export { default as Gallery } from './studio/Gallery';
 export { default as GalleryCard } from './studio/GalleryCard';
 export { default as HistoryTab } from './layout/HistoryTab';

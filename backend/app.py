@@ -316,6 +316,7 @@ from routers.thumbnails import (
     thumbnail_publish,
     thumbnail_publish_status,
 )
+from routers.explainer import router as explainer_router
 from routers.saasshorts import (
     router as saasshorts_router,
     saas_jobs,
@@ -388,6 +389,7 @@ app.include_router(clips_router)
 app.include_router(social_router)
 app.include_router(thumbnails_router)
 app.include_router(saasshorts_router)
+app.include_router(explainer_router)
 
 _default_origins = [
     "http://localhost:5173",

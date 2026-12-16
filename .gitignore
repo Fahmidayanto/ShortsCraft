@@ -86,3 +86,7 @@ scratch/
 # External repos & submodules
 postiz-app/
 
+# Explainer Studio engine artifacts
+explainer-engine/node_modules/
+explainer-engine/.cache/
+

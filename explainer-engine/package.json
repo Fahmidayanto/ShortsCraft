@@ -1,0 +1,18 @@
+{
+  "name": "shortscraft-explainer-engine",
+  "version": "1.0.0",
+  "description": "ShortsCraft Explainer Studio engine: deterministic Three.js/Canvas scene renderer for 9:16 and 16:9 explainer videos.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "render": "node core/render/render-video.mjs",
+    "readcheck": "node core/render/readcheck.mjs",
+    "serve": "node core/render/server.mjs",
+    "build:catalog": "node core/scripts/build-catalog.mjs",
+    "test": "node core/tests/run-all-tests.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.50.0",
+    "three": "^0.170.0"
+  }
+}

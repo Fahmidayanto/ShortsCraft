@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Upload, Sparkles, Youtube, Instagram, Share2, ChevronDown, Check, Activity, LayoutDashboard, Settings, Plus, History, X, Terminal, Shield, LayoutGrid, Image, Globe, Calendar, AlertTriangle, KeyRound, Bot, Users, Smartphone, ExternalLink, Copy, CheckCircle2, Mail, Loader2, Download, Menu, Lock, Scissors, Bell, CreditCard, ChevronRight, Folder, Zap, PanelLeft, PanelLeftClose, Square, RefreshCw, Home, BarChart3 } from 'lucide-react';
+import { Upload, Sparkles, Youtube, Instagram, Share2, ChevronDown, Check, Activity, LayoutDashboard, Settings, Plus, History, X, Terminal, Shield, LayoutGrid, Image, Globe, Calendar, AlertTriangle, KeyRound, Bot, Users, Smartphone, ExternalLink, Copy, CheckCircle2, Mail, Loader2, Download, Menu, Lock, Scissors, Bell, CreditCard, ChevronRight, Folder, Zap, PanelLeft, PanelLeftClose, Square, RefreshCw, Home, BarChart3, Layers } from 'lucide-react';
 import {
   ActiveJobsMenu,
   KeyInput,
@@ -12,6 +12,7 @@ import {
   ProcessingAnimation,
   ThumbnailStudio,
   SaaShortsTab,
+  ExplainerStudioTab,
   UGCGallery,
   ScheduleWeekModal,
   ClipEditor,
@@ -1572,6 +1573,7 @@ function App() {
         { id: 'ai-agent', ord: '04', icon: Bot, label: 'AI Agent', short: 'agent', byok: true },
         { id: 'history', ord: '05', icon: Folder, label: 'My projects', short: 'projects', count: historyCount > 0 ? historyCount : undefined, primary: true },
         { id: 'ugc-gallery', ord: '06', icon: Image, label: 'Asset library', short: 'assets' },
+        { id: 'explainer', ord: '11', icon: Layers, label: 'Explainer Studio', short: 'explainer', primary: true },
       ],
     },
     {
@@ -2367,6 +2369,11 @@ function App() {
           {/* View: SaaS Shorts */}
           {activeTab === 'saasshorts' && (
             <SaaShortsTab geminiApiKey={apiKey} elevenLabsKey={elevenLabsKey} falKey={falKey} uploadPostKey={uploadPostKey} uploadUserId={uploadUserId} managed={isManaged} />
+          )}
+
+          {/* View: Explainer Studio */}
+          {activeTab === 'explainer' && (
+            <ExplainerStudioTab />
           )}
 
           {/* View: AI Agent */}
