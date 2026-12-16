@@ -517,9 +517,42 @@ class CustomHtmlCueTests(unittest.TestCase):
 
     def test_custom_payload_is_truncated_to_its_limit(self):
         cues = agent_hook.sanitize_motion_cues([
-            _cue(template="custom_html", data={"html": "a" * (13 * 1024)})
+            _cue(template="custom_html", data={"html": "a" * (33 * 1024)})
         ])
-        self.assertEqual(len(cues[0]["data"]["html"]), 12 * 1024)
+        self.assertEqual(len(cues[0]["data"]["html"]), 32 * 1024)
+
+    def test_illustration_svg_over_12kb_is_accepted(self):
+        paths = "".join(
+            f'<path d="M {i} 0 C {i + 20} 40, {i + 60} 80, {i + 100} 120"/>'
+            for i in range(320)
+        )
+        svg = f'<div class="illus-stage"><svg viewBox="0 0 1080 1300">{paths}</svg></div>'
+        self.assertGreater(len(svg), 12 * 1024)
+        self.assertLessEqual(len(svg), 32 * 1024)
+
+        cues = agent_hook.sanitize_motion_cues([
+            _cue(template="custom_html", data={
+                "html": svg,
+                "css": ".illus-stage{height:68%}" + (" " * 9000),
+                "js": "tl.to('.illus-cam',{scale:1.2});" + (" " * 9000),
+            })
+        ])
+        self.assertEqual(len(cues), 1)
+        self.assertEqual(cues[0]["data"]["html"], svg)
+        self.assertLessEqual(len(cues[0]["data"]["css"]), 12 * 1024)
+        self.assertLessEqual(len(cues[0]["data"]["js"]), 12 * 1024)
+
+    def test_svg_illustration_with_script_or_fetch_is_still_rejected(self):
+        svg = '<svg><path d="M0 0"/></svg>'
+        for payload in (
+            {"html": svg + "<script>alert(1)</script>"},
+            {"js": "fetch('https://evil.example')"},
+        ):
+            self.assertEqual(
+                agent_hook.sanitize_motion_cues([_cue(template="custom_html", data=payload)]),
+                [],
+                payload,
+            )
 
     def test_other_templates_keep_the_short_text_budget(self):
         cues = agent_hook.sanitize_motion_cues([

@@ -249,9 +249,9 @@ export function resolveMotionTheme(raw: unknown): MotionTheme {
  * before it reaches a browser, and it only renders behind a flag.
  */
 export const MOTION_CUSTOM_HTML_MAX: Record<string, number> = {
-  html: 12 * 1024,
-  css: 8 * 1024,
-  js: 8 * 1024,
+  html: 32 * 1024,
+  css: 12 * 1024,
+  js: 12 * 1024,
 };
 
 /**
@@ -979,6 +979,17 @@ function rollCount(el, tl, at){
     el.textContent = pre + sign + Math.abs(rounded) + suf;
   }}, at);
 }
+`;
+
+/**
+ * Illustration helpers for custom cues. The stage stops at 68% height, above
+ * the subtitle band (70%-84%), and the world/cam pair share one origin so a
+ * single camera transform pans across the whole scene.
+ */
+const CUSTOM_HTML_STAGE_CSS = `
+.illus-stage{position:absolute;left:0;right:0;top:0;height:68%;overflow:hidden}
+.illus-world{position:absolute;inset:0;transform-origin:50% 50%}
+.illus-cam{position:absolute;inset:0;transform-origin:50% 50%}
 `;
 
 /** Scrub bar for `?debug=1`, so a cue can be reviewed frame by frame. */
@@ -1830,6 +1841,7 @@ export function buildCustomMotionHtml(
 <style>
 ${opts.fontCss ?? ""}
 ${BASE_CSS}
+${CUSTOM_HTML_STAGE_CSS}
 ${css}
 </style>
 </head>

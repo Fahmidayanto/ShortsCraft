@@ -133,7 +133,7 @@ MOTION_ICON_EMOJI_ALIASES = {
 }
 
 # A custom cue carries its own document, so its fields get a bigger budget.
-MOTION_CUSTOM_HTML_MAX = {"html": 12 * 1024, "css": 8 * 1024, "js": 8 * 1024}
+MOTION_CUSTOM_HTML_MAX = {"html": 32 * 1024, "css": 12 * 1024, "js": 12 * 1024}
 # Nothing that reaches the network, spawns a script, or breaks the seek.
 MOTION_CUSTOM_HTML_FORBIDDEN = (
     "<script",

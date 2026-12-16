@@ -215,11 +215,13 @@ test("custom cue payloads are screened for network, scripts and size", () => {
   assert.equal(validateCustomCuePayload({ js: "setTimeout(function(){}, 10)" }).ok, false);
   assert.equal(validateCustomCuePayload({ js: "Math.random()" }).ok, false);
 
-  // Size caps: html 12 KB, css and js 8 KB.
-  assert.equal(validateCustomCuePayload({ html: "x".repeat(13 * 1024) }).ok, false);
-  assert.equal(validateCustomCuePayload({ css: "a".repeat(9 * 1024) }).ok, false);
-  assert.equal(validateCustomCuePayload({ js: "a".repeat(9 * 1024) }).ok, false);
-  assert.equal(validateCustomCuePayload({ html: "x".repeat(12 * 1024) }).ok, true);
+  // Size caps: html 32 KB, css and js 12 KB.
+  assert.equal(validateCustomCuePayload({ html: "x".repeat(33 * 1024) }).ok, false);
+  assert.equal(validateCustomCuePayload({ css: "a".repeat(13 * 1024) }).ok, false);
+  assert.equal(validateCustomCuePayload({ js: "a".repeat(13 * 1024) }).ok, false);
+  assert.equal(validateCustomCuePayload({ html: "x".repeat(32 * 1024) }).ok, true);
+  assert.equal(validateCustomCuePayload({ css: "a".repeat(12 * 1024) }).ok, true);
+  assert.equal(validateCustomCuePayload({ js: "a".repeat(12 * 1024) }).ok, true);
 
   assert.equal(validateCustomCuePayload(null).ok, false);
   assert.equal(validateCustomCuePayload({ html: 42 }).ok, false);
@@ -262,6 +264,38 @@ test("the custom shell keeps the seek contract and the rig", () => {
   assert.ok(html.includes("seek: function (t)"));
   assert.ok(html.includes('<div class="rig">'));
   assert.ok(!html.includes("http://"));
+});
+
+test("the custom shell ships illustration helpers above the subtitle band", () => {
+  const html = buildCustomMotionHtml(
+    customCue({
+      html: '<div class="illus-stage"><div class="illus-world"><div class="illus-cam"><svg viewBox="0 0 1080 1300"><path d="M10 10 C 40 80, 90 120, 140 200"/></svg></div></div></div>',
+      css: ".illus-stage{background:var(--surface)}",
+      js: "tl.to('.illus-cam', {scale:1.15, duration:1});",
+    }),
+    { gsapSource: GSAP_STUB }
+  );
+
+  assert.ok(html.includes(".illus-stage{position:absolute;left:0;right:0;top:0;height:68%;overflow:hidden}"));
+  assert.ok(html.includes(".illus-world{position:absolute;inset:0;transform-origin:50% 50%}"));
+  assert.ok(html.includes(".illus-cam{position:absolute;inset:0;transform-origin:50% 50%}"));
+  assert.ok(html.includes("<svg viewBox="));
+  assert.ok(html.includes("<path d="));
+  assert.ok(html.includes("--surface"));
+  assert.ok(html.includes("window.OPENER"));
+  assert.ok(html.includes("seek: function (t)"));
+});
+
+test("an illustration payload larger than 12 KB but within 32 KB passes validation", () => {
+  const paths = Array.from(
+    { length: 320 },
+    (_, i) => `<path d="M ${i} 0 C ${i + 20} 40, ${i + 60} 80, ${i + 100} 120"/>`
+  ).join("");
+  const html = `<div class="illus-stage"><svg viewBox="0 0 1080 1300">${paths}</svg></div>`;
+  assert.ok(html.length > 12 * 1024);
+  assert.ok(html.length <= 32 * 1024);
+  assert.equal(validateCustomCuePayload({ html }).ok, true);
+  assert.equal(validateCustomCuePayload({ html: html + "x".repeat(21 * 1024) }).ok, false);
 });
 
 test("sanitizeMotionCues follows the timing guardrails for the cue count", () => {
