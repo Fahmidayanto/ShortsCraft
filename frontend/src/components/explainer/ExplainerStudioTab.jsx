@@ -297,7 +297,7 @@ export default function ExplainerStudioTab() {
                 <span className="eyebrow !mb-0">Voice</span>
                 <CustomSelect
                   value={voice}
-                  onChange={setVoice}
+                  onChange={(e, val) => setVoice(String(val ?? e?.target?.value ?? 'male'))}
                   options={VOICE_OPTIONS}
                   aria-label="Narrator voice"
                   fullWidth
@@ -308,7 +308,10 @@ export default function ExplainerStudioTab() {
                 <span className="eyebrow !mb-0">Target duration</span>
                 <CustomSelect
                   value={durationSec}
-                  onChange={(v) => setDurationSec(Number(v))}
+                  onChange={(e, val) => {
+                    const next = Number(val ?? e?.target?.value ?? 30);
+                    if (Number.isFinite(next)) setDurationSec(next);
+                  }}
                   options={DURATION_OPTIONS}
                   aria-label="Target duration"
                   fullWidth
