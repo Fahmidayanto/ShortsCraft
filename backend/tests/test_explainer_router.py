@@ -1,8 +1,10 @@
 """Contract tests for the Explainer Studio router and runner helpers."""
 
 import asyncio
+import json
 import os
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -115,6 +117,137 @@ class ExplainerScriptAndJobTests(unittest.TestCase):
         with patch.object(explainer_runner, "request_cancel", return_value=True):
             res = asyncio.run(router.explainer_cancel("job_cancel_test"))
         self.assertEqual(res["status"], "cancelled")
+
+
+class ExplainerAgentHookTests(unittest.TestCase):
+    def _setup_hook(self, tmp):
+        job_id = "explainerjob1"
+        out_dir = os.path.join(tmp, f"explainer_{job_id}")
+        os.makedirs(out_dir, exist_ok=True)
+        explainer_runner.emit_explainer_hook(job_id, out_dir, {
+            "topic": "Compound interest",
+            "style_id": "vox-halftone",
+            "style_meta": {"id": "vox-halftone", "name": "Editorial Halftone"},
+            "aspect": "9:16",
+            "duration_sec": 30,
+            "language": "en",
+            "source_url": "",
+            "reference": {},
+        })
+        return job_id, out_dir
+
+    def test_latest_404_when_empty_and_200_after_emit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict(os.environ, {"OUTPUT_DIR": tmp}):
+                with self.assertRaises(HTTPException) as missing:
+                    asyncio.run(router.explainer_agent_hook_latest())
+                self.assertEqual(missing.exception.status_code, 404)
+
+                job_id, out_dir = self._setup_hook(tmp)
+                data = asyncio.run(router.explainer_agent_hook_latest())
+                self.assertEqual(data["job_id"], job_id)
+                self.assertEqual(data["topic"], "Compound interest")
+                self.assertEqual(data["style_id"], "vox-halftone")
+                self.assertEqual(data["style_meta"]["name"], "Editorial Halftone")
+                self.assertFalse(data["claimed"])
+                self.assertFalse(data["override_exists"])
+
+    def test_claim_then_submit_writes_override_and_releases_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict(os.environ, {"OUTPUT_DIR": tmp}):
+                job_id, out_dir = self._setup_hook(tmp)
+                claim = asyncio.run(router.explainer_agent_hook_claim(job_id, router.ExplainerClaimRequest()))
+                self.assertTrue(claim["ok"])
+                self.assertTrue(explainer_runner.is_explainer_review_active(out_dir))
+
+                body = router.SubmitExplainerRequest(
+                    title="Agent title",
+                    scenes=[router.ExplainScene(heading="H1", text="Body", voiceover="Spoken line.")],
+                    source="local_agent_antigravity",
+                )
+                res = asyncio.run(router.explainer_agent_hook_submit(job_id, body))
+                self.assertTrue(res["ok"])
+                self.assertEqual(res["scene_count"], 1)
+                self.assertFalse(res["has_custom_html"])
+                self.assertFalse(explainer_runner.is_explainer_review_active(out_dir))
+
+                with open(os.path.join(out_dir, "explainer_agent_override.json"), encoding="utf-8") as f:
+                    saved = json.load(f)
+                self.assertEqual(saved["title"], "Agent title")
+                self.assertEqual(saved["scenes"][0]["heading"], "H1")
+
+                rej = router.SubmitExplainerRequest(
+                    title="Bad html",
+                    scenes=[router.ExplainScene(heading="H1", text="Body")],
+                    custom_scene_html="<html><body>no contract</body></html>",
+                )
+                bad = asyncio.run(router.explainer_agent_hook_submit(job_id, rej))
+                self.assertFalse(bad["has_custom_html"])
+
+                good_html = "<html><body><script>window.seekTo=()=>{};window.READY=true;</script></body></html>"
+                good = asyncio.run(router.explainer_agent_hook_submit(job_id, router.SubmitExplainerRequest(
+                    title="Good html",
+                    scenes=[router.ExplainScene(heading="H1", text="Body")],
+                    custom_scene_html=good_html,
+                )))
+                self.assertTrue(good["has_custom_html"])
+
+    def test_submit_rejects_empty_scenes_and_bad_job_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict(os.environ, {"OUTPUT_DIR": tmp}):
+                job_id, _ = self._setup_hook(tmp)
+                with self.assertRaises(HTTPException) as empty:
+                    asyncio.run(router.explainer_agent_hook_submit(job_id, router.SubmitExplainerRequest(scenes=[])))
+                self.assertEqual(empty.exception.status_code, 400)
+                with self.assertRaises(HTTPException) as bad:
+                    asyncio.run(router.explainer_agent_hook_claim("bad id!"))
+                self.assertEqual(bad.exception.status_code, 400)
+
+    def test_wait_for_override_returns_immediately_or_none_on_zero_timeout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(asyncio.run(explainer_runner.wait_for_explainer_override("job_wait_test", tmp, 0)))
+            explainer_runner.save_explainer_override(
+                tmp, "Ready", [{"heading": "One", "text": "Body", "voiceover": "Body."}]
+            )
+            override = asyncio.run(explainer_runner.wait_for_explainer_override("job_wait_test", tmp, 0))
+            self.assertIsNotNone(override)
+            self.assertEqual(override["title"], "Ready")
+
+    def test_watch_hook_detects_local_explainer_hook_and_skips_overridden(self):
+        from hooks import watch_hook
+
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as mirror:
+            with patch.dict(os.environ, {"OUTPUT_DIR": tmp, "EXPLAINER_MIRROR_DIR": mirror}):
+                job_id, out_dir = self._setup_hook(tmp)
+                info = watch_hook.get_latest_explainer_hook_info(None)
+                self.assertIsNotNone(info)
+                self.assertEqual(info["job_id"], job_id)
+                self.assertTrue(watch_hook.should_handle_explainer_hook(info, 0.0))
+
+                mirror_path = watch_hook.handle_explainer_hook(info)
+                self.assertTrue(os.path.isfile(mirror_path))
+                self.assertTrue(explainer_runner.is_explainer_review_active(out_dir))
+
+                after_claim = watch_hook.get_latest_explainer_hook_info(None)
+                self.assertTrue(after_claim["claimed"])
+                self.assertFalse(watch_hook.should_handle_explainer_hook(after_claim, 0.0))
+
+                explainer_runner.save_explainer_override(
+                    out_dir, "Done", [{"heading": "H", "text": "T", "voiceover": "T."}]
+                )
+                after_override = watch_hook.get_latest_explainer_hook_info(None)
+                self.assertTrue(after_override["override_exists"])
+                self.assertFalse(watch_hook.should_handle_explainer_hook(after_override, 0.0))
+
+    def test_inject_custom_scene_captions_adds_contract_overlay(self):
+        html = explainer_runner.inject_custom_scene_captions(
+            "<html><body><script>window.seekTo=()=>{};window.READY=true;</script></body></html>",
+            10.0,
+            [{"start": 0.25, "end": 1.2, "text": "Hello world"}],
+        )
+        self.assertIn("explainer-custom-captions", html)
+        self.assertIn("Hello world", html)
+        self.assertIn("wrapSeek", html)
 
 
 class SceneHtmlTests(unittest.TestCase):

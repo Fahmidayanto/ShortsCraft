@@ -28,6 +28,166 @@ HOOK_PATHS = [
 ]
 
 
+EXPLAINER_LATEST_HOOK_FILE = "latest_explainer_hook.json"
+EXPLAINER_READY_FILE = "explainer_agent_ready.json"
+
+
+def _explainer_hook_root() -> str:
+    env_dir = os.environ.get("OUTPUT_DIR", "").strip()
+    if env_dir:
+        return os.path.realpath(env_dir)
+    try:
+        from core.config import OUTPUT_DIR
+        return os.path.realpath(OUTPUT_DIR)
+    except Exception:
+        return os.path.realpath(os.path.join(backend_dir, "..", "output"))
+
+
+def _local_mirror_root() -> str:
+    env_dir = os.environ.get("EXPLAINER_MIRROR_DIR", "").strip()
+    if env_dir:
+        return os.path.realpath(env_dir)
+    return os.path.realpath(os.path.join(backend_dir, "output"))
+
+
+def get_latest_explainer_hook_info(remote_target=None, output_root=None):
+    """Read the newest Explainer Studio hook (remote Colab or local pointer)."""
+    if remote_target and remote_target.get("mode") == "remote" and remote_target.get("url"):
+        try:
+            from . import agent_hook
+        except (ImportError, ValueError):
+            import hooks.agent_hook as agent_hook
+        try:
+            data = agent_hook._remote_request(
+                "GET",
+                f"{remote_target['url']}/api/explainer/agent-hook/latest",
+                token=remote_target.get("token", ""),
+                timeout=10.0,
+                max_attempts=1,
+            )
+            if isinstance(data, dict) and data.get("job_id"):
+                data["mode"] = "remote"
+                data["remote_url"] = remote_target["url"]
+                return data
+        except FileNotFoundError:
+            return None
+        except Exception:
+            return None
+        return None
+
+    root = output_root or _explainer_hook_root()
+    pointer_path = os.path.join(root, EXPLAINER_LATEST_HOOK_FILE)
+    if not os.path.isfile(pointer_path):
+        return None
+    try:
+        with open(pointer_path, "r", encoding="utf-8") as f:
+            pointer = json.load(f)
+    except Exception:
+        return None
+    if not isinstance(pointer, dict) or not pointer.get("job_id"):
+        return None
+    job_id = str(pointer.get("job_id"))
+    job_dir = str(pointer.get("output_dir") or "").strip() or os.path.join(root, f"explainer_{job_id}")
+    data = dict(pointer)
+    ready_path = os.path.join(job_dir, EXPLAINER_READY_FILE)
+    if os.path.isfile(ready_path):
+        try:
+            with open(ready_path, "r", encoding="utf-8") as f:
+                ready = json.load(f)
+            if isinstance(ready, dict):
+                data.update(ready)
+        except Exception:
+            pass
+    try:
+        from services import explainer_runner
+        data["claimed"] = explainer_runner.is_explainer_review_active(job_dir)
+        data["override_exists"] = explainer_runner._has_explainer_override(job_dir)
+    except Exception:
+        data.setdefault("claimed", False)
+        data.setdefault("override_exists", False)
+    data["job_id"] = job_id
+    data["output_dir"] = job_dir
+    data["mode"] = "local"
+    return data
+
+
+def should_handle_explainer_hook(info, watch_start_ts: float = 0.0) -> bool:
+    if not isinstance(info, dict) or not info.get("job_id"):
+        return False
+    if info.get("claimed") or info.get("override_exists"):
+        return False
+    try:
+        ts = float(info.get("timestamp") or 0.0)
+    except (TypeError, ValueError):
+        ts = 0.0
+    return ts > float(watch_start_ts or 0.0)
+
+
+def _claim_explainer_hook_locally(info) -> None:
+    job_id = str(info.get("job_id") or "")
+    out_dir = str(info.get("output_dir") or "").strip() or os.path.join(_explainer_hook_root(), f"explainer_{job_id}")
+    try:
+        from services import explainer_runner
+        os.makedirs(out_dir, exist_ok=True)
+        explainer_runner.claim_explainer_review(out_dir, claimed_by="antigravity", ttl_seconds=300.0)
+    except Exception:
+        pass
+
+
+def handle_explainer_hook(info, remote_target=None) -> str:
+    """Claim the Explainer hook, mirror it locally, and print the agent banner."""
+    job_id = str(info.get("job_id") or "").strip()
+    if not job_id:
+        return ""
+    remote_url = ""
+    if remote_target and remote_target.get("mode") == "remote" and remote_target.get("url"):
+        remote_url = remote_target["url"]
+        try:
+            from . import agent_hook
+        except (ImportError, ValueError):
+            import hooks.agent_hook as agent_hook
+        try:
+            agent_hook._remote_request(
+                "POST",
+                f"{remote_url}/api/explainer/agent-hook/claim/{job_id}",
+                token=remote_target.get("token", ""),
+                json_body={"claimed_by": "antigravity", "ttl_seconds": 300.0},
+                timeout=10.0,
+                max_attempts=1,
+            )
+        except Exception as exc:
+            print(f"⚠️ [WATCHER] Explainer claim warning: {exc}", flush=True)
+    else:
+        _claim_explainer_hook_locally(info)
+
+    mirror_root = _local_mirror_root()
+    mirror_dir = os.path.join(mirror_root, f"explainer_{job_id}")
+    os.makedirs(mirror_dir, exist_ok=True)
+    mirror_path = os.path.join(mirror_dir, EXPLAINER_READY_FILE)
+    payload = dict(info)
+    if remote_url:
+        payload["remote_url"] = remote_url
+    try:
+        with open(mirror_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+    except Exception:
+        pass
+
+    mode_label = "COLAB" if remote_url else "LOCAL"
+    print("\n" + "=" * 70, flush=True)
+    print(f"📡 [WATCHER -> ANTIGRAVITY AGENT] New {mode_label} Explainer job ready for review!", flush=True)
+    print(f"   Job ID       : {job_id}", flush=True)
+    print(
+        f"   Style        : {info.get('style_id', '')} "
+        f"({info.get('aspect', '9:16')}, {info.get('duration_sec', 30)}s, {info.get('language', 'id')})",
+        flush=True,
+    )
+    print(f"   Topic        : {info.get('topic', '')}", flush=True)
+    print(f"   Local Mirror : {mirror_path}", flush=True)
+    print("=" * 70 + "\n", flush=True)
+    return mirror_path
+
+
 def motion_cues_enabled() -> bool:
     """Whether Groq Mode 1 should ask for motion cues.
 
@@ -646,8 +806,10 @@ def main():
     agent_mode = "--agent" in sys.argv
     requested_mode = _parse_mode_arg(sys.argv[1:])
     start_time = time.time()
+    watch_start_ts = start_time
     last_seen_ts = start_time - 1.0
     seen_remote_jobs = set()
+    seen_explainer_keys = set()
     timeout = 1200
     start_loop = time.time()
 
@@ -681,6 +843,14 @@ def main():
 
         if target["mode"] == "remote" and target.get("url"):
             try:
+                if agent_mode:
+                    exp = get_latest_explainer_hook_info(target)
+                    if exp and should_handle_explainer_hook(exp, watch_start_ts):
+                        key = (str(exp.get("job_id")), round(float(exp.get("timestamp") or 0.0), 2))
+                        if key not in seen_explainer_keys:
+                            seen_explainer_keys.add(key)
+                            handle_explainer_hook(exp, remote_target=target)
+                            sys.exit(0)
                 res = poll_remote_hook_once(
                     target,
                     seen_remote_jobs=seen_remote_jobs,
@@ -711,6 +881,17 @@ def main():
             continue
 
         # Local filesystem watcher path
+        if agent_mode:
+            try:
+                exp = get_latest_explainer_hook_info(None)
+                if exp and should_handle_explainer_hook(exp, watch_start_ts):
+                    key = (str(exp.get("job_id")), round(float(exp.get("timestamp") or 0.0), 2))
+                    if key not in seen_explainer_keys:
+                        seen_explainer_keys.add(key)
+                        handle_explainer_hook(exp)
+                        sys.exit(0)
+            except Exception:
+                pass
         for hook_path in HOOK_PATHS:
             if os.path.exists(hook_path):
                 try:

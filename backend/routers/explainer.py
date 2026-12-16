@@ -7,9 +7,10 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
 
+from routers.agent_hook import _verify_hook_token
 from services import explainer_runner as runner
 
 router = APIRouter(prefix="/api/explainer", tags=["ExplainerStudio"])
@@ -40,6 +41,39 @@ class GenerateRequest(BaseModel):
     duration_sec: int = 30
     bgm_enabled: bool = True
     source_url: Optional[str] = None
+
+
+class ExplainerClaimRequest(BaseModel):
+    claimed_by: str = Field(default="antigravity", min_length=1, max_length=64)
+    ttl_seconds: float = Field(default=300.0, ge=30.0, le=900.0)
+
+
+class ExplainScene(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    heading: Optional[str] = None
+    text: Optional[str] = None
+    voiceover: Optional[str] = None
+
+
+class SubmitExplainerRequest(BaseModel):
+    title: Optional[str] = Field(default=None, max_length=200)
+    scenes: List[ExplainScene] = Field(default_factory=list, max_length=8)
+    custom_scene_html: Optional[str] = None
+    source: str = Field(default="local_agent_antigravity", min_length=1, max_length=64)
+
+
+def _explainer_job_dir(job_id: str) -> str:
+    if not _JOB_ID_RE.match(job_id or ""):
+        raise HTTPException(status_code=400, detail="Invalid job_id")
+    root = runner._explainer_output_root()
+    candidate = os.path.realpath(os.path.join(root, f"explainer_{job_id}"))
+    try:
+        if os.path.commonpath([root, candidate]) != root or candidate == root:
+            raise HTTPException(status_code=400, detail="job_id escapes output directory")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid job_id path") from exc
+    return candidate
 
 
 def _validate_style(style_id: str) -> Dict[str, Any]:
@@ -170,3 +204,79 @@ async def explainer_cancel(job_id: str):
         job["status"] = "cancelled"
         job["error"] = "Cancelled by user"
     return {"job_id": job_id, "status": job.get("status")}
+
+
+@router.get("/agent-hook/latest", dependencies=[Depends(_verify_hook_token)])
+async def explainer_agent_hook_latest():
+    data = runner.read_latest_explainer_hook()
+    if not data:
+        raise HTTPException(status_code=404, detail="No explainer hook waiting")
+    job_id = str(data.get("job_id") or "")
+    if _JOB_ID_RE.match(job_id):
+        job_dir = _explainer_job_dir(job_id)
+        data["claimed"] = runner.is_explainer_review_active(job_dir)
+        data["override_exists"] = runner._has_explainer_override(job_dir)
+    return data
+
+
+@router.post("/agent-hook/claim/{job_id}", dependencies=[Depends(_verify_hook_token)])
+async def explainer_agent_hook_claim(job_id: str, body: Optional[ExplainerClaimRequest] = None):
+    job_dir = _explainer_job_dir(job_id)
+    req = body or ExplainerClaimRequest()
+    already_overridden = runner._has_explainer_override(job_dir)
+    if not already_overridden:
+        os.makedirs(job_dir, exist_ok=True)
+        runner.claim_explainer_review(job_dir, claimed_by=req.claimed_by, ttl_seconds=req.ttl_seconds)
+    return {
+        "ok": True,
+        "job_id": job_id,
+        "claimed_by": req.claimed_by,
+        "ttl_seconds": req.ttl_seconds,
+        "already_overridden": already_overridden,
+    }
+
+
+@router.post("/agent-hook/release/{job_id}", dependencies=[Depends(_verify_hook_token)])
+async def explainer_agent_hook_release(job_id: str):
+    job_dir = _explainer_job_dir(job_id)
+    released = runner.release_explainer_review(job_dir)
+    return {"ok": True, "job_id": job_id, "released": released}
+
+
+@router.post("/agent-hook/submit/{job_id}", dependencies=[Depends(_verify_hook_token)])
+async def explainer_agent_hook_submit(job_id: str, body: SubmitExplainerRequest):
+    job_dir = _explainer_job_dir(job_id)
+    if not os.path.isdir(job_dir):
+        raise HTTPException(status_code=404, detail="Explainer job directory not found")
+
+    scenes = [s.model_dump() for s in body.scenes]
+    cleaned = runner._clean_override_scenes(scenes)
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="At least one valid scene is required")
+
+    custom_html = body.custom_scene_html
+    has_custom_html = False
+    if custom_html:
+        size = len(custom_html.encode("utf-8"))
+        if size > 256 * 1024:
+            print(f"⚠️ [EXPLAINER HOOK] custom_scene_html too large ({size} bytes); ignoring", flush=True)
+            custom_html = None
+        elif "window.seekTo" not in custom_html or "window.READY" not in custom_html:
+            print("⚠️ [EXPLAINER HOOK] custom_scene_html missing window.seekTo/window.READY; ignoring", flush=True)
+            custom_html = None
+        else:
+            has_custom_html = True
+
+    runner.save_explainer_override(
+        job_dir,
+        title=body.title or "",
+        scenes=cleaned,
+        custom_scene_html=custom_html,
+        source=body.source,
+    )
+    return {
+        "ok": True,
+        "job_id": job_id,
+        "scene_count": len(cleaned),
+        "has_custom_html": has_custom_html,
+    }

@@ -226,6 +226,13 @@ MOTION_CUE_PROMPT = (
     "   Rhythm: the first 3.5s and the last 1.5s of the clip are speaker only. Never two cues "
     "in a row with the same template, never three in a row with the same mode. Mix cutaway and "
     "overlay_card, at most half of the cues may be cutaway. Not every sentence needs a cue.\n"
+    "   Illustrated cues (custom_html): optional \"style\" is \"ink_motion\", \"clay_motion\" or "
+    "\"origami\"; pick the style beat by beat (mixed styles are allowed in one clip). Never print "
+    "style names (CLAY MOTION, INK MOTION, ORIGAMI) on screen; use story titles instead. Keep pill "
+    "text inside 48px horizontal padding. For animated characters, draw a fresh SVG character from "
+    "5 attributes (role, emotion, action verb, interactive prop, art style finish) with a nested g "
+    "rig: char-body, char-head/eyes, char-arm-action, char-prop, char-fx (use host tl, never "
+    "declare const/let/var tl). Put characters or human interactions in at least 2 of 3 cues.\n"
     "   Only use numbers that were actually spoken. Spread the cues out, and never pad the list.\n"
 )
 

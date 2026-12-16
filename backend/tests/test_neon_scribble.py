@@ -227,7 +227,7 @@ def test_neon_scribble_caption_leaves_head_band_during_motion_cue():
 
     cue_plan = build_neon_scribble_plan(
         transcript, 0, 15, width=1080, height=1920, alignment="top", fontsize=84,
-        motion_cues=[_cue(start=0.0, duration=3.0)],
+        motion_cues=[{**_cue(start=0.0, duration=3.0), "mode": "overlay_card"}],
     )
     for phrase in cue_plan["phrases"][:3]:
         assert phrase["captionSide"] is None
@@ -248,7 +248,7 @@ def test_neon_scribble_side_punch_dropped_during_motion_cue():
 
     cue_plan = build_neon_scribble_plan(
         transcript, 0, 5, width=1080, height=1920, side_punch_ranges=side_ranges,
-        motion_cues=[_cue(start=0.0, duration=3.0)],
+        motion_cues=[{**_cue(start=0.0, duration=3.0), "mode": "overlay_card"}],
     )
     for phrase in cue_plan["phrases"]:
         assert phrase["captionSide"] is None

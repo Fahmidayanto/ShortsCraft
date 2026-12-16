@@ -423,6 +423,7 @@ def generate_script(
     language: str = "id",
     source_url: str = "",
     script_scenes: Optional[List[Dict[str, Any]]] = None,
+    reference: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     style = get_style(style_id) or {}
     duration_sec = max(15, min(180, int(duration_sec or 30)))
@@ -441,7 +442,8 @@ def generate_script(
             scenes = _fallback_scenes(topic, duration_sec, language)
         return {"title": title[:90], "scenes": scenes, "estimated_duration": duration_sec, "style_id": style_id}
 
-    reference = resolve_reference_url(source_url) if source_url else {}
+    if reference is None:
+        reference = resolve_reference_url(source_url) if source_url else {}
     generated = _llm_scenes(topic, style, aspect, duration_sec, language, source_url, reference=reference)
     if generated:
         title = generated["title"]
@@ -851,6 +853,284 @@ def build_injected_scene_html(
     return demo
 
 
+EXPLAINER_AGENT_READY_FILE = "explainer_agent_ready.json"
+EXPLAINER_OVERRIDE_FILE = "explainer_agent_override.json"
+EXPLAINER_LOCK_FILE = "explainer_review.lock"
+EXPLAINER_LATEST_HOOK_FILE = "latest_explainer_hook.json"
+
+
+def _explainer_output_root() -> str:
+    return os.path.realpath(os.environ.get("OUTPUT_DIR") or OUTPUT_DIR)
+
+
+def _atomic_write_json(path: str, payload: Dict[str, Any]) -> None:
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp = f"{path}.tmp.{os.getpid()}.{int(time.time() * 1000)}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2, ensure_ascii=False)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def emit_explainer_hook(job_id: str, out_dir: str, payload: Dict[str, Any]) -> str:
+    """Write the ready hook for the agent and update the latest pointer."""
+    ready_payload = {
+        "job_id": job_id,
+        **payload,
+        "timestamp": time.time(),
+        "output_dir": os.path.abspath(out_dir),
+        "override_file": os.path.abspath(os.path.join(out_dir, EXPLAINER_OVERRIDE_FILE)),
+    }
+    ready_path = os.path.join(out_dir, EXPLAINER_AGENT_READY_FILE)
+    _atomic_write_json(ready_path, ready_payload)
+    pointer = {
+        "job_id": job_id,
+        "topic": payload.get("topic", ""),
+        "style_id": payload.get("style_id", ""),
+        "aspect": payload.get("aspect", "9:16"),
+        "duration_sec": payload.get("duration_sec", 30),
+        "language": payload.get("language", "id"),
+        "source_url": payload.get("source_url", ""),
+        "reference": payload.get("reference") or {},
+        "timestamp": ready_payload["timestamp"],
+        "output_dir": ready_payload["output_dir"],
+        "hook_file": os.path.abspath(ready_path),
+        "override_file": ready_payload["override_file"],
+    }
+    try:
+        _atomic_write_json(os.path.join(_explainer_output_root(), EXPLAINER_LATEST_HOOK_FILE), pointer)
+    except Exception:
+        pass
+    return ready_path
+
+
+def read_latest_explainer_hook() -> Optional[Dict[str, Any]]:
+    root = _explainer_output_root()
+    pointer_path = os.path.join(root, EXPLAINER_LATEST_HOOK_FILE)
+    if not os.path.isfile(pointer_path):
+        return None
+    try:
+        with open(pointer_path, "r", encoding="utf-8") as f:
+            pointer = json.load(f)
+    except Exception:
+        return None
+    if not isinstance(pointer, dict):
+        return None
+    job_id = str(pointer.get("job_id") or "").strip()
+    if not job_id:
+        return None
+    job_dir = str(pointer.get("output_dir") or "").strip() or os.path.join(root, f"explainer_{job_id}")
+    data = dict(pointer)
+    ready_path = os.path.join(job_dir, EXPLAINER_AGENT_READY_FILE)
+    if os.path.isfile(ready_path):
+        try:
+            with open(ready_path, "r", encoding="utf-8") as f:
+                ready = json.load(f)
+            if isinstance(ready, dict):
+                data.update(ready)
+        except Exception:
+            pass
+    data["job_id"] = job_id
+    data["output_dir"] = job_dir
+    data["claimed"] = is_explainer_review_active(job_dir)
+    data["override_exists"] = _has_explainer_override(job_dir)
+    return data
+
+
+def _has_explainer_override(out_dir: str) -> bool:
+    ov_path = os.path.join(out_dir, EXPLAINER_OVERRIDE_FILE)
+    if not os.path.isfile(ov_path):
+        return False
+    try:
+        with open(ov_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return bool(data and isinstance(data.get("scenes"), list) and data["scenes"])
+    except Exception:
+        return False
+
+
+def claim_explainer_review(
+    out_dir: str, claimed_by: str = "antigravity", ttl_seconds: float = 300.0
+) -> str:
+    ttl = max(30.0, min(900.0, float(ttl_seconds or 300.0)))
+    lock_path = os.path.join(out_dir, EXPLAINER_LOCK_FILE)
+    _atomic_write_json(lock_path, {
+        "claimed_by": claimed_by,
+        "timestamp": time.time(),
+        "expires_at": time.time() + ttl,
+        "job_id": os.path.basename(os.path.abspath(out_dir)),
+    })
+    return lock_path
+
+
+def is_explainer_review_active(out_dir: str) -> bool:
+    lock_path = os.path.join(out_dir, EXPLAINER_LOCK_FILE)
+    if not os.path.isfile(lock_path):
+        return False
+    try:
+        with open(lock_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if time.time() < float(data.get("expires_at", 0)):
+            return True
+        try:
+            os.remove(lock_path)
+        except Exception:
+            pass
+        return False
+    except Exception:
+        return False
+
+
+def release_explainer_review(out_dir: str) -> bool:
+    lock_path = os.path.join(out_dir, EXPLAINER_LOCK_FILE)
+    if os.path.isfile(lock_path):
+        try:
+            os.remove(lock_path)
+            return True
+        except Exception:
+            return False
+    return False
+
+
+def _clean_override_scenes(raw_scenes: Any) -> List[Dict[str, str]]:
+    cleaned: List[Dict[str, str]] = []
+    if not isinstance(raw_scenes, list):
+        return cleaned
+    for sc in raw_scenes[:8]:
+        if not isinstance(sc, dict):
+            continue
+        heading = str(sc.get("heading") or sc.get("title") or "").strip()[:80]
+        text = str(sc.get("text") or sc.get("caption") or "").strip()[:220]
+        vo = str(sc.get("voiceover") or sc.get("narration") or text or heading).strip()[:400]
+        if heading or text or vo:
+            cleaned.append({"heading": heading or text[:40] or vo[:40], "text": text or vo[:160], "voiceover": vo or text or heading})
+    return cleaned
+
+
+def save_explainer_override(
+    out_dir: str,
+    title: str,
+    scenes: Any,
+    custom_scene_html: Optional[str] = None,
+    source: str = "local_agent_antigravity",
+) -> str:
+    cleaned = _clean_override_scenes(scenes)
+    if not cleaned:
+        raise ValueError("At least one valid scene is required")
+    payload: Dict[str, Any] = {
+        "source": source,
+        "created_at": time.time(),
+        "title": str(title or "").strip()[:90],
+        "scenes": cleaned,
+    }
+    if custom_scene_html:
+        payload["custom_scene_html"] = str(custom_scene_html)
+    ov_path = os.path.join(out_dir, EXPLAINER_OVERRIDE_FILE)
+    _atomic_write_json(ov_path, payload)
+    release_explainer_review(out_dir)
+    return ov_path
+
+
+async def wait_for_explainer_override(
+    job_id: str, out_dir: str, wait_secs: float
+) -> Optional[Dict[str, Any]]:
+    """Wait for the agent override file, respecting cancel and review lock."""
+    def _read_override() -> Optional[Dict[str, Any]]:
+        ov_path = os.path.join(out_dir, EXPLAINER_OVERRIDE_FILE)
+        if not os.path.isfile(ov_path):
+            return None
+        try:
+            with open(ov_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict) and _clean_override_scenes(data.get("scenes")):
+                return data
+        except Exception:
+            return None
+        return None
+
+    existing = _read_override()
+    if existing:
+        return existing
+    wait_secs = float(wait_secs or 0.0)
+    if wait_secs <= 0:
+        return None
+
+    start = time.monotonic()
+    deadline = start + wait_secs
+    hard_deadline = start + max(wait_secs, 300.0)
+    lock_end: Optional[float] = None
+    while True:
+        _check_cancel(job_id)
+        existing = _read_override()
+        if existing:
+            return existing
+        now = time.monotonic()
+        if is_explainer_review_active(out_dir):
+            lock_end = hard_deadline
+        if now >= deadline and not (lock_end and now < lock_end and is_explainer_review_active(out_dir)):
+            return None
+        await asyncio.sleep(0.5)
+
+
+def inject_custom_scene_captions(
+    html: str, duration: float, captions: Optional[List[Dict[str, Any]]] = None
+) -> str:
+    """Keep an agent-authored scene HTML deterministic and captioned."""
+    captions_json = json.dumps(captions or [], ensure_ascii=False).replace("</", "<\\/")
+    inject = f"""
+<script type="module">
+(function () {{
+  const DUR = {round(float(duration), 2)};
+  const CAPTIONS = {captions_json};
+  window.DUR = window.DUR || DUR;
+  const capEl = document.createElement("div");
+  capEl.id = "explainer-custom-captions";
+  capEl.style.cssText = [
+    "position:fixed", "left:50%", "bottom:6%", "transform:translateX(-50%)",
+    "max-width:84%", "padding:12px 26px", "border-radius:10px",
+    "background:rgba(12,12,12,.78)", "color:#fff", "font-weight:600",
+    "font-size:36px", "line-height:1.25", "text-align:center", "z-index:60",
+    "display:none", "pointer-events:none", "font-family:Inter,'Segoe UI',Arial,sans-serif",
+  ].join(";");
+  document.body.appendChild(capEl);
+  function updateCaption(t) {{
+    if (!CAPTIONS.length) return;
+    const cue = CAPTIONS.find((c) => t >= c.start && t < c.end);
+    if (cue) {{
+      capEl.textContent = cue.text;
+      capEl.style.display = "block";
+    }} else {{
+      capEl.style.display = "none";
+    }}
+  }}
+  function wrapSeek() {{
+    if (typeof window.seekTo !== "function" || window.seekTo.__captioned) return Boolean(window.OPENER || window.STAGE || window.READY !== undefined);
+    const orig = window.seekTo;
+    window.seekTo = function (t) {{
+      const res = orig(t);
+      updateCaption(Math.max(0, Math.min(DUR, Number(t) || 0)));
+      return res;
+    }};
+    window.seekTo.__captioned = true;
+    return true;
+  }}
+  if (!wrapSeek()) {{
+    let tries = 0;
+    const timer = setInterval(() => {{
+      tries += 1;
+      if (wrapSeek() || tries > 150) clearInterval(timer);
+    }}, 30);
+  }}
+  updateCaption(0);
+}})();
+</script>
+"""
+    if "</body>" in html:
+        return html.replace("</body>", inject + "\n</body>", 1)
+    return html + inject
+
+
 def _run_cmd(job_id: str, cmd: List[str], cwd: str, env: Dict[str, str], timeout: int = 3600) -> Tuple[int, str]:
     proc = subprocess.Popen(
         cmd,
@@ -926,24 +1206,65 @@ async def run_explainer_job(job_id: str, params: Dict[str, Any], state: Dict[str
     try:
         state["status"] = "running"
         set_phase("script", 8)
-        script = generate_script(
-            topic=str(params.get("topic") or ""),
-            style_id=str(params.get("style_id") or ""),
-            aspect=aspect,
-            duration_sec=duration,
-            language=language,
-            source_url=str(params.get("source_url") or ""),
-            script_scenes=params.get("script_scenes"),
-        )
-        scenes = script["scenes"]
+        topic = str(params.get("topic") or "")
+        style_id = str(params.get("style_id") or "")
+        source_url = str(params.get("source_url") or "")
+        user_scenes = params.get("script_scenes")
+        custom_scene_html = None
+        override = None
+        reference: Dict[str, Any] = {}
+        if not user_scenes and source_url:
+            reference = await asyncio.to_thread(resolve_reference_url, source_url)
+            log(f"[script] reference url resolved via repo-ingest: {source_url}")
+
+        if not user_scenes:
+            wait_secs = 0.0
+            try:
+                wait_secs = float(os.environ.get("EXPLAINER_AGENT_WAIT_SECONDS", "90") or 0)
+            except (TypeError, ValueError):
+                wait_secs = 90.0
+            if wait_secs > 0:
+                emit_explainer_hook(job_id, out_dir, {
+                    "topic": topic,
+                    "style_id": style_id,
+                    "style_meta": style,
+                    "aspect": aspect,
+                    "duration_sec": duration,
+                    "language": language,
+                    "source_url": source_url,
+                    "reference": reference,
+                })
+                state["hook_emitted"] = True
+                log(f"📡 [EXPLAINER HOOK] Waiting up to {int(wait_secs)}s for Antigravity Agent (fallback: Groq)...")
+                override = await wait_for_explainer_override(job_id, out_dir, wait_secs)
+
+        if override:
+            title = str(override.get("title") or topic or "Explainer").strip()[:90]
+            scenes = _clean_override_scenes(override.get("scenes"))
+            custom_scene_html = override.get("custom_scene_html")
+            log(f"🎯 [EXPLAINER HOOK] Using Antigravity agent override ({len(scenes)} scenes)")
+        else:
+            if not user_scenes:
+                log("⏱️ [EXPLAINER HOOK] No agent override; falling back to Groq scriptwriter.")
+            script = generate_script(
+                topic=topic,
+                style_id=style_id,
+                aspect=aspect,
+                duration_sec=duration,
+                language=language,
+                source_url=source_url,
+                script_scenes=user_scenes,
+                reference=reference or None,
+            )
+            title = script["title"]
+            scenes = script["scenes"]
+
         narration = " ".join(s.get("voiceover") or s.get("text") or "" for s in scenes).strip()
         words = max(1, len(narration.split()))
         duration = max(15, min(180, float(params.get("duration_sec") or duration)))
-        state["title"] = script.get("title") or params.get("topic") or "Explainer"
+        state["title"] = title or topic or "Explainer"
         state["scenes"] = scenes
         log(f"[script] {len(scenes)} scene(s), ~{words} words, target {duration:.0f}s")
-        if params.get("source_url"):
-            log(f"[script] reference url resolved via repo-ingest: {params.get('source_url')}")
         _check_cancel(job_id)
 
         set_phase("audio", 25)
@@ -981,9 +1302,13 @@ async def run_explainer_job(job_id: str, params: Dict[str, Any], state: Dict[str
         log(f"[audio] voice {audio_duration:.2f}s -> video {duration:.2f}s ({len(caption_list)} caption cues)")
         _check_cancel(job_id)
 
-        scene_html = build_injected_scene_html(
-            state["title"], timed_scenes, style, aspect, language, duration, captions=caption_list
-        )
+        if custom_scene_html:
+            scene_html = inject_custom_scene_captions(custom_scene_html, duration, caption_list)
+            log("[script] using agent custom_scene_html")
+        else:
+            scene_html = build_injected_scene_html(
+                state["title"], timed_scenes, style, aspect, language, duration, captions=caption_list
+            )
         scene_path = os.path.join(out_dir, "scene.html")
         with open(scene_path, "w", encoding="utf-8") as f:
             f.write(scene_html)
