@@ -277,7 +277,7 @@ test("the custom shell ships illustration helpers above the subtitle band", () =
     { gsapSource: GSAP_STUB }
   );
 
-  assert.ok(html.includes(".illus-stage{position:absolute;left:0;right:0;top:0;height:68%;overflow:hidden}"));
+  assert.ok(html.includes(".illus-stage{position:absolute;left:0;right:0;top:0;height:84%;overflow:hidden}"));
   assert.ok(html.includes(".illus-world{position:absolute;inset:0;transform-origin:50% 50%}"));
   assert.ok(html.includes(".illus-cam{position:absolute;inset:0;transform-origin:50% 50%}"));
   assert.ok(html.includes("<svg viewBox="));
@@ -970,19 +970,19 @@ test("custom js runs in an isolated guarded block before OPENER.ready", () => {
   assert.ok(readyFlag > html.indexOf("throw new Error('boom');"));
 });
 
-test("one clip locks one illustration style across its custom_html cues", () => {
+test("one clip preserves multiple illustration styles across its custom_html cues", () => {
   const prevCustom = process.env.ALLOW_CUSTOM_MOTION_HTML;
   try {
     process.env.ALLOW_CUSTOM_MOTION_HTML = "1";
     const cues = sanitizeMotionCues(
       [
         { id: "a", template: "custom_html", mode: "cutaway", start_offset: 4, duration: 4, style: "clay_motion", data: { html: "<svg><path d='M0 0'/></svg>" } },
-        { id: "b", template: "custom_html", mode: "cutaway", start_offset: 15, duration: 4, style: "origami", data: { html: "<svg><path d='M1 1'/></svg>" } },
-        { id: "c", template: "custom_html", mode: "cutaway", start_offset: 26, duration: 4, data: { html: "<svg><path d='M2 2'/></svg>" } },
+        { id: "b", template: "custom_html", mode: "cutaway", start_offset: 15, duration: 4, style: "ink_motion", data: { html: "<svg><path d='M1 1'/></svg>" } },
+        { id: "c", template: "custom_html", mode: "cutaway", start_offset: 26, duration: 4, style: "origami", data: { html: "<svg><path d='M2 2'/></svg>" } },
       ],
       60
     );
-    assert.deepEqual(cues.map((item) => item.style), ["clay_motion", "clay_motion", "clay_motion"]);
+    assert.deepEqual(cues.map((item) => item.style), ["clay_motion", "ink_motion", "origami"]);
   } finally {
     if (prevCustom === undefined) delete process.env.ALLOW_CUSTOM_MOTION_HTML;
     else process.env.ALLOW_CUSTOM_MOTION_HTML = prevCustom;

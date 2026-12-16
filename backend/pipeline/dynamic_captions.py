@@ -547,6 +547,8 @@ def build_dynamic_plan(transcript, clip_start, clip_end, *, width=1080, height=1
             cap = None
     for index, phrase in enumerate(build_story_plan(transcript, clip_start, clip_end, split_ranges)):
         source, key = phrase["words"], phrase["keyword"]
+        if _cutaway_covers_range(motion_cues, phrase["start"], phrase["end"]):
+            continue
         seam = phrase["layout"] == "seam"
         cue_conflict = _cue_covers_range(motion_cues, phrase["start"], phrase["end"])
         caption_side = None
@@ -870,6 +872,8 @@ def build_cinematic_plan(transcript, clip_start, clip_end, *, width=1080, height
 
     for index, phrase in enumerate(build_story_plan(transcript, clip_start, clip_end, split_ranges)):
         source, key = phrase["words"], phrase["keyword"]
+        if _cutaway_covers_range(motion_cues, phrase["start"], phrase["end"]):
+            continue
         seam = phrase["layout"] == "seam"
         cue_conflict = _cue_covers_range(motion_cues, phrase["start"], phrase["end"])
 
@@ -1278,6 +1282,8 @@ def build_beveled_cutout_plan(transcript, clip_start, clip_end, *, width=1080, h
         if n_words == 0:
             continue
 
+        if _cutaway_covers_range(motion_cues, phrase["start"], phrase["end"]):
+            continue
         seam = phrase.get("layout") == "seam"
         cue_conflict = _cue_covers_range(motion_cues, phrase["start"], phrase["end"])
         caption_side = None
@@ -1747,6 +1753,8 @@ def build_slime_drip_plan(transcript, clip_start, clip_end, *, width=1080, heigh
         if n_words == 0:
             continue
 
+        if _cutaway_covers_range(motion_cues, phrase["start"], phrase["end"]):
+            continue
         seam = phrase.get("layout") == "seam"
         cue_conflict = _cue_covers_range(motion_cues, phrase["start"], phrase["end"])
         caption_side = None
@@ -2175,6 +2183,39 @@ def _cue_covers_range(cues, start_sec, end_sec):
     return False
 
 
+def _cutaway_covers_range(cues, start_sec, end_sec):
+    """True when a full-screen cutaway motion cue hides this subtitle window.
+
+    A cutaway takes over the frame, so captions inside its window are skipped.
+    Boundary-safe: a phrase only counts as covered when its midpoint sits in
+    the cue or the overlap is at least 0.15s, so the last word before the
+    cutaway and the first word after it still show on time.
+    """
+    if not cues:
+        return False
+    cutaways = [
+        c for c in cues
+        if isinstance(c, dict) and str(c.get("mode") or "cutaway") == "cutaway"
+    ]
+    if not cutaways:
+        return False
+    midpoint = (float(start_sec) + float(end_sec)) / 2.0
+    for cue in cutaways:
+        try:
+            cue_start = float(cue.get("start_offset", 0))
+            cue_end = cue_start + float(cue.get("duration", 0))
+        except (TypeError, ValueError):
+            continue
+        if cue_end <= cue_start:
+            continue
+        if cue_start <= midpoint <= cue_end:
+            return True
+        overlap = min(float(end_sec), cue_end) - max(float(start_sec), cue_start)
+        if overlap >= 0.15:
+            return True
+    return False
+
+
 def build_neon_scribble_plan(transcript, clip_start, clip_end, *, width=1080, height=1920,
                              alignment="bottom", fontsize=84, font_name="Outfit",
                              font_color="#FFFFFF", highlight_color="#00F5D4",
@@ -2296,6 +2337,8 @@ def build_neon_scribble_plan(transcript, clip_start, clip_end, *, width=1080, he
         if n_words == 0:
             continue
 
+        if _cutaway_covers_range(motion_cues, phrase["start"], phrase["end"]):
+            continue
         seam = phrase.get("layout") == "seam"
         cue_conflict = _cue_covers_range(motion_cues, phrase["start"], phrase["end"])
         caption_side = None

@@ -529,17 +529,6 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
             cue["lead_in"] = lead_in
         accepted.append(cue)
 
-    # One clip keeps one illustration style: the first valid style wins and
-    # every custom_html cue in the clip inherits it.
-    dominant_style = next(
-        (cue.get("style") for cue in accepted if cue.get("style") in MOTION_STYLES),
-        None,
-    )
-    if dominant_style:
-        for cue in accepted:
-            if cue.get("template") == "custom_html":
-                cue["style"] = dominant_style
-
     if dropped:
         print(
             f"⚠️ [motion-sanitize] Dropped {len(dropped)}/{len(candidates)} cue(s): {', '.join(dropped[:5])}",

@@ -623,16 +623,16 @@ class IllustrationOnlyTests(unittest.TestCase):
         invalid = agent_hook.sanitize_motion_cues([_cue(style="neon_glass")])
         self.assertNotIn("style", invalid[0])
 
-    def test_one_clip_locks_one_illustration_style(self):
+    def test_one_clip_preserves_multiple_illustration_styles(self):
         cues = agent_hook.sanitize_motion_cues([
-            _cue(id="a", template="custom_html", start_offset=4.0, duration=4.0, style="ink_motion",
+            _cue(id="a", template="custom_html", start_offset=4.0, duration=4.0, style="clay_motion",
                  data={"html": "<svg><path d='M0 0'/></svg>"}),
-            _cue(id="b", template="custom_html", start_offset=15.0, duration=4.0, style="origami",
+            _cue(id="b", template="custom_html", start_offset=15.0, duration=4.0, style="ink_motion",
                  data={"html": "<svg><path d='M1 1'/></svg>"}),
-            _cue(id="c", template="custom_html", start_offset=26.0, duration=4.0,
+            _cue(id="c", template="custom_html", start_offset=26.0, duration=4.0, style="origami",
                  data={"html": "<svg><path d='M2 2'/></svg>"}),
         ], 60.0)
-        self.assertEqual([c["style"] for c in cues], ["ink_motion", "ink_motion", "ink_motion"])
+        self.assertEqual([c["style"] for c in cues], ["clay_motion", "ink_motion", "origami"])
 
 
 class SanitizeTelemetryTests(unittest.TestCase):

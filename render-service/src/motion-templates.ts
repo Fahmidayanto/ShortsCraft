@@ -422,15 +422,6 @@ export function sanitizeMotionCues(cues: unknown, clipDuration?: number): Motion
     });
   }
 
-  // One clip keeps one illustration style: the first valid style wins and
-  // every custom_html cue in the clip inherits it.
-  const dominantStyle = accepted.find((cue) => cue.style)?.style;
-  if (dominantStyle) {
-    for (const cue of accepted) {
-      if (cue.template === "custom_html") cue.style = dominantStyle;
-    }
-  }
-
   return diversifyMotionCues(accepted);
 }
 
@@ -1013,7 +1004,7 @@ function rollCount(el, tl, at){
  * single camera transform pans across the whole scene.
  */
 const CUSTOM_HTML_STAGE_CSS = `
-.illus-stage{position:absolute;left:0;right:0;top:0;height:68%;overflow:hidden}
+.illus-stage{position:absolute;left:0;right:0;top:0;height:84%;overflow:hidden}
 .illus-world{position:absolute;inset:0;transform-origin:50% 50%}
 .illus-cam{position:absolute;inset:0;transform-origin:50% 50%}
 `;
