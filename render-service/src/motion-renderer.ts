@@ -194,6 +194,19 @@ async function renderSingleCue(
   }
 
   const page = await browser.newPage();
+  const pageErrors: string[] = [];
+  page.on("pageerror", (err) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    pageErrors.push(msg);
+    console.error(`[motion-renderer] cue ${cue.id} pageerror: ${msg}`);
+  });
+  page.on("console", (msg) => {
+    if (msg.type() === "error") {
+      const text = msg.text();
+      pageErrors.push(text);
+      console.error(`[motion-renderer] cue ${cue.id} console.error: ${text}`);
+    }
+  });
 
   try {
     await page.setViewport({ width: STAGE_WIDTH, height: STAGE_HEIGHT, deviceScaleFactor: 1 });
@@ -216,7 +229,13 @@ async function renderSingleCue(
       ? buildCustomMotionHtml(cue, { gsapSource: assets.gsapSource, fontCss: assets.fontCss })
       : buildMotionCueHtml(cue, { gsapSource: assets.gsapSource, fontCss: assets.fontCss });
     await page.setContent(html, { waitUntil: "load" });
-    await page.waitForFunction(() => Boolean((window as any).OPENER?.ready), { timeout: 20000 });
+    try {
+      await page.waitForFunction(() => Boolean((window as any).OPENER?.ready), { timeout: 20000 });
+    } catch (err) {
+      const detail = pageErrors.length ? `: ${pageErrors.join("; ")}` : "";
+      const base = err instanceof Error ? err.message : String(err);
+      throw new Error(`cue ${cue.id} was not ready (${base})${detail}`);
+    }
     await page.evaluate(async () => {
       await document.fonts.ready;
     });
@@ -256,6 +275,13 @@ async function renderSingleCue(
       mode: cue.mode,
       totalFrames,
     };
+  } catch (err) {
+    if (custom) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[motion-renderer] cue ${cue.id} failed and was skipped: ${msg}`);
+      return null;
+    }
+    throw err;
   } finally {
     try {
       await page.close();

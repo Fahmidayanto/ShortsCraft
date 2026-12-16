@@ -635,6 +635,115 @@ class IllustrationOnlyTests(unittest.TestCase):
         self.assertEqual([c["style"] for c in cues], ["ink_motion", "ink_motion", "ink_motion"])
 
 
+class SanitizeTelemetryTests(unittest.TestCase):
+    """Dropped cues, template_id misuse and an all-rejected payload leave a log line."""
+
+    def test_template_id_misuse_logs_a_summary(self):
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            out = agent_hook.sanitize_motion_cues([
+                _cue(id="bad", template="", template_id="kinetic_punch"),
+            ])
+        self.assertEqual(out, [])
+        text = buffer.getvalue()
+        self.assertIn("[motion-sanitize] Dropped 1/1", text)
+        self.assertIn("invalid_template", text)
+        self.assertIn("template_id", text)
+
+    def test_overlap_drop_is_logged(self):
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            out = agent_hook.sanitize_motion_cues([
+                _cue(id="a", start_offset=8.0, duration=4.0),
+                _cue(id="b", start_offset=10.0, duration=4.0),
+            ])
+        self.assertEqual(len(out), 1)
+        self.assertIn("overlap_gap", buffer.getvalue())
+
+    def test_submit_warns_when_every_cue_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                agent_hook.submit_agent_clips(tmp, [{
+                    "start": 0.0,
+                    "end": 40.0,
+                    "title": "Clip",
+                    "viral_hook_text": "Hook",
+                    "motion_cues": [{"id": "bad", "template": "hologram", "start_offset": 8, "duration": 4}],
+                }])
+            with open(os.path.join(tmp, "agent_clips_override.json"), encoding="utf-8") as handle:
+                payload = json.load(handle)
+        self.assertNotIn("motion_cues", payload["shorts"][0])
+        self.assertIn("All submitted motion_cues were rejected by sanitizer", buffer.getvalue())
+
+
+class ExistingClipsRerunSyncTests(unittest.TestCase):
+    """Re-run Phase 5 reads a newer agent_clips_override.json over old metadata."""
+
+    @staticmethod
+    def _write(path, shorts):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump({"shorts": shorts, "source_video": "source.mp4"}, handle)
+
+    @staticmethod
+    def _load_existing_clips_data():
+        """Load just the sync helper from main.py without importing cv2/FastAPI."""
+        import ast
+        import glob as glob_module
+
+        main_path = os.path.join(BACKEND_DIR, "main.py")
+        with open(main_path, "r", encoding="utf-8") as handle:
+            tree = ast.parse(handle.read(), filename=main_path)
+        fn = next(
+            node
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "_load_existing_clips_data"
+        )
+        namespace = {"os": os, "json": json, "glob": glob_module}
+        exec(
+            compile(ast.Module(body=[fn], type_ignores=[]), main_path, "exec"),
+            namespace,
+        )
+        return namespace["_load_existing_clips_data"]
+
+    def test_newer_override_shorts_replace_metadata_shorts(self):
+        loader = self._load_existing_clips_data()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            meta_path = os.path.join(tmp, "job1_metadata.json")
+            override_path = os.path.join(tmp, "agent_clips_override.json")
+            self._write(meta_path, [{"title": "old"}])
+            self._write(override_path, [{"title": "new", "motion_cues": [{"id": "cue_1"}]}])
+            os.utime(meta_path, (1000, 1000))
+            os.utime(override_path, (2000, 2000))
+
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                data, path, base_name = loader(tmp)
+
+        self.assertEqual(data["shorts"][0]["title"], "new")
+        self.assertEqual(path, meta_path)
+        self.assertEqual(base_name, "job1")
+        self.assertEqual(data["source_video"], "source.mp4")
+        self.assertIn("Loaded newer agent_clips_override.json", buffer.getvalue())
+
+    def test_newer_metadata_wins_over_older_override(self):
+        loader = self._load_existing_clips_data()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            meta_path = os.path.join(tmp, "job1_metadata.json")
+            override_path = os.path.join(tmp, "agent_clips_override.json")
+            self._write(meta_path, [{"title": "fresh"}])
+            self._write(override_path, [{"title": "stale"}])
+            os.utime(override_path, (1000, 1000))
+            os.utime(meta_path, (2000, 2000))
+
+            data, _, _ = loader(tmp)
+
+        self.assertEqual(data["shorts"][0]["title"], "fresh")
+
+
 class RenderPayloadTests(unittest.TestCase):
     """The render service only receives cues when motion graphics is enabled."""
 

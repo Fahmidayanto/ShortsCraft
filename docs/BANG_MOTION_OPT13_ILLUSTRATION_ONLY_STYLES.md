@@ -44,6 +44,8 @@ Tambahkan field metadata opsional `style` pada cue (`ink_motion` | `clay_motion`
 1. **1 klip = 1 style dominan:** Semua cue `custom_html` dalam klip yang sama memakai `style` yang sama agar terasa seperti satu produksi utuh.
 2. **Validasi aman:** Field `style` divalidasi ketat terhadap whitelist `("ink_motion", "clay_motion", "origami")` (nilai tak dikenal diabaikan tanpa membuang cue).
 3. **Zona aman wajib:** Seluruh ilustrasi ditempatkan dalam `.illus-stage` (`height: 68%`) agar selalu aman di atas band subtitle OPT11 (`70%–84%`).
+4. **Aturan Nested `<g>` (Wajib untuk GSAP + SVG):** Dilarang menganimasikan `x`/`y`/`scale`/`rotation` langsung pada elemen `<g>` yang memiliki atribut `transform="translate(X, Y)"` (GSAP 3 akan menimpa `translate` menjadi `0, 0` sehingga objek tersedot ke tepi atas). Selalu pisahkan: `<g transform="translate(X, Y)">` (posisi statis) membungkus `<g id="...">` (target animasi GSAP).
+5. **Aturan Host `tl` Contract:** Dilarang mendeklarasikan `const tl` / `let tl` / `var tl` di `data.js`. Gunakan langsung host `tl` yang disuntikkan renderer (`tl.to(...)`, `tl.fromTo(...)`, dll.) agar animasi masuk/keluar `.rig` dan `window.OPENER.seek()` bekerja 100% deterministik. (Renderer OPT14 menormalisasi deklarasi ulang `tl` menjadi komentar `/* reused host tl */`, tetapi menulisnya sesuai kontrak tetap wajib.)
 
 ### D. Default Colab Mode 2 (`ShortsCraft_Colab_A100.ipynb`)
 - Di **Cell 6**: saat `CURATION_MODE == "mode2_antigravity"`, set:

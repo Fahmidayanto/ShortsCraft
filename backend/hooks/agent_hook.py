@@ -420,6 +420,7 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
 
     cap = _motion_cue_cap(clip_duration)
     accepted: List[Dict[str, Any]] = []
+    dropped: List[str] = []
 
     # Sorting first keeps the overlap check consistent no matter what order the
     # agent (or the anchor snap) produced the cues in.
@@ -434,18 +435,26 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
         if not isinstance(raw, dict):
             continue
 
+        cue_id = str(raw.get("id") or f"cue_{len(accepted) + len(dropped) + 1}")
         template = str(raw.get("template") or "")
         if template not in MOTION_TEMPLATES:
+            hint = ""
+            if not template and raw.get("template_id"):
+                hint = " (found template_id; use 'template')"
+            dropped.append(f"{cue_id}:invalid_template{hint}")
             continue
         if illustration_only_enabled() and template != "custom_html":
+            dropped.append(f"{cue_id}:illustration_only_non_custom")
             continue
 
         try:
             duration = float(raw.get("duration"))
             start = float(raw.get("start_offset"))
         except (TypeError, ValueError):
+            dropped.append(f"{cue_id}:invalid_timing")
             continue
         if not math.isfinite(duration) or not math.isfinite(start):
+            dropped.append(f"{cue_id}:invalid_timing")
             continue
 
         duration = min(MOTION_CUE_MAX_DURATION, max(MOTION_CUE_MIN_DURATION, duration))
@@ -467,11 +476,13 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
         data = _motion_data(raw.get("data"), template)
         if template == "custom_html" and not _custom_html_is_safe(data):
             # A hostile custom payload never reaches the job metadata.
+            dropped.append(f"{cue_id}:unsafe_custom_html")
             continue
 
         if clip_duration and math.isfinite(clip_duration):
             latest = clip_duration - MOTION_CUE_TAIL_GUARD - duration
             if latest < MOTION_CUE_MIN_START:
+                dropped.append(f"{cue_id}:exceeds_clip_tail")
                 continue
             start = min(start, latest)
 
@@ -481,6 +492,7 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
             for cue in accepted
         )
         if overlaps:
+            dropped.append(f"{cue_id}:overlap_gap")
             continue
 
         personality = str(raw.get("personality") or "").strip().lower()
@@ -527,6 +539,12 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
         for cue in accepted:
             if cue.get("template") == "custom_html":
                 cue["style"] = dominant_style
+
+    if dropped:
+        print(
+            f"⚠️ [motion-sanitize] Dropped {len(dropped)}/{len(candidates)} cue(s): {', '.join(dropped[:5])}",
+            flush=True,
+        )
 
     return diversify_motion_cues(accepted)
 
@@ -1328,6 +1346,11 @@ def submit_agent_clips(
             if cues:
                 clip_copy["motion_cues"] = cues
                 print(f"🎬 [AGENT HOOK] Attached {len(cues)} motion cue(s) to clip.", flush=True)
+            else:
+                print(
+                    "⚠️ [AGENT HOOK] All submitted motion_cues were rejected by sanitizer — check template/data schema!",
+                    flush=True,
+                )
 
         sanitized_clips.append(clip_copy)
 

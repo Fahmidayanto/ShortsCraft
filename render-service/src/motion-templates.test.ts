@@ -8,6 +8,7 @@ import {
   entranceToState,
   escapeHtml,
   exitToState,
+  normalizeCustomMotionJs,
   motionCueModeWarnings,
   MOTION_ENTRANCES,
   MOTION_EXITS,
@@ -918,6 +919,55 @@ test("the style field survives the sanitizer and the wire schema", () => {
     data: {},
   });
   assert.equal(parsed.style, "origami");
+});
+
+test("a redeclared tl in custom js is folded into the host timeline", () => {
+  assert.equal(
+    normalizeCustomMotionJs("const tl = gsap.timeline({paused:false});\ntl.to('.x', {x:10});"),
+    "/* reused host tl */\ntl.to('.x', {x:10});"
+  );
+  assert.equal(
+    normalizeCustomMotionJs("var a = 1;\nlet tl = gsap.timeline(); a++;"),
+    "var a = 1;\n/* reused host tl */ a++;"
+  );
+  // Ordinary tweens on the host tl are left alone.
+  const plain = "tl.to('.x', {x:10});";
+  assert.equal(normalizeCustomMotionJs(plain), plain);
+
+  const html = buildCustomMotionHtml(
+    customCue({
+      html: '<div class="illus-stage"><svg><path d="M0 0"/></svg></div>',
+      js: "const tl = gsap.timeline({paused:false});\ntl.to('.illus-cam', {scale:1.1, duration:1});",
+    }),
+    { gsapSource: GSAP_STUB }
+  );
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.equal(scripts.length, 3);
+  for (const source of scripts) {
+    assert.doesNotThrow(() => new Function(source));
+  }
+  assert.ok(!html.includes("const tl = gsap.timeline"));
+  assert.ok(html.includes("/* reused host tl */"));
+  assert.ok(html.includes("window.OPENER.ready = true"));
+});
+
+test("custom js runs in an isolated guarded block before OPENER.ready", () => {
+  const html = buildCustomMotionHtml(
+    customCue({
+      html: '<div class="illus-stage"><svg><path d="M0 0"/></svg></div>',
+      js: "throw new Error('boom');",
+    }),
+    { gsapSource: GSAP_STUB }
+  );
+
+  assert.ok(html.indexOf("window.OPENER = {") > 0);
+  const readyFlag = html.indexOf("window.OPENER.ready = true;");
+  const script = html.slice(html.indexOf("(function (tl, gsap, DURATION)"));
+  assert.ok(script.includes("try {"));
+  assert.ok(script.includes("throw new Error('boom');"));
+  assert.ok(script.includes("} catch (err) {"));
+  assert.ok(script.includes("console.error('[custom-motion-js]'"));
+  assert.ok(readyFlag > html.indexOf("throw new Error('boom');"));
 });
 
 test("one clip locks one illustration style across its custom_html cues", () => {

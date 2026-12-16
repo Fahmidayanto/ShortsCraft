@@ -1835,11 +1835,24 @@ ${DEBUG_JS}
 }
 
 /**
+ * Replaces a redeclared timeline variable inside custom cue JS with the host
+ * `tl`, so an agent that writes `const tl = gsap.timeline(...)` still mounts
+ * its tweens on the shared timeline instead of throwing a SyntaxError.
+ */
+export function normalizeCustomMotionJs(js: string): string {
+  return String(js ?? "").replace(
+    /(^|[\r\n;])(\s*)(?:const|let|var)\s+tl\s*=\s*gsap\.timeline\s*\((?:[^()]|\([^()]*\))*\)\s*;?/g,
+    (_match, lead: string, space: string) => `${lead}${space}/* reused host tl */`
+  );
+}
+
+/**
  * Builds the page for a custom cue: the same shell, stage, theme and camera
  * rig, but the markup, stylesheet and animation come from the cue.
  *
- * The `js` snippet runs right after the timeline is created, so it registers
- * its tweens on `tl` and the same seek contract applies.
+ * The cue's `js` runs in its own isolated script inside try/catch, after the
+ * host timeline and `window.OPENER` exist, so one bad widget cannot take the
+ * seek contract down with it.
  */
 export function buildCustomMotionHtml(
   cue: MotionCue,
@@ -1857,7 +1870,7 @@ export function buildCustomMotionHtml(
   const theme = resolveMotionTheme(cue.theme);
   const html = String(data.html ?? "");
   const css = String(data.css ?? "");
-  const js = String(data.js ?? "");
+  const js = normalizeCustomMotionJs(String(data.js ?? ""));
   const world = mode === "cutaway" ? '<div class="world"></div>' : "";
 
   return `<!doctype html>
@@ -1882,12 +1895,11 @@ ${world}
 <script>
 var DURATION = ${duration};
 var tl = gsap.timeline({paused:true});
+window.gsap = window.gsap || gsap;
 tl.fromTo('.rig', {opacity:0, scale:1.05, filter:'blur(5px)'}, {opacity:1, scale:1, filter:'blur(0px)', duration:0.38, ease:'power3.out'}, 0);
 tl.to('.rig', {opacity:0, scale:0.96, duration:0.35, ease:'power2.in'}, ${Math.max(0.5, duration - 0.35)});
-${js}
-tl.pause(0);
 window.OPENER = {
-  ready: true,
+  ready: false,
   DURATION: DURATION,
   tl: tl,
   seek: function (t) {
@@ -1895,6 +1907,17 @@ window.OPENER = {
     tl.time(Math.max(0, Math.min(Number(t) || 0, DURATION)));
   }
 };
+</script>
+<script>
+(function (tl, gsap, DURATION) {
+  try {
+${js}
+  } catch (err) {
+    console.error('[custom-motion-js]', err && err.message ? err.message : String(err));
+  }
+})(window.OPENER.tl, window.gsap, window.OPENER.DURATION);
+window.OPENER.tl.pause(0);
+window.OPENER.ready = true;
 ${DEBUG_JS}
 </script>
 </body>

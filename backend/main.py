@@ -1677,17 +1677,35 @@ def _load_existing_clips_data(output_dir):
         key=os.path.getmtime,
         reverse=True,
     )
+    override_path = os.path.join(output_dir, "agent_clips_override.json")
+
     for mf in meta_files:
         try:
             with open(mf, 'r', encoding='utf-8') as f:
                 data = json.load(f)
             if isinstance(data, dict) and isinstance(data.get("shorts"), list) and len(data["shorts"]) > 0:
+                if os.path.isfile(override_path):
+                    try:
+                        if os.path.getmtime(override_path) > os.path.getmtime(mf):
+                            with open(override_path, 'r', encoding='utf-8') as of:
+                                override_data = json.load(of)
+                            if (
+                                isinstance(override_data, dict)
+                                and isinstance(override_data.get("shorts"), list)
+                                and len(override_data["shorts"]) > 0
+                            ):
+                                data["shorts"] = override_data["shorts"]
+                                print(
+                                    "♻️ [AGENT HOOK] Loaded newer agent_clips_override.json into existing metadata for rerun.",
+                                    flush=True,
+                                )
+                    except Exception:
+                        pass
                 base_name = os.path.basename(mf).replace("_metadata.json", "")
                 return data, mf, base_name
         except Exception:
             continue
 
-    override_path = os.path.join(output_dir, "agent_clips_override.json")
     if os.path.isfile(override_path):
         try:
             with open(override_path, 'r', encoding='utf-8') as f:
