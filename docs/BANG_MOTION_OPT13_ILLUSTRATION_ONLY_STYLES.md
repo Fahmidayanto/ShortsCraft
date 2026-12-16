@@ -37,7 +37,7 @@ Tambahkan field metadata opsional `style` pada cue (`ink_motion` | `clay_motion`
 | Style | Kapan Dipilih oleh AI Analysis | Ciri Visual & Gerak (Offline SVG + CSS + GSAP) | Referensi Preview |
 | :--- | :--- | :--- | :--- |
 | **`ink_motion`** | Topik mendalam, refleksi, mindset, filosofi, sejarah, atau analogi emosional (*spiral down*, *lepas jaket*, *fokus prioritas*). | Kertas *warm off-white* (`#F4EFE4`), garis pena organik (`stroke-dashoffset` draw-on + filter `feTurbulence` tipis), aksen tunggal `#B24A2E` / `#3E6B48`. | `docs/previews/preview_style_ink_motion_9x16.html` |
-| **`clay_motion`** | Edukasi santai, kebiasaan harian, tips keuangan/aset, atau analogi ringan (*skill → habit → aset*). | Bentuk SVG membulat lembut dengan *radial matte shading* & bayangan lunak (nol neon/glassmorphism), animasi *squash-and-stretch* + *stepped stop-motion feel* (`steps(4..5)` / `back.out(1.6)`). | `docs/previews/preview_style_clay_motion_9x16.html` |
+| **`clay_motion`** | Edukasi santai, kebiasaan harian, tips keuangan/aset, atau analogi ringan (*skill → habit → aset*). | Bentuk SVG membulat lembut dengan *radial matte shading* & bayangan lunak (nol neon/glassmorphism), animasi *squash-and-stretch* **smooth 30fps** (`power3.out`, `power2.inOut`, `back.out(1.4)` — tanpa `steps()`). | `docs/previews/preview_style_clay_motion_9x16.html` |
 | **`origami`** | Strategi bisnis, transformasi, tahapan proses, arsitektur sistem, atau konsep teknologi/AI (*agentic AI*, *flywheel*, *naik level*). | Poligon kertas editorial dengan garis lipatan (*crease*) terang-gelap, dianimasikan melipat/membuka memakai CSS 3D `perspective` + `rotateX`/`rotateY` pada engsel lipatan. | `docs/previews/preview_style_origami_9x16.html` |
 
 **Aturan Konsistensi Pemilihan Style:**

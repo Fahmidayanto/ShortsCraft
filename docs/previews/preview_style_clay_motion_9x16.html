@@ -148,27 +148,27 @@ html,body{
   var DURATION = 5.0;
   var tl = gsap.timeline({ onComplete: function(){ tl.play(0); } });
 
-  // Stepped stop-motion feel (claymation squash & stretch)
-  tl.fromTo('#cam', {scale:1.05, opacity:0}, {scale:1, opacity:1, duration:0.35, ease:'power3.out'}, 0);
-  tl.from('#hdr', {y:24, opacity:0, duration:0.4, ease:'steps(5)'}, 0.1);
-  tl.from('#pedestal', {scaleX:0.6, scaleY:0.4, opacity:0, transformOrigin:'50% 50%', duration:0.45, ease:'back.out(1.6)'}, 0.18);
+  // Smooth 30fps tactile claymation squash & stretch (no stepped jitter)
+  tl.fromTo('#cam', {scale:1.05, opacity:0}, {scale:1, opacity:1, duration:0.38, ease:'power3.out'}, 0);
+  tl.from('#hdr', {y:24, opacity:0, duration:0.42, ease:'power3.out'}, 0.1);
+  tl.from('#pedestal', {scaleX:0.6, scaleY:0.4, opacity:0, transformOrigin:'50% 50%', duration:0.45, ease:'back.out(1.5)'}, 0.18);
 
-  // Squash & stretch pop for 3 clay pillars
+  // Squash & stretch pop for 3 clay pillars (smooth 30fps)
   ['#blk1','#blk2','#blk3'].forEach(function(sel, i){
     var t = 0.45 + i * 0.42;
     tl.fromTo(sel,
-      {scaleY:0.15, scaleX:1.25, opacity:0, transformOrigin:'50% 100%'},
-      {scaleY:1.08, scaleX:0.94, opacity:1, duration:0.32, ease:'steps(4)'}, t);
-    tl.to(sel, {scaleY:1.0, scaleX:1.0, duration:0.24, ease:'back.out(2.0)'}, t + 0.32);
+      {scaleY:0.15, scaleX:1.22, opacity:0, transformOrigin:'50% 100%'},
+      {scaleY:1.06, scaleX:0.95, opacity:1, duration:0.34, ease:'power3.out'}, t);
+    tl.to(sel, {scaleY:1.0, scaleX:1.0, duration:0.26, ease:'back.out(1.6)'}, t + 0.34);
   });
 
-  // Clay coins dropping with squash bounce
+  // Clay coins dropping with smooth elastic bounce
   ['#coin1','#coin2','#coin3'].forEach(function(sel, i){
     var t = 1.65 + i * 0.38;
     tl.fromTo(sel,
-      {y:-220, scaleX:0.85, scaleY:1.18, opacity:0, transformOrigin:'50% 100%'},
-      {y:0, scaleX:1.15, scaleY:0.86, opacity:1, duration:0.36, ease:'steps(5)'}, t);
-    tl.to(sel, {scaleX:1, scaleY:1, rotation:(i%2?6:-6), duration:0.28, ease:'back.out(1.8)'}, t + 0.36);
+      {y:-220, scaleX:0.88, scaleY:1.14, opacity:0, transformOrigin:'50% 100%'},
+      {y:0, scaleX:1.12, scaleY:0.88, opacity:1, duration:0.38, ease:'power2.in'}, t);
+    tl.to(sel, {scaleX:1, scaleY:1, rotation:(i%2?6:-6), duration:0.3, ease:'back.out(1.6)'}, t + 0.38);
   });
 
   // Gentle tactile breathing + exit
