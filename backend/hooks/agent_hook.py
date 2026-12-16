@@ -58,6 +58,7 @@ MOTION_MODES = ("cutaway", "overlay_card")
 # Editorial surfaces: one flat accent per surface, never a light source.
 MOTION_THEMES = ("warm_light", "clean_dark", "light_grid", "dark_grid")
 MOTION_DEFAULT_THEME = "clean_dark"
+MOTION_STYLES = ("ink_motion", "clay_motion", "origami")
 
 # How a cue moves in and out, and how hard it lands.
 MOTION_PERSONALITIES = ("calm", "firm", "energetic")
@@ -176,6 +177,11 @@ MOTION_CUE_TAIL_GUARD = 1.5
 # on the beat instead of chasing it.
 MOTION_CUE_LEAD_IN = 0.20
 MOTION_CUE_LEAD_IN_MAX = 1.0
+
+
+def illustration_only_enabled() -> bool:
+    """Only illustrated custom_html cues render while this flag is on."""
+    return os.environ.get("MOTION_ILLUSTRATION_ONLY", "").strip().lower() in ("1", "true", "yes")
 
 
 def _motion_cue_cap(clip_duration: Optional[float]) -> Optional[int]:
@@ -431,6 +437,8 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
         template = str(raw.get("template") or "")
         if template not in MOTION_TEMPLATES:
             continue
+        if illustration_only_enabled() and template != "custom_html":
+            continue
 
         try:
             duration = float(raw.get("duration"))
@@ -498,6 +506,9 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
         }
         if entrance:
             cue["entrance"] = entrance
+        style = str(raw.get("style") or "").strip().lower()
+        if style in MOTION_STYLES:
+            cue["style"] = style
         anchor = str(raw.get("anchor_phrase") or "").strip()[:80]
         if anchor:
             cue["anchor_phrase"] = anchor
@@ -505,6 +516,17 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
         if lead_in is not None:
             cue["lead_in"] = lead_in
         accepted.append(cue)
+
+    # One clip keeps one illustration style: the first valid style wins and
+    # every custom_html cue in the clip inherits it.
+    dominant_style = next(
+        (cue.get("style") for cue in accepted if cue.get("style") in MOTION_STYLES),
+        None,
+    )
+    if dominant_style:
+        for cue in accepted:
+            if cue.get("template") == "custom_html":
+                cue["style"] = dominant_style
 
     return diversify_motion_cues(accepted)
 

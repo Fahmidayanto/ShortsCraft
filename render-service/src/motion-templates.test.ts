@@ -896,6 +896,99 @@ test("the wire schema keeps the motion language of the cue", () => {
   assert.equal(parsed.exit, "slide_out");
 });
 
+test("the style field survives the sanitizer and the wire schema", () => {
+  for (const style of ["ink_motion", "clay_motion", "origami"] as const) {
+    const cues = sanitizeMotionCues([
+      { id: "a", template: "big_number", mode: "cutaway", start_offset: 8, duration: 3, style, data: {} },
+    ]);
+    assert.equal(cues[0].style, style);
+  }
+
+  const invalid = sanitizeMotionCues([
+    { id: "a", template: "big_number", mode: "cutaway", start_offset: 8, duration: 3, style: "neon", data: {} },
+  ]);
+  assert.equal(invalid[0].style, undefined);
+
+  const parsed = motionCueSchema.parse({
+    id: "cue_1",
+    template: "custom_html",
+    start_offset: 8,
+    duration: 4,
+    style: "origami",
+    data: {},
+  });
+  assert.equal(parsed.style, "origami");
+});
+
+test("one clip locks one illustration style across its custom_html cues", () => {
+  const prevCustom = process.env.ALLOW_CUSTOM_MOTION_HTML;
+  try {
+    process.env.ALLOW_CUSTOM_MOTION_HTML = "1";
+    const cues = sanitizeMotionCues(
+      [
+        { id: "a", template: "custom_html", mode: "cutaway", start_offset: 4, duration: 4, style: "clay_motion", data: { html: "<svg><path d='M0 0'/></svg>" } },
+        { id: "b", template: "custom_html", mode: "cutaway", start_offset: 15, duration: 4, style: "origami", data: { html: "<svg><path d='M1 1'/></svg>" } },
+        { id: "c", template: "custom_html", mode: "cutaway", start_offset: 26, duration: 4, data: { html: "<svg><path d='M2 2'/></svg>" } },
+      ],
+      60
+    );
+    assert.deepEqual(cues.map((item) => item.style), ["clay_motion", "clay_motion", "clay_motion"]);
+  } finally {
+    if (prevCustom === undefined) delete process.env.ALLOW_CUSTOM_MOTION_HTML;
+    else process.env.ALLOW_CUSTOM_MOTION_HTML = prevCustom;
+  }
+});
+
+test("MOTION_ILLUSTRATION_ONLY drops card templates and keeps custom_html", () => {
+  const custom: MotionCue = {
+    id: "illus",
+    template: "custom_html",
+    mode: "cutaway",
+    start_offset: 44,
+    duration: 4,
+    style: "clay_motion",
+    data: { html: '<div class="illus-stage"><svg><path d="M0 0"/></svg></div>' },
+  };
+  const cards: MotionCue[] = [
+    { id: "a", template: "stat_compare", mode: "cutaway", start_offset: 8, duration: 4 },
+    { id: "b", template: "checklist_steps", mode: "cutaway", start_offset: 20, duration: 4 },
+    { id: "c", template: "quote_callout", mode: "cutaway", start_offset: 32, duration: 4 },
+  ];
+  const prevIllustration = process.env.MOTION_ILLUSTRATION_ONLY;
+  const prevCustom = process.env.ALLOW_CUSTOM_MOTION_HTML;
+  try {
+    process.env.MOTION_ILLUSTRATION_ONLY = "1";
+    process.env.ALLOW_CUSTOM_MOTION_HTML = "1";
+    const sanitized = sanitizeMotionCues([...cards, custom], 60);
+    assert.deepEqual(sanitized.map((item) => item.id), ["illus"]);
+    assert.equal(sanitized[0].style, "clay_motion");
+
+    process.env.MOTION_ILLUSTRATION_ONLY = "0";
+    assert.equal(sanitizeMotionCues([...cards, custom], 60).length, 4);
+  } finally {
+    if (prevIllustration === undefined) delete process.env.MOTION_ILLUSTRATION_ONLY;
+    else process.env.MOTION_ILLUSTRATION_ONLY = prevIllustration;
+    if (prevCustom === undefined) delete process.env.ALLOW_CUSTOM_MOTION_HTML;
+    else process.env.ALLOW_CUSTOM_MOTION_HTML = prevCustom;
+  }
+});
+
+test("buildCustomMotionHtml installs the automatic rig enter and exit", () => {
+  const html = buildCustomMotionHtml(
+    customCue({
+      html: '<div class="illus-stage"><svg><path d="M0 0"/></svg></div>',
+      js: "tl.to('.illus-cam', {scale:1.1, duration:1});",
+    }),
+    { gsapSource: GSAP_STUB }
+  );
+
+  assert.ok(html.includes("tl.fromTo('.rig', {opacity:0, scale:1.05, filter:'blur(5px)'}"));
+  assert.ok(html.includes("duration:0.38, ease:'power3.out'}, 0)"));
+  assert.ok(html.includes("tl.to('.rig', {opacity:0, scale:0.96, duration:0.35, ease:'power2.in'}, 3.65)"));
+  // The rig handover runs before the cue's own timeline snippet.
+  assert.ok(html.indexOf("tl.fromTo('.rig'") < html.indexOf("tl.to('.illus-cam'"));
+});
+
 test("the page carries the motion language of the cue", () => {
   const html = buildMotionCueHtml(
     cue({

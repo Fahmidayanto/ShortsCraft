@@ -347,7 +347,7 @@ const HOOK_STYLE_OPTIONS = [
   { value: 'minimal', label: 'Minimal' },
 ];
 
-const TARGET_CLIP_OPTIONS = [4, 5, 6, 7, 8, 9, 10, 11, 12];
+const TARGET_CLIP_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 const normalizeDuration = (raw) => {
   if (!raw) return '30-60s';
@@ -455,31 +455,42 @@ export default function StudioClip({
       }
       return best;
     }, 0);
+    const positive = (n) => Number.isFinite(n) && n > 0;
     const progressTotal = Number(clipProgress?.total || 0);
-    const val = Number(
+    const rankedCount = rankedClips.length;
+    const settingsTarget = Number(jobSettings?.target_clips || 0);
+    const mediaTarget = Number(
       media?.targetClips ||
       media?.clipCount ||
-      media?.payload?.clipCount ||
       media?.payload?.targetClips ||
-      progressTotal ||
-      rankedClips.length ||
-      detectedFromLogs ||
-      4
+      media?.payload?.clipCount ||
+      0
     );
-    const resolved = Math.max(
-      detectedFromLogs,
-      progressTotal,
-      rankedClips.length,
-      Number.isFinite(val) && val > 0 ? val : 4
-    );
-    return Math.max(3, Math.min(12, resolved));
-  }, [media, rankedClips, logs, clipProgress]);
+
+    let resolved;
+    if (positive(progressTotal) || rankedCount > 0) {
+      resolved = Math.max(
+        positive(progressTotal) ? progressTotal : 0,
+        rankedCount,
+        positive(detectedFromLogs) ? detectedFromLogs : 0
+      );
+    } else if (positive(settingsTarget)) {
+      resolved = settingsTarget;
+    } else if (positive(mediaTarget)) {
+      resolved = mediaTarget;
+    } else if (positive(detectedFromLogs)) {
+      resolved = detectedFromLogs;
+    } else {
+      resolved = status === 'idle' ? 3 : 1;
+    }
+    return Math.max(1, Math.min(12, resolved));
+  }, [media, rankedClips, logs, clipProgress, jobSettings?.target_clips, status]);
 
   const [dirtyOverrides, setDirtyOverrides] = useState({});
 
   const [phaseOverrides, setPhaseOverrides] = useState(() => ({
     language: jobSettings?.language || ((media?.clipLang && media.clipLang !== 'bilingual') ? media.clipLang : 'auto'),
-    targetClips: Math.max(4, Math.min(12, Number(jobSettings?.target_clips || media?.targetClips || 6) || 6)),
+    targetClips: Math.max(1, Math.min(12, Number(jobSettings?.target_clips || media?.targetClips || 6) || 6)),
     duration: normalizeDuration(media?.clipLength),
     focus: FOCUS_OPTIONS.some((o) => o.value === (jobSettings?.curation_focus || media?.clipTone))
       ? (jobSettings?.curation_focus || media?.clipTone)
@@ -511,7 +522,7 @@ export default function StudioClip({
   useEffect(() => {
     setPhaseOverrides((prev) => {
       const resolvedLang = jobSettings?.language || ((media?.clipLang && media.clipLang !== 'bilingual') ? media.clipLang : 'auto');
-      const resolvedClips = Math.max(4, Math.min(12, Number(jobSettings?.target_clips || media?.targetClips || targetClipCount || 6) || 6));
+      const resolvedClips = Math.max(1, Math.min(12, Number(jobSettings?.target_clips || media?.targetClips || targetClipCount || 6) || 6));
       const resolvedFocus = FOCUS_OPTIONS.some((o) => o.value === (jobSettings?.curation_focus || media?.clipTone))
         ? (jobSettings?.curation_focus || media?.clipTone)
         : 'hook';
@@ -1405,7 +1416,7 @@ export default function StudioClip({
                               </span>
                             )}
 
-                            {isBranchStage && (
+                            {isBranchStage && stageData.bottomSatellites.length > 0 && (
                               <div className="branch-wing-bottom">
                                 <div
                                   className="branch-satellite-group"
@@ -1761,7 +1772,9 @@ export default function StudioClip({
                             <option value="remaining">
                               {hasPartialCut ? remainingLabel : 'Remaining only (skip completed)'}
                             </option>
-                            <option value="all">All clips (Rebuild C1–C{targetClipCount})</option>
+                            <option value="all">
+                              {targetClipCount === 1 ? 'All clips (Rebuild C1)' : `All clips (Rebuild C1–C${targetClipCount})`}
+                            </option>
                             {Array.from({ length: Math.max(0, targetClipCount - 1) }, (_, idx) => idx + 2).map((n) => (
                               <option key={n} value={`from:${n}`}>Start from C{n} (keep C1–C{n - 1})</option>
                             ))}
@@ -1818,7 +1831,9 @@ export default function StudioClip({
                             <option value="remaining">
                               {hasPartialRem ? remainingLabel : 'Remaining only (skip completed)'}
                             </option>
-                            <option value="all">All clips (Re-render C1–C{targetClipCount})</option>
+                            <option value="all">
+                              {targetClipCount === 1 ? 'All clips (Re-render C1)' : `All clips (Re-render C1–C${targetClipCount})`}
+                            </option>
                             {Array.from({ length: Math.max(0, targetClipCount - 1) }, (_, idx) => idx + 2).map((n) => (
                               <option key={n} value={`from:${n}`}>Start from C{n} (keep C1–C{n - 1})</option>
                             ))}

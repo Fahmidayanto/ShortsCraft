@@ -16,5 +16,6 @@ export const motionCueSchema = z.object({
   personality: z.string().optional(),
   entrance: z.string().optional(),
   exit: z.string().optional(),
+  style: z.string().optional(),
   data: z.record(z.string(), z.any()).optional(),
 });

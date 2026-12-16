@@ -584,6 +584,57 @@ class CustomHtmlCueTests(unittest.TestCase):
         self.assertEqual([cue["id"] for cue in cues], ["good"])
 
 
+class IllustrationOnlyTests(unittest.TestCase):
+    """MOTION_ILLUSTRATION_ONLY keeps only illustrated custom_html cues."""
+
+    def test_illustration_only_drops_card_templates_and_keeps_custom_html(self):
+        card_templates = ("stat_compare", "checklist_steps", "cause_effect", "quote_callout")
+        cards = [
+            _cue(id=f"card_{t}", template=t, start_offset=8.0 + i * 10.0, duration=4.0)
+            for i, t in enumerate(card_templates)
+        ]
+        custom = _cue(
+            id="illus",
+            template="custom_html",
+            start_offset=8.0,
+            duration=4.0,
+            style="ink_motion",
+            data={"html": '<div class="illus-stage"><svg><path d="M0 0"/></svg></div>'},
+        )
+        with patch.dict(os.environ, {"MOTION_ILLUSTRATION_ONLY": "1"}):
+            out = agent_hook.sanitize_motion_cues(cards + [custom], 60.0)
+        self.assertEqual([c["id"] for c in out], ["illus"])
+        self.assertEqual(out[0]["style"], "ink_motion")
+
+    def test_illustration_only_accepts_true_and_yes(self):
+        for raw in ("true", "TRUE", "yes"):
+            with patch.dict(os.environ, {"MOTION_ILLUSTRATION_ONLY": raw}):
+                self.assertTrue(agent_hook.illustration_only_enabled())
+                self.assertEqual(agent_hook.sanitize_motion_cues([_cue()]), [])
+        with patch.dict(os.environ, {"MOTION_ILLUSTRATION_ONLY": "0"}):
+            self.assertFalse(agent_hook.illustration_only_enabled())
+            self.assertEqual(len(agent_hook.sanitize_motion_cues([_cue()])), 1)
+
+    def test_style_whitelist(self):
+        for style in ("ink_motion", "clay_motion", "origami"):
+            cues = agent_hook.sanitize_motion_cues([_cue(style=style)])
+            self.assertEqual(cues[0]["style"], style)
+
+        invalid = agent_hook.sanitize_motion_cues([_cue(style="neon_glass")])
+        self.assertNotIn("style", invalid[0])
+
+    def test_one_clip_locks_one_illustration_style(self):
+        cues = agent_hook.sanitize_motion_cues([
+            _cue(id="a", template="custom_html", start_offset=4.0, duration=4.0, style="ink_motion",
+                 data={"html": "<svg><path d='M0 0'/></svg>"}),
+            _cue(id="b", template="custom_html", start_offset=15.0, duration=4.0, style="origami",
+                 data={"html": "<svg><path d='M1 1'/></svg>"}),
+            _cue(id="c", template="custom_html", start_offset=26.0, duration=4.0,
+                 data={"html": "<svg><path d='M2 2'/></svg>"}),
+        ], 60.0)
+        self.assertEqual([c["style"] for c in cues], ["ink_motion", "ink_motion", "ink_motion"])
+
+
 class RenderPayloadTests(unittest.TestCase):
     """The render service only receives cues when motion graphics is enabled."""
 

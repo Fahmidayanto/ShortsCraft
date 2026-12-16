@@ -30,6 +30,9 @@ export type MotionTheme = "warm_light" | "clean_dark" | "light_grid" | "dark_gri
 /** One language of motion per clip: the personality sets the pacing. */
 export type MotionPersonality = "calm" | "firm" | "energetic";
 
+/** The three official illustration styles for custom_html scenes. */
+export type MotionStyle = "ink_motion" | "clay_motion" | "origami";
+
 /** How the cue enters the frame. */
 export type MotionEntrance = "rise" | "slide_left" | "slide_right" | "scale_pop" | "mask_wipe";
 
@@ -46,6 +49,7 @@ export interface MotionCue {
   personality?: MotionPersonality;
   entrance?: MotionEntrance;
   exit?: MotionExit;
+  style?: MotionStyle;
   data?: Record<string, unknown>;
 }
 
@@ -87,6 +91,8 @@ export const MOTION_EXITS: MotionExit[] = ["pull_back", "fade", "slide_out"];
 
 export const MOTION_DEFAULT_PERSONALITY: MotionPersonality = "firm";
 export const MOTION_DEFAULT_EXIT: MotionExit = "pull_back";
+
+export const MOTION_STYLES: MotionStyle[] = ["ink_motion", "clay_motion", "origami"];
 
 /**
  * Pacing per personality. One clip picks one personality, so every cue in it
@@ -289,6 +295,12 @@ export function customHtmlEnabled(): boolean {
   return (process.env.ALLOW_CUSTOM_MOTION_HTML ?? "").trim() === "1";
 }
 
+/** When on, only illustrated custom_html cues pass the gate. */
+export function illustrationOnlyEnabled(): boolean {
+  const value = (process.env.MOTION_ILLUSTRATION_ONLY ?? "").trim().toLowerCase();
+  return value === "1" || value === "true" || value === "yes";
+}
+
 export interface CustomCueValidation {
   ok: boolean;
   reason?: string;
@@ -349,6 +361,8 @@ export function sanitizeMotionCues(cues: unknown, clipDuration?: number): Motion
     const template = String(source.template ?? "");
     if (!MOTION_TEMPLATE_IDS.includes(template as MotionTemplateId)) continue;
 
+    if (illustrationOnlyEnabled() && template !== "custom_html") continue;
+
     // Custom markup only runs when the operator turned it on.
     if (template === "custom_html" && !customHtmlEnabled()) continue;
 
@@ -401,8 +415,20 @@ export function sanitizeMotionCues(cues: unknown, clipDuration?: number): Motion
       personality: personality as MotionPersonality,
       exit: exit as MotionExit,
       ...(entrance ? { entrance: entrance as MotionEntrance } : {}),
+      ...(normalizeMotionField(source.style, MOTION_STYLES)
+        ? { style: normalizeMotionField(source.style, MOTION_STYLES) as MotionStyle }
+        : {}),
       data: sanitizeCueData(source.data, template),
     });
+  }
+
+  // One clip keeps one illustration style: the first valid style wins and
+  // every custom_html cue in the clip inherits it.
+  const dominantStyle = accepted.find((cue) => cue.style)?.style;
+  if (dominantStyle) {
+    for (const cue of accepted) {
+      if (cue.template === "custom_html") cue.style = dominantStyle;
+    }
   }
 
   return diversifyMotionCues(accepted);
@@ -1856,6 +1882,8 @@ ${world}
 <script>
 var DURATION = ${duration};
 var tl = gsap.timeline({paused:true});
+tl.fromTo('.rig', {opacity:0, scale:1.05, filter:'blur(5px)'}, {opacity:1, scale:1, filter:'blur(0px)', duration:0.38, ease:'power3.out'}, 0);
+tl.to('.rig', {opacity:0, scale:0.96, duration:0.35, ease:'power2.in'}, ${Math.max(0.5, duration - 0.35)});
 ${js}
 tl.pause(0);
 window.OPENER = {

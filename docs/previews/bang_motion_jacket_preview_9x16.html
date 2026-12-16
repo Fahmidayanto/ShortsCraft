@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Preview 2 Ilustrasi Job 7c41efdc — Jaket &amp; Status / Kamu Siapa?</title>
+<style>
+@font-face{font-family:'Space Grotesk';font-style:normal;font-weight:500;font-display:block;
+  src:url('../../render-service/assets/fonts/SpaceGrotesk-500.woff2') format('woff2')}
+@font-face{font-family:'Space Grotesk';font-style:normal;font-weight:700;font-display:block;
+  src:url('../../render-service/assets/fonts/SpaceGrotesk-700.woff2') format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:500;font-display:block;
+  src:url('../../render-service/assets/fonts/JetBrainsMono-500.woff2') format('woff2')}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{
+  width:100%;height:100%;background:#0F1114;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;
+  font-family:'Space Grotesk',system-ui,sans-serif;
+}
+.frame-shell{
+  position:relative;width:1080px;height:1920px;
+  transform-origin:center center;
+  box-shadow:0 30px 90px rgba(0,0,0,.65);
+  overflow:hidden;background:#F4F1E8;
+}
+.world{
+  position:absolute;inset:0;background:#F4F1E8;
+  background-image:
+    linear-gradient(rgba(23,23,15,.065) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(23,23,15,.065) 1px, transparent 1px);
+  background-size:72px 72px;
+}
+.illus-stage{position:absolute;left:0;right:0;top:0;height:68%;overflow:hidden}
+.illus-cam{position:absolute;inset:0;transform-origin:50% 50%}
+
+.jl,.ul{font-family:'JetBrains Mono',monospace;font-size:28px;letter-spacing:.16em;fill:#6C6858}
+.jt{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:84px;letter-spacing:-.03em;fill:#17170F}
+.ut{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:86px;letter-spacing:-.03em;fill:#B24A2E}
+.jb{font-family:'JetBrains Mono',monospace;font-size:28px;font-weight:500;letter-spacing:.12em;fill:#F4F0E6}
+.uq{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:96px;fill:#F4F0E6}
+
+.sub-safe{
+  position:absolute;left:76px;right:76px;top:1380px;height:240px;
+  border:2px dashed rgba(23,23,15,.18);border-radius:18px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+  background:rgba(244,241,232,.6);
+}
+.sub-badge{font-family:'JetBrains Mono',monospace;font-size:22px;letter-spacing:.14em;color:#6C6858}
+.sub-text{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:50px;color:#17170F;text-align:center}
+.sub-text span{color:#B24A2E}
+
+.toolbar{
+  position:fixed;left:16px;right:16px;bottom:16px;z-index:99;
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  font-family:'JetBrains Mono',monospace;font-size:13px;
+}
+.toolbar button{
+  background:#1C1F23;color:#F4F1E8;border:1px solid rgba(255,255,255,.18);
+  border-radius:8px;padding:8px 14px;cursor:pointer;font:inherit;
+}
+.toolbar button.active{background:#B24A2E;border-color:#B24A2E}
+</style>
+</head>
+<body>
+<div class="frame-shell" id="shell">
+  <div class="world"></div>
+
+  <!-- CUE 1: JAKET & STATUS -->
+  <div class="illus-stage" id="stage1">
+    <div class="illus-cam" id="j1">
+      <svg viewBox="0 0 1080 1300" width="1080" height="1300">
+        <g id="jtxt">
+          <text x="110" y="165" class="jl">IDENTITAS KORPORAT</text>
+          <text x="110" y="248" class="jt">JAKET &amp; STATUS</text>
+        </g>
+        <g id="jwrap" transform="translate(540,700)">
+          <path id="jpath" d="M -110 -250 L -260 -150 L -320 110 L -210 135 L -175 -50 L -175 260 L 175 260 L 175 -50 L 210 135 L 320 110 L 260 -150 L 110 -250 L 50 -200 L 0 -170 L -50 -200 Z" fill="#EFEAE0" stroke="#17170F" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/>
+          <line id="jzip" x1="0" y1="-170" x2="0" y2="260" stroke="#17170F" stroke-width="6" stroke-dasharray="12 10"/>
+          <g id="jbadge" transform="translate(82,-65)">
+            <rect x="-56" y="-36" width="112" height="72" rx="12" fill="#B24A2E"/>
+            <text x="0" y="10" text-anchor="middle" class="jb">LOGO</text>
+          </g>
+          <path d="M -360 310 L 360 310" stroke="rgba(23,23,15,0.22)" stroke-width="4"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+
+  <!-- CUE 2: LEPAS JAKET -> KAMU SIAPA? -->
+  <div class="illus-stage" id="stage2" style="display:none">
+    <div class="illus-cam" id="u1">
+      <svg viewBox="0 0 1080 1300" width="1080" height="1300">
+        <g id="utxt">
+          <text x="110" y="165" class="ul">SAAT ATRIBUT DILEPAS</text>
+          <text x="110" y="248" class="ut">KAMU SIAPA?</text>
+        </g>
+        <g id="uperson" transform="translate(540,740)">
+          <circle cx="0" cy="-165" r="78" fill="#17170F"/>
+          <path d="M -150 180 C -150 -10, 150 -10, 150 180 Z" fill="#17170F"/>
+          <circle id="uqring" cx="0" cy="-165" r="115" fill="none" stroke="#B24A2E" stroke-width="5" stroke-dasharray="14 10"/>
+          <text id="uqmark" x="0" y="-138" text-anchor="middle" class="uq">?</text>
+        </g>
+        <g id="ujacket" transform="translate(540,740)">
+          <path d="M -100 -80 L -220 10 L -265 210 L -175 230 L -145 80 L -145 260 L 145 260 L 145 80 L 175 230 L 265 210 L 220 10 L 100 -80 Z" fill="#EFEAE0" stroke="#17170F" stroke-width="9" stroke-linejoin="round"/>
+          <rect x="35" y="10" width="84" height="50" rx="8" fill="#B24A2E"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+
+  <div class="sub-safe">
+    <div class="sub-badge">ZONA SUBTITLE AMAN (70%–84% · OPT11)</div>
+    <div class="sub-text" id="subText">"Karyawan itu bangga pakai <span>jaketnya</span>..."</div>
+  </div>
+</div>
+
+<div class="toolbar">
+  <button id="btn1" class="active">Cue 1: Jaket &amp; Status (4.5s)</button>
+  <button id="btn2">Cue 2: Lepas Jaket → Kamu Siapa? (4.8s)</button>
+  <button id="btnReplay">Replay</button>
+</div>
+
+<script src="../../render-service/node_modules/gsap/dist/gsap.min.js"></script>
+<script>
+(function () {
+  function fit() {
+    var s = Math.min((window.innerWidth - 24) / 1080, (window.innerHeight - 76) / 1920);
+    document.getElementById('shell').style.transform = 'scale(' + Math.max(0.15, s) + ')';
+  }
+  fit(); window.addEventListener('resize', fit);
+
+  var activeTl = null;
+  var activeCue = 1;
+
+  function playCue1() {
+    activeCue = 1;
+    if (activeTl) activeTl.kill();
+    document.getElementById('stage1').style.display = 'block';
+    document.getElementById('stage2').style.display = 'none';
+    document.getElementById('btn1').classList.add('active');
+    document.getElementById('btn2').classList.remove('active');
+    document.getElementById('subText').innerHTML = '"Karyawan itu bangga pakai <span>jaketnya</span>..."';
+
+    gsap.set(['#j1','#jtxt','#jzip','#jbadge'], { clearProps: 'all' });
+    var jp = document.getElementById('jpath');
+    var l = jp.getTotalLength();
+    jp.style.strokeDasharray = l; jp.style.strokeDashoffset = l;
+
+    var tl = gsap.timeline({ onComplete: function () { setTimeout(playCue2, 400); } });
+    tl.to(jp, { strokeDashoffset: 0, duration: 1.4, ease: 'power2.inOut' }, 0.15);
+    tl.from('#jtxt', { y: 24, opacity: 0, duration: 0.45, ease: 'power3.out' }, 0.1);
+    tl.from('#jzip', { scaleY: 0, transformOrigin: '50% 0%', duration: 0.55, ease: 'power2.out' }, 0.95);
+    tl.from('#jbadge', { scale: 0, rotation: -14, opacity: 0, transformOrigin: '50% 50%', duration: 0.45, ease: 'back.out(1.6)' }, 1.3);
+    tl.to('#j1', { scale: 1.04, y: -24, duration: 4.5, ease: 'none' }, 0);
+    activeTl = tl;
+  }
+
+  function playCue2() {
+    activeCue = 2;
+    if (activeTl) activeTl.kill();
+    document.getElementById('stage1').style.display = 'none';
+    document.getElementById('stage2').style.display = 'block';
+    document.getElementById('btn2').classList.add('active');
+    document.getElementById('btn1').classList.remove('active');
+    document.getElementById('subText').innerHTML = '"Kalau kamu tanpa jaketmu itu, <span>kamu siapa?</span>"';
+
+    gsap.set(['#u1','#utxt','#ujacket','#uqring','#uqmark'], { clearProps: 'all' });
+
+    var tl = gsap.timeline({ onComplete: function () { setTimeout(playCue1, 400); } });
+    tl.from('#utxt', { y: 24, opacity: 0, duration: 0.45, ease: 'power3.out' }, 0.1);
+    tl.to('#ujacket', { y: -340, x: 140, rotation: 14, opacity: 0, duration: 1.35, ease: 'power3.inOut' }, 0.55);
+    tl.from('#uqring', { scale: 0.6, opacity: 0, transformOrigin: '50% 50%', duration: 0.6, ease: 'back.out(1.4)' }, 1.45);
+    tl.to('#uqring', { rotation: 90, transformOrigin: '50% 50%', duration: 3.0, ease: 'none' }, 1.5);
+    tl.from('#uqmark', { scale: 0.3, opacity: 0, transformOrigin: '50% 50%', duration: 0.45, ease: 'back.out(1.6)' }, 1.6);
+    tl.to('#u1', { scale: 1.05, y: -20, duration: 4.8, ease: 'none' }, 0);
+    activeTl = tl;
+  }
+
+  document.getElementById('btn1').onclick = playCue1;
+  document.getElementById('btn2').onclick = playCue2;
+  document.getElementById('btnReplay').onclick = function () {
+    if (activeCue === 1) playCue1(); else playCue2();
+  };
+
+  playCue1();
+})();
+</script>
+</body>
+</html>
