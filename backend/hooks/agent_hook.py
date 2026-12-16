@@ -59,6 +59,11 @@ MOTION_MODES = ("cutaway", "overlay_card")
 MOTION_THEMES = ("warm_light", "clean_dark", "light_grid", "dark_grid")
 MOTION_DEFAULT_THEME = "clean_dark"
 MOTION_STYLES = ("ink_motion", "clay_motion", "origami")
+MOTION_STYLE_DEFAULT_SFX = {
+    "clay_motion": "clay_pop",
+    "ink_motion": "ink_scratch",
+    "origami": "paper_fold",
+}
 
 # How a cue moves in and out, and how hard it lands.
 MOTION_PERSONALITIES = ("calm", "firm", "energetic")
@@ -505,6 +510,13 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
         if entrance not in ENTRANCE_VARIANTS:
             entrance = ""
 
+        style = str(raw.get("style") or "").strip().lower()
+        if style not in MOTION_STYLES:
+            style = ""
+        sfx = str(raw.get("sfx") or "").strip()[:40]
+        if template == "custom_html" and not sfx:
+            sfx = MOTION_STYLE_DEFAULT_SFX.get(style, "")
+
         cue = {
             "id": str(raw.get("id") or f"cue_{len(accepted) + 1}"),
             "template": template,
@@ -518,9 +530,10 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
         }
         if entrance:
             cue["entrance"] = entrance
-        style = str(raw.get("style") or "").strip().lower()
-        if style in MOTION_STYLES:
+        if style:
             cue["style"] = style
+        if sfx:
+            cue["sfx"] = sfx
         anchor = str(raw.get("anchor_phrase") or "").strip()[:80]
         if anchor:
             cue["anchor_phrase"] = anchor

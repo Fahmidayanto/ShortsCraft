@@ -1131,6 +1131,33 @@ def inject_custom_scene_captions(
     return html + inject
 
 
+def merge_audio_tracks(base_wav: str, extra_wav: str, out_wav: str) -> bool:
+    """Mix an SFX track into an existing mastered WAV without clipping."""
+    if not base_wav or not extra_wav or not os.path.isfile(base_wav) or not os.path.isfile(extra_wav):
+        return False
+    tmp_out = out_wav + ".tmp.wav"
+    try:
+        proc = subprocess.run(
+            [
+                "ffmpeg", "-y", "-i", base_wav, "-i", extra_wav,
+                "-filter_complex", "[0:a][1:a]amix=inputs=2:duration=first:normalize=0[a]",
+                "-map", "[a]", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", tmp_out,
+            ],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120,
+        )
+        if proc.returncode != 0 or not os.path.isfile(tmp_out) or os.path.getsize(tmp_out) < 44:
+            return False
+        os.replace(tmp_out, out_wav)
+        return True
+    except Exception:
+        try:
+            if os.path.exists(tmp_out):
+                os.remove(tmp_out)
+        except Exception:
+            pass
+        return False
+
+
 def _run_cmd(job_id: str, cmd: List[str], cwd: str, env: Dict[str, str], timeout: int = 3600) -> Tuple[int, str]:
     proc = subprocess.Popen(
         cmd,
@@ -1326,13 +1353,39 @@ async def run_explainer_job(job_id: str, params: Dict[str, Any], state: Dict[str
 
         set_phase("audio", 54)
         mix_wav = os.path.join(out_dir, "mix.wav")
+        sfx_wav = os.path.join(out_dir, "sfx_track.wav")
+        smart_sfx_ok = False
         events = [
             {"t": round(float(s.get("start", 0.0)), 2), "sfx": "whoosh"}
             for s in timed_scenes[1:]
         ]
         events_path = os.path.join(out_dir, "events.json")
-        with open(events_path, "w", encoding="utf-8") as f:
-            json.dump(events, f)
+        try:
+            from services import sfx_engine
+            smart_enabled = sfx_engine.smart_sfx_enabled()
+        except Exception:
+            sfx_engine = None
+            smart_enabled = False
+        if smart_enabled and sfx_engine is not None:
+            try:
+                sfx_res = await asyncio.to_thread(
+                    sfx_engine.build_sfx_track, events, duration, sfx_wav
+                )
+                smart_sfx_ok = bool(sfx_res.get("ok") and sfx_res.get("path"))
+                log(
+                    f"[sfx] smart 3-tier track: placed {sfx_res.get('events_placed')}/"
+                    f"{sfx_res.get('events_requested')} tiers={sfx_res.get('tiers_used')}"
+                )
+            except Exception as exc:
+                smart_sfx_ok = False
+                log(f"[sfx] smart sfx skipped: {exc}")
+            # Anti-doubling: suppress mix_master's synthetic whoosh only when the
+            # smart 3-tier track actually resolved; otherwise keep the fallback.
+            with open(events_path, "w", encoding="utf-8") as f:
+                json.dump([] if smart_sfx_ok else events, f)
+        else:
+            with open(events_path, "w", encoding="utf-8") as f:
+                json.dump(events, f)
         bgm = (style.get("bgm") or "editorial_pulse") if params.get("bgm_enabled", True) else "none"
         mix_args = [
             sys.executable, os.path.join(engine, "core", "audio", "mix_master.py"),
@@ -1347,6 +1400,12 @@ async def run_explainer_job(job_id: str, params: Dict[str, Any], state: Dict[str
         if rc != 0 or not os.path.isfile(mix_wav):
             log("[audio] mix failed; rendering silent video")
             mix_wav = None
+        elif smart_sfx_ok:
+            merged = await asyncio.to_thread(merge_audio_tracks, mix_wav, sfx_wav, mix_wav)
+            if merged:
+                log(f"[sfx] merged {os.path.basename(sfx_wav)} into {os.path.basename(mix_wav)}")
+            else:
+                log("[sfx] failed to merge sfx track; keeping base mix")
         _check_cancel(job_id)
 
         set_phase("render", 55)

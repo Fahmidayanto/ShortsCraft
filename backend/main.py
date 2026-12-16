@@ -2752,6 +2752,22 @@ if __name__ == '__main__':
                     side_punch_ranges=_layouts.side_punch_zones(clip['layout_ranges']),
                     hook_config=hook_config,
                     motion_cues=synced_cues)
+                sfx_target = captioned or deliver_path
+                if synced_cues and sfx_target and os.path.isfile(sfx_target):
+                    try:
+                        from services import sfx_engine
+                        if sfx_engine.smart_sfx_enabled():
+                            sfx_events = [
+                                {
+                                    "t": max(0.0, float(c.get("start_offset", 0.0) or 0.0) - 0.08),
+                                    "sfx": c.get("sfx") or "whoosh",
+                                }
+                                for c in synced_cues if isinstance(c, dict)
+                            ]
+                            if sfx_events and sfx_engine.mix_sfx_into_video(sfx_target, sfx_events):
+                                print(f"   🔊 Smart SFX mixed into clip {i+1} ({len(sfx_events)} cue)")
+                    except Exception as _sfx_err:
+                        print(f"   ⚠️ Smart SFX skipped for clip {i+1}: {_sfx_err}", flush=True)
                 print(f"   ✅ Clip {i+1} ready: {clip_final_path}")
                 print(f"CLIP_READY {i} {os.path.basename(captioned or deliver_path)}")
                 return True
