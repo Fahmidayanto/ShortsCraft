@@ -504,7 +504,7 @@ def resolve_adaptive_gain_db(speech_mean_db: Optional[float] = None) -> float:
 
 
 def build_sfx_events_from_cues(cues: List[Dict[str, Any]], *, default_gain_db: Optional[float] = None) -> List[Dict[str, Any]]:
-    """Build entry (and optional soft cutaway exit) SFX events from motion cues."""
+    """Build entry, progressive story-beat, and optional soft cutaway exit SFX events."""
     exit_enabled = os.environ.get("SFX_EXIT_ENABLED", "0").strip().lower() in ("1", "true", "yes", "on")
     base_gain = default_gain_db if default_gain_db is not None else resolve_adaptive_gain_db()
     events: List[Dict[str, Any]] = []
@@ -514,14 +514,56 @@ def build_sfx_events_from_cues(cues: List[Dict[str, Any]], *, default_gain_db: O
         start = max(0.0, float(cue.get("start_offset", 0.0) or 0.0))
         duration = float(cue.get("duration", 0.0) or 0.0)
         style = str(cue.get("style") or "").strip().lower()
-        intent = str(cue.get("sfx") or STYLE_DEFAULT_SFX.get(style) or "whoosh").strip() or "whoosh"
+        raw_beats = cue.get("beats") if isinstance(cue.get("beats"), list) else []
+
+        entry_intent = str(cue.get("sfx") or STYLE_DEFAULT_SFX.get(style) or "whoosh").strip() or "whoosh"
+        first_beat_near_start = None
+        for beat in raw_beats:
+            if not isinstance(beat, dict):
+                continue
+            try:
+                off = float(beat.get("offset_sec"))
+            except (TypeError, ValueError):
+                continue
+            if 0.0 <= off <= 0.35 and str(beat.get("sfx") or "").strip():
+                first_beat_near_start = beat
+                entry_intent = str(beat.get("sfx")).strip()
+                break
+
         entry: Dict[str, Any] = {
             "t": round(max(0.0, start - 0.08), 3),
-            "sfx": intent,
+            "sfx": entry_intent,
         }
         if default_gain_db is not None:
             entry["gain_db"] = base_gain
         events.append(entry)
+
+        # Schedule per-beat SFX for progressive story beats (offset_sec > 0.35s)
+        for beat in raw_beats:
+            if not isinstance(beat, dict) or beat is first_beat_near_start:
+                continue
+            beat_sfx = str(beat.get("sfx") or "").strip()
+            if not beat_sfx:
+                continue
+            try:
+                off = float(beat.get("offset_sec"))
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(off) or off <= 0.35:
+                continue
+            if duration > 0 and off >= duration - 0.15:
+                continue
+            is_micro = str(beat.get("kind") or "").strip().lower() == "micro"
+            beat_ev: Dict[str, Any] = {
+                "t": round(max(0.0, start + off - 0.06), 3),
+                "sfx": beat_sfx,
+            }
+            if is_micro:
+                beat_ev["gain_db"] = round(base_gain - 2.5, 2)
+            elif default_gain_db is not None:
+                beat_ev["gain_db"] = base_gain
+            events.append(beat_ev)
+
         if exit_enabled and str(cue.get("mode") or "cutaway") == "cutaway" and duration >= 2.5:
             events.append({
                 "t": round(max(0.0, start + duration - 0.12), 3),

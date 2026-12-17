@@ -203,10 +203,16 @@ MOTION_CUE_PROMPT = (
     '   - "entrance": "rise", "slide_left", "slide_right", "scale_pop" or "mask_wipe"\n'
     '   - "exit": "pull_back", "fade" or "slide_out"\n'
     '   - "start_offset": seconds from the START of the clip, read from the timeline below\n'
-    '   - "duration": 3.0 to 5.0 seconds\n'
+    '   - "duration": 3.0 to 5.5s for single-card cues, or dynamic up to 18.0s when paired with '
+    '"end_anchor_phrase" + progressive "beats" matching a full spoken idea\n'
     '   - "anchor_phrase": 3-5 consecutive words copied VERBATIM from the sentence that actually '
     "describes the cue's visual topic (never a transition word or the previous topic; wrong: "
     "'Black Swan'; right: 'MSCI bikin kejutan')\n"
+    '   - "end_anchor_phrase": optional 3-5 verbatim words where the spoken idea ends so the cue '
+    "stays alive until the speaker finishes instead of cutting off early\n"
+    '   - "beats": optional list of progressive reveals [{id, anchor_phrase, sfx, kind}] ("beat" or '
+    '"micro") spaced <=2.8s apart so elements enter 1-by-1 with speech (zero visual spoiler, '
+    "zero dead air). In custom_html JS, anchor GSAP tweens with beatAt(id, fallbackSec).\n"
     '   - "icon", "emoji", "icons": optional. One "icon" id, one "emoji" character, or '
     'up to 6 "icons". Ids: money, chart_up, chart_down, warning, check, cross, brain, clock, '
     "person, people, target, bulb, lock, rocket, fire, heart, question, star, arrow_right, "

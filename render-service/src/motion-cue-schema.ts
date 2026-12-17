@@ -26,6 +26,18 @@ export const motionCueSchema = z.object({
   start_offset: z.number(),
   duration: z.number(),
   anchor_phrase: z.string().optional(),
+  end_anchor_phrase: z.string().optional(),
+  beats: z
+    .array(
+      z.object({
+        id: z.string(),
+        anchor_phrase: z.string().optional(),
+        offset_sec: z.number().optional(),
+        sfx: z.string().optional(),
+        kind: z.enum(["beat", "micro"]).optional(),
+      })
+    )
+    .optional(),
   theme: z.string().optional(),
   // The motion language of the cue: one pacing, one way in, one way out.
   personality: z.string().optional(),

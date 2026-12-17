@@ -434,6 +434,34 @@ class SfxTrackTests(unittest.TestCase):
             self.assertEqual(len(seen_clips), 2)
             self.assertNotEqual(seen_clips[0]["path"], seen_clips[1]["path"])
 
+    def test_opt19_multi_beat_sfx_scheduling_and_micro_attenuation(self):
+        with patch.dict(os.environ, {"SFX_EXIT_ENABLED": "0", "SFX_GAIN_DB": "-12"}):
+            evs = sfx_engine.build_sfx_events_from_cues([
+                {
+                    "start_offset": 13.2,
+                    "duration": 11.0,
+                    "mode": "cutaway",
+                    "style": "ink_motion",
+                    "sfx": "ink_scratch",
+                    "beats": [
+                        {"id": "b1", "offset_sec": 0.2, "sfx": "ink_scratch", "kind": "beat"},
+                        {"id": "b1b", "offset_sec": 1.8, "sfx": "ui_click", "kind": "micro"},
+                        {"id": "b2", "offset_sec": 5.54, "sfx": "paper_fold", "kind": "beat"},
+                        {"id": "b3", "offset_sec": 9.08, "sfx": "whoosh", "kind": "beat"},
+                        {"id": "b4", "offset_sec": 9.85, "sfx": "stamp_hit", "kind": "beat"},
+                    ],
+                }
+            ], default_gain_db=-12.0)
+        # Beat 0 at 0.2s merges with entry SFX (no doubling); 4 later beats schedule cleanly -> 5 total
+        self.assertEqual(
+            [e["sfx"] for e in evs],
+            ["ink_scratch", "ui_click", "paper_fold", "whoosh", "stamp_hit"],
+        )
+        self.assertAlmostEqual(evs[1]["t"], 13.2 + 1.8 - 0.06, places=2)
+        self.assertEqual(evs[1]["gain_db"], -14.5)
+        self.assertEqual(evs[2]["gain_db"], -12.0)
+        self.assertAlmostEqual(evs[3]["t"], 13.2 + 9.08 - 0.06, places=2)
+
 
 if __name__ == "__main__":
     unittest.main()

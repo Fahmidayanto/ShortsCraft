@@ -49,12 +49,22 @@ export type MotionEntrance = "rise" | "slide_left" | "slide_right" | "scale_pop"
 /** How the cue leaves the frame. */
 export type MotionExit = "pull_back" | "fade" | "slide_out";
 
+export interface MotionBeat {
+  id: string;
+  anchor_phrase?: string;
+  offset_sec?: number;
+  sfx?: string;
+  kind?: "beat" | "micro";
+}
+
 export interface MotionCue {
   id: string;
   template: MotionTemplateId;
   mode: MotionMode;
   start_offset: number;
   duration: number;
+  end_anchor_phrase?: string;
+  beats?: MotionBeat[];
   theme?: MotionTheme;
   personality?: MotionPersonality;
   entrance?: MotionEntrance;
@@ -232,6 +242,8 @@ function normalizeMotionField(raw: unknown, allowed: readonly string[]): string 
 
 export const MOTION_CUE_MIN_DURATION = 2.5;
 export const MOTION_CUE_MAX_DURATION = 5.5;
+export const MOTION_CUE_STORY_MAX_DURATION = 18.0;
+export const MOTION_BEAT_MAX_COUNT = 12;
 export const MOTION_CUE_MIN_START = 3.5;
 export const MOTION_CUE_MIN_GAP = 3.0;
 export const MOTION_CUE_MIN_GAP_OVERLAY = 1.5;
@@ -373,6 +385,41 @@ export function validateCustomCuePayload(data: unknown): CustomCueValidation {
   return { ok: true };
 }
 
+function sanitizeMotionBeats(raw: unknown): MotionBeat[] {
+  if (!Array.isArray(raw)) return [];
+  const out: MotionBeat[] = [];
+  const seen = new Set<string>();
+  for (let idx = 0; idx < raw.length && out.length < MOTION_BEAT_MAX_COUNT; idx++) {
+    const item = raw[idx];
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const rec = item as Record<string, unknown>;
+    let beatId = String(rec.id ?? `beat_${idx + 1}`)
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 32);
+    if (!beatId) beatId = `beat_${idx + 1}`;
+    if (seen.has(beatId)) beatId = `${beatId}_${idx + 1}`.slice(0, 32);
+    seen.add(beatId);
+
+    const beat: MotionBeat = { id: beatId };
+    const anchor = typeof rec.anchor_phrase === "string" ? rec.anchor_phrase.trim().slice(0, 80) : "";
+    if (anchor) beat.anchor_phrase = anchor;
+    if (rec.offset_sec !== undefined && rec.offset_sec !== null) {
+      const off = Number(rec.offset_sec);
+      if (isFinite(off) && off >= 0) {
+        beat.offset_sec = Math.round(Math.min(MOTION_CUE_STORY_MAX_DURATION, off) * 1000) / 1000;
+      }
+    }
+    const sfx = typeof rec.sfx === "string" ? rec.sfx.trim().slice(0, 40) : "";
+    if (sfx) beat.sfx = sfx;
+    const kind = typeof rec.kind === "string" ? rec.kind.trim().toLowerCase() : "";
+    if (kind === "beat" || kind === "micro") beat.kind = kind;
+    if (anchor || beat.offset_sec !== undefined) out.push(beat);
+  }
+  return out;
+}
+
 /**
  * Validates and clamps the cue list that reaches the renderer.
  * Guardrails: safe durations, no collision with the auto-hook at the head of
@@ -425,10 +472,14 @@ export function sanitizeMotionCues(cues: unknown, clipDuration?: number): Motion
 
     const durationRaw = Number(source.duration);
     if (!isFinite(durationRaw)) continue;
-    const duration = Math.min(
-      MOTION_CUE_MAX_DURATION,
-      Math.max(MOTION_CUE_MIN_DURATION, durationRaw)
-    );
+    const endAnchor =
+      typeof source.end_anchor_phrase === "string"
+        ? source.end_anchor_phrase.trim().slice(0, 80)
+        : "";
+    const beats = sanitizeMotionBeats(source.beats);
+    const isStoryCue = Boolean(endAnchor) || beats.length >= 2;
+    const maxDuration = isStoryCue ? MOTION_CUE_STORY_MAX_DURATION : MOTION_CUE_MAX_DURATION;
+    const duration = Math.min(maxDuration, Math.max(MOTION_CUE_MIN_DURATION, durationRaw));
 
     const startRaw = Number(source.start_offset);
     if (!isFinite(startRaw)) continue;
@@ -489,6 +540,8 @@ export function sanitizeMotionCues(cues: unknown, clipDuration?: number): Motion
       ...(source.spatial_anchor !== undefined ? { spatial_anchor: source.spatial_anchor } : {}),
       ...(typeof source.matte_path === "string" ? { matte_path: source.matte_path.slice(0, 500) } : {}),
       ...(source.hide_bottom_caption === true ? { hide_bottom_caption: true } : {}),
+      ...(endAnchor ? { end_anchor_phrase: endAnchor } : {}),
+      ...(beats.length ? { beats } : {}),
       data: sanitizeCueData(source.data, template),
     });
   }
@@ -1875,6 +1928,15 @@ export function buildBehindHeadHtml(
   );
   const kicker = escapeHtml(String(data.kicker ?? ""));
   const accent = sanitizeCssColor(data.accent, "#F4BC52");
+  const bhBeatsMap: Record<string, number> = {};
+  if (Array.isArray(cue.beats)) {
+    for (const beat of cue.beats) {
+      if (beat && typeof beat.id === "string" && typeof beat.offset_sec === "number" && isFinite(beat.offset_sec)) {
+        bhBeatsMap[beat.id] = Math.round(Math.max(0, Math.min(duration, beat.offset_sec)) * 1000) / 1000;
+      }
+    }
+  }
+  const safeBeatsJson = JSON.stringify(bhBeatsMap).replace(/</g, "\\u003c");
   const style = `${opts.fontCss ?? ""}
 ${BASE_CSS}
 ${anchorCss(cue)}
@@ -1891,6 +1953,11 @@ ${anchorCss(cue)}
 <script>${opts.gsapSource}</script>
 <script>
 var DURATION = ${duration};
+var BEATS = window.SC_BEATS = ${safeBeatsJson};
+function beatAt(id, fallback) {
+  return (typeof BEATS[id] === "number" && isFinite(BEATS[id])) ? BEATS[id] : (Number(fallback) || 0);
+}
+window.beatAt = beatAt;
 var tl = gsap.timeline({paused:true});
 tl.fromTo('.rig', {opacity:0, y:24, scale:0.96}, {opacity:1, y:0, scale:1, duration:0.35, ease:'back.out(1.4)'}, 0);
 tl.to('.rig', {opacity:0, y:-16, duration:0.3, ease:'power2.in'}, ${Math.max(0.5, duration - 0.32)});
@@ -2093,6 +2160,15 @@ export function buildCustomMotionHtml(
   const css = normalizeCustomMotionCss(String(data.css ?? ""));
   const js = normalizeCustomMotionJs(String(data.js ?? ""));
   const world = mode === "cutaway" ? '<div class="world"></div>' : "";
+  const beatsMap: Record<string, number> = {};
+  if (Array.isArray(cue.beats)) {
+    for (const beat of cue.beats) {
+      if (beat && typeof beat.id === "string" && typeof beat.offset_sec === "number" && isFinite(beat.offset_sec)) {
+        beatsMap[beat.id] = Math.round(Math.max(0, Math.min(duration, beat.offset_sec)) * 1000) / 1000;
+      }
+    }
+  }
+  const safeBeatsJson = JSON.stringify(beatsMap).replace(/</g, "\\u003c");
   const safeThreeSource = String(opts.threeSource ?? "").replace(/<\/script>/gi, "<\\/script>");
   const threeScript =
     cue.style === "three_3d" && opts.threeSource
@@ -2139,6 +2215,11 @@ ${world}
 ${threeScript}
 <script>
 var DURATION = ${duration};
+var BEATS = window.SC_BEATS = ${safeBeatsJson};
+function beatAt(id, fallback) {
+  return (typeof BEATS[id] === "number" && isFinite(BEATS[id])) ? BEATS[id] : (Number(fallback) || 0);
+}
+window.beatAt = beatAt;
 var tl = gsap.timeline({paused:true});
 window.gsap = window.gsap || gsap;
 tl.fromTo('.rig', {opacity:0, scale:1.05, filter:'blur(5px)'}, {opacity:1, scale:1, filter:'blur(0px)', duration:0.38, ease:'power3.out'}, 0);

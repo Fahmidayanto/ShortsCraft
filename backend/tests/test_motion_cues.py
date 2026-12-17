@@ -1969,6 +1969,82 @@ class Opt18AuditRegressionTests(unittest.TestCase):
             ])
             self.assertEqual(rejected, [], bad_js)
 
+    def test_opt19_story_beats_expand_duration_dynamically_and_warn_dead_air(self):
+        clip_start, clip_end = 564.30, 641.10
+        rel_words = [
+            ("if", 12.52), ("its", 13.04), ("too", 13.40), ("good", 13.88),
+            ("to", 13.98), ("be", 14.12), ("true", 14.24),
+            ("then", 14.72), ("it", 14.74), ("might", 15.60), ("be", 15.76),
+            ("too", 15.96), ("good", 16.24), ("to", 16.30), ("be", 16.42), ("true", 16.58),
+            ("jadi", 16.80), ("jangan", 17.48), ("sampai", 17.90), ("misalkan", 18.30),
+            ("dalam", 18.74), ("waktu", 19.26), ("setahun", 19.54),
+            ("kita", 20.16), ("bisa", 20.54), ("punya", 20.84),
+            ("sport", 22.28), ("car", 22.94), ("gitu", 25.16),
+        ]
+        transcript = {
+            "segments": [{
+                "start": clip_start,
+                "end": clip_end,
+                "text": " ".join(w for w, _ in rel_words),
+                "w": [[w, round(clip_start + rel, 2)] for w, rel in rel_words],
+            }]
+        }
+        dense_cue = {
+            "id": "story_dense",
+            "template": "custom_html",
+            "mode": "cutaway",
+            "start_offset": 13.0,
+            "duration": 4.2,
+            "style": "ink_motion",
+            "anchor_phrase": "too good to be true",
+            "end_anchor_phrase": "punya sport car",
+            "beats": [
+                {"id": "b1_hook", "anchor_phrase": "too good to be true", "sfx": "ink_scratch", "kind": "beat"},
+                {"id": "b1b_warn", "anchor_phrase": "then it might be", "sfx": "ui_click", "kind": "micro"},
+                {"id": "b1c_bridge", "anchor_phrase": "jangan sampai misalkan", "sfx": "ui_click", "kind": "micro"},
+                {"id": "b2_year", "anchor_phrase": "dalam waktu setahun", "sfx": "paper_fold", "kind": "beat"},
+                {"id": "b2b_lead", "anchor_phrase": "kita bisa punya", "sfx": "ui_click", "kind": "micro"},
+                {"id": "b3_car", "anchor_phrase": "sport car", "sfx": "whoosh", "kind": "beat"},
+            ],
+            "data": {"html": "<h1>TOO GOOD TO BE TRUE</h1><svg><text>1 THN SPORT CAR</text></svg>"},
+        }
+        buf_dense = io.StringIO()
+        with redirect_stdout(buf_dense):
+            snapped = agent_hook.snap_motion_cues_to_transcript([dense_cue], transcript, clip_start, clip_end)
+        self.assertEqual(len(snapped), 1)
+        # Duration dynamically expands past 5.5s to cover the spoken phrase until after 'sport car' (22.94s)
+        self.assertGreater(snapped[0]["duration"], 9.5)
+        self.assertLessEqual(snapped[0]["duration"], agent_hook.MOTION_CUE_STORY_MAX_DURATION)
+        beats = {b["id"]: b["offset_sec"] for b in snapped[0]["beats"]}
+        self.assertLess(beats["b1_hook"], beats["b1b_warn"])
+        self.assertLess(beats["b1b_warn"], beats["b2_year"])
+        self.assertLess(beats["b2_year"], beats["b3_car"])
+        self.assertNotIn("visual hold", buf_dense.getvalue())
+
+        # Sparse cue with a 5.3s dead-air gap triggers [motion-beats] cadence warning
+        sparse_cue = dict(dense_cue, id="story_sparse", beats=[
+            {"id": "b1_hook", "anchor_phrase": "too good to be true", "sfx": "ink_scratch"},
+            {"id": "b2_year", "anchor_phrase": "dalam waktu setahun", "sfx": "paper_fold"},
+            {"id": "b3_car", "anchor_phrase": "sport car", "sfx": "whoosh"},
+        ])
+        buf_sparse = io.StringIO()
+        with redirect_stdout(buf_sparse):
+            sparse_out = agent_hook.snap_motion_cues_to_transcript([sparse_cue], transcript, clip_start, clip_end)
+        self.assertEqual(len(sparse_out), 1)
+        self.assertIn("[motion-beats]", buf_sparse.getvalue())
+        self.assertIn("visual hold", buf_sparse.getvalue())
+
+    def test_opt19_prompt_and_watcher_reference_story_beat_instinct(self):
+        from hooks import watch_hook
+        from services import marketing_campaign
+
+        self.assertIn("end_anchor_phrase", marketing_campaign.MOTION_CUE_PROMPT)
+        self.assertIn("beatAt", marketing_campaign.MOTION_CUE_PROMPT)
+        self.assertIn(
+            ".agents/instincts/motion-story-beats-and-object-illustration.md",
+            watch_hook.ILLUSTRATION_SKILL_REFS,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

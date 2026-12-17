@@ -42,6 +42,7 @@ ILLUSTRATION_SKILL_REFS = (
     ".agents/skills/animation-principles/SKILL.md",
     ".agents/skills/chart-animation/SKILL.md",
     ".agents/rules/watcher-illustration-quality.md",
+    ".agents/instincts/motion-story-beats-and-object-illustration.md",
 )
 
 EXPLAINER_EXTRA_SKILL_REFS = (
@@ -67,11 +68,18 @@ def _print_illustration_skill_brief(is_explainer: bool = False) -> None:
             os.path.basename(os.path.dirname(ref)) for ref in EXPLAINER_EXTRA_SKILL_REFS
         )
         print(f"   Explainer Pack: {explainer_names}", flush=True)
-    print(f"   Quality Rule  : {ILLUSTRATION_SKILL_REFS[-1]}", flush=True)
+    print(f"   Quality Rule  : {ILLUSTRATION_SKILL_REFS[-2]}", flush=True)
+    print(f"   Story Instinct: {ILLUSTRATION_SKILL_REFS[-1]}", flush=True)
     print(
         "   Char Standard : Layered SVG character (hair/brows/eyes/hands/props) + J() rig; "
         "no plain circle+dot stickmen; Space Grotesk 700; 3-5 word topic anchor_phrase; "
         "no CDN; Three.js only via opt-in offline style=three_3d (offline GSAP 3 tl).",
+        flush=True,
+    )
+    print(
+        "   Story Beats   : NO visual spoilers (never dump all props at t=0); use end_anchor_phrase "
+        "+ beats[{id,anchor_phrase,sfx,kind}] + beatAt(id,fb) so duration follows speech (up to 18s); "
+        "max gap <=2.8s (add micro-beats); draw & animate real named objects/effects, not text boxes.",
         flush=True,
     )
     print(

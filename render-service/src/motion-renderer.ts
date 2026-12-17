@@ -283,73 +283,97 @@ async function renderSingleCue(
     const domQcOn = (process.env.MOTION_RENDER_DOM_QC ?? "1").trim().toLowerCase() !== "0";
     if (domQcOn) {
       try {
-        await page.evaluate((midTime) => {
-          (window as any).OPENER.seek(midTime);
-          return new Promise<void>((resolve) => {
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-          });
-        }, cue.duration * 0.5);
+        const isMultiBeat = (Array.isArray(cue.beats) && cue.beats.length >= 2) || cue.duration > 5.5;
+        const qcTimes = isMultiBeat
+          ? [cue.duration * 0.5, Math.max(0.5, cue.duration - 0.8)]
+          : [cue.duration * 0.5];
 
-        const qc = await page.evaluate(() => {
-          const rig = document.querySelector(".rig") as HTMLElement | null;
-          const rigRect = rig ? rig.getBoundingClientRect() : null;
-          const rigScaleX = rig && rig.offsetWidth > 0 && rigRect ? rigRect.width / rig.offsetWidth : 1;
-          const rigScaleY = rig && rig.offsetHeight > 0 && rigRect ? rigRect.height / rig.offsetHeight : 1;
-          const rigLeft = rig ? rig.offsetLeft : 0;
-          const rigTop = rig ? rig.offsetTop : 0;
+        let anyVisible = false;
+        let worstSw = 0;
+        let worstSh = 0;
+        let lastVw = STAGE_WIDTH;
+        let lastVh = STAGE_HEIGHT;
 
-          const rigEls = Array.from(document.querySelectorAll(".rig *")).filter(
-            (el) => !el.classList.contains("world")
-          );
-          const visibleEls = rigEls.filter((el) => {
-            const r = el.getBoundingClientRect();
-            const cs = window.getComputedStyle(el as Element);
-            return (
-              r.width > 1 &&
-              r.height > 1 &&
-              cs.display !== "none" &&
-              cs.visibility !== "hidden" &&
-              Number(cs.opacity || "1") > 0
+        for (const sampleTime of qcTimes) {
+          await page.evaluate((tSample) => {
+            (window as any).OPENER.seek(tSample);
+            return new Promise<void>((resolve) => {
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+            });
+          }, sampleTime);
+
+          const sample = await page.evaluate(() => {
+            const rig = document.querySelector(".rig") as HTMLElement | null;
+            const rigRect = rig ? rig.getBoundingClientRect() : null;
+            const rigScaleX = rig && rig.offsetWidth > 0 && rigRect ? rigRect.width / rig.offsetWidth : 1;
+            const rigScaleY = rig && rig.offsetHeight > 0 && rigRect ? rigRect.height / rig.offsetHeight : 1;
+            const rigLeft = rig ? rig.offsetLeft : 0;
+            const rigTop = rig ? rig.offsetTop : 0;
+
+            const rigEls = Array.from(document.querySelectorAll(".rig *")).filter(
+              (el) => !el.classList.contains("world")
             );
-          });
-          const visible = visibleEls.length > 0;
+            const visibleEls = rigEls.filter((el) => {
+              const r = el.getBoundingClientRect();
+              const cs = window.getComputedStyle(el as Element);
+              return (
+                r.width > 1 &&
+                r.height > 1 &&
+                cs.display !== "none" &&
+                cs.visibility !== "hidden" &&
+                Number(cs.opacity || "1") > 0
+              );
+            });
+            const visible = visibleEls.length > 0;
 
-          const isClippedByAncestor = (el: Element): boolean => {
-            let cur = el.parentElement;
-            while (cur && cur !== rig) {
-              const ov = window.getComputedStyle(cur).overflow;
-              if (ov === "hidden" || ov === "clip") return true;
-              cur = cur.parentElement;
+            const isClippedByAncestor = (el: Element): boolean => {
+              let cur = el.parentElement;
+              while (cur && cur !== rig) {
+                const ov = window.getComputedStyle(cur).overflow;
+                if (ov === "hidden" || ov === "clip") return true;
+                cur = cur.parentElement;
+              }
+              return false;
+            };
+
+            let maxRight = 0;
+            let maxBottom = 0;
+            for (const el of visibleEls) {
+              if (isClippedByAncestor(el)) continue;
+              const r = el.getBoundingClientRect();
+              const right = rigRect
+                ? rigLeft + (r.right - rigRect.left) / (rigScaleX || 1)
+                : r.right;
+              const bottom = rigRect
+                ? rigTop + (r.bottom - rigRect.top) / (rigScaleY || 1)
+                : r.bottom;
+              if (right > maxRight) maxRight = right;
+              if (bottom > maxBottom) maxBottom = bottom;
             }
-            return false;
-          };
 
-          let maxRight = 0;
-          let maxBottom = 0;
-          for (const el of visibleEls) {
-            if (isClippedByAncestor(el)) continue;
-            const r = el.getBoundingClientRect();
-            const right = rigRect
-              ? rigLeft + (r.right - rigRect.left) / (rigScaleX || 1)
-              : r.right;
-            const bottom = rigRect
-              ? rigTop + (r.bottom - rigRect.top) / (rigScaleY || 1)
-              : r.bottom;
-            if (right > maxRight) maxRight = right;
-            if (bottom > maxBottom) maxBottom = bottom;
-          }
+            return {
+              visible,
+              vw: window.innerWidth,
+              vh: window.innerHeight,
+              sw: Math.max(maxRight, 0),
+              sh: Math.max(maxBottom, 0),
+            };
+          });
+          if (sample.visible) anyVisible = true;
+          if (sample.sw > worstSw) worstSw = sample.sw;
+          if (sample.sh > worstSh) worstSh = sample.sh;
+          lastVw = sample.vw;
+          lastVh = sample.vh;
+        }
 
-          const sw = Math.max(maxRight, 0);
-          const sh = Math.max(maxBottom, 0);
-          return {
-            visible,
-            overflow: sw > window.innerWidth + 1 || sh > window.innerHeight + 1,
-            vw: window.innerWidth,
-            vh: window.innerHeight,
-            sw,
-            sh,
-          };
-        });
+        const qc = {
+          visible: anyVisible,
+          overflow: worstSw > lastVw + 1 || worstSh > lastVh + 1,
+          vw: lastVw,
+          vh: lastVh,
+          sw: worstSw,
+          sh: worstSh,
+        };
         if (domQcShouldSkip(qc)) {
           console.warn(`[motion-renderer] cue ${cue.id} DOM QC: no visible element, skipping cue`);
           if (custom) return null;

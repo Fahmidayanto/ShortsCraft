@@ -178,6 +178,9 @@ MOTION_CUSTOM_HTML_FORBIDDEN = (
 )
 MOTION_CUE_MIN_DURATION = 2.5
 MOTION_CUE_MAX_DURATION = 5.5
+MOTION_CUE_STORY_MAX_DURATION = 18.0
+MOTION_BEAT_MAX_COUNT = 12
+MOTION_BEAT_MAX_GAP = 3.0
 MOTION_CUE_MIN_START = 3.5
 MOTION_CUE_MIN_GAP = 3.0
 MOTION_CUE_MIN_GAP_OVERLAY = 1.5
@@ -254,6 +257,68 @@ def _motion_start(raw: Any) -> float:
     except (TypeError, ValueError):
         return 0.0
     return value if math.isfinite(value) else 0.0
+
+
+_BEAT_ID_RE = re.compile(r"[^a-zA-Z0-9_-]+")
+
+
+def _sanitize_motion_beats(raw_beats: Any) -> List[Dict[str, Any]]:
+    """Validate optional progressive story beats attached to a cue."""
+    if not isinstance(raw_beats, list):
+        return []
+    beats: List[Dict[str, Any]] = []
+    seen_ids: set = set()
+    for idx, item in enumerate(raw_beats):
+        if len(beats) >= MOTION_BEAT_MAX_COUNT:
+            break
+        if not isinstance(item, dict):
+            continue
+        raw_id = _BEAT_ID_RE.sub("_", str(item.get("id") or f"beat_{idx + 1}").strip()).strip("_")[:32]
+        beat_id = raw_id or f"beat_{idx + 1}"
+        if beat_id in seen_ids:
+            beat_id = f"{beat_id}_{idx + 1}"[:32]
+        seen_ids.add(beat_id)
+
+        beat: Dict[str, Any] = {"id": beat_id}
+        anchor = str(item.get("anchor_phrase") or "").strip()[:80]
+        if anchor:
+            beat["anchor_phrase"] = anchor
+        if item.get("offset_sec") is not None:
+            try:
+                off = float(item.get("offset_sec"))
+                if math.isfinite(off) and off >= 0.0:
+                    beat["offset_sec"] = round(min(MOTION_CUE_STORY_MAX_DURATION, off), 3)
+            except (TypeError, ValueError):
+                pass
+        sfx_val = str(item.get("sfx") or "").strip()[:40]
+        if sfx_val:
+            beat["sfx"] = sfx_val
+        kind_val = str(item.get("kind") or "").strip().lower()
+        if kind_val in ("beat", "micro"):
+            beat["kind"] = kind_val
+        if anchor or "offset_sec" in beat:
+            beats.append(beat)
+    return beats
+
+
+def _warn_beat_dead_air(cue_id: str, beats: List[Dict[str, Any]], duration: float) -> None:
+    """Flag dead-air gaps > MOTION_BEAT_MAX_GAP between consecutive beats on story cues."""
+    if duration <= MOTION_CUE_MAX_DURATION or len(beats) < 2:
+        return
+    timed = [b for b in beats if isinstance(b.get("offset_sec"), (int, float))]
+    if len(timed) < 2:
+        return
+    timed.sort(key=lambda b: float(b["offset_sec"]))
+    for idx in range(len(timed) - 1):
+        gap = float(timed[idx + 1]["offset_sec"]) - float(timed[idx]["offset_sec"])
+        if gap > MOTION_BEAT_MAX_GAP:
+            print(
+                f"⚠️ [motion-beats] {cue_id} has {gap:.2f}s visual hold between "
+                f"'{timed[idx]['id']}' and '{timed[idx + 1]['id']}' (>{MOTION_BEAT_MAX_GAP}s); "
+                "add a micro-beat or split cue to prevent dead air.",
+                flush=True,
+            )
+            break
 
 
 def _motion_lead_in(raw: Any) -> Optional[float]:
@@ -524,7 +589,12 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
             dropped.append(f"{cue_id}:invalid_timing")
             continue
 
-        duration = min(MOTION_CUE_MAX_DURATION, max(MOTION_CUE_MIN_DURATION, duration))
+        end_anchor = str(raw.get("end_anchor_phrase") or "").strip()[:80]
+        beats = _sanitize_motion_beats(raw.get("beats"))
+        is_story_cue = bool(end_anchor) or len(beats) >= 2
+        max_duration = MOTION_CUE_STORY_MAX_DURATION if is_story_cue else MOTION_CUE_MAX_DURATION
+
+        duration = min(max_duration, max(MOTION_CUE_MIN_DURATION, duration))
         mode_min_start = MOTION_MODE_MIN_START.get(mode, MOTION_CUE_MIN_START)
         start = max(mode_min_start, start)
 
@@ -627,6 +697,11 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
         anchor = str(raw.get("anchor_phrase") or "").strip()[:80]
         if anchor:
             cue["anchor_phrase"] = anchor
+        if end_anchor:
+            cue["end_anchor_phrase"] = end_anchor
+        if beats:
+            cue["beats"] = beats
+            _warn_beat_dead_air(cue["id"], beats, duration)
         lead_in = _motion_lead_in(raw.get("lead_in"))
         if lead_in is not None:
             cue["lead_in"] = lead_in
@@ -1077,6 +1152,7 @@ def _find_anchor_match(
     original_offset: float,
     clip_start: float,
     visual_tokens: Optional[List[str]] = None,
+    forward_window: int = 16,
 ) -> Dict[str, Any]:
     visual = list(visual_tokens or [])
 
@@ -1116,7 +1192,9 @@ def _find_anchor_match(
     if exact_positions:
         scored = []
         for index in exact_positions:
-            overlap, matched = _window_visual_overlap(tokens, index, len(needle), visual)
+            overlap, matched = _window_visual_overlap(
+                tokens, index, len(needle), visual, forward=forward_window
+            )
             candidate = haystack[index][1]
             distance = abs((candidate - clip_start) - original_offset)
             scored.append((overlap, -distance, candidate, matched))
@@ -1181,7 +1259,9 @@ def _find_anchor_match(
         cand_index = index + first_index
         candidate = haystack[cand_index][1]
         distance = abs((candidate - clip_start) - original_offset)
-        overlap, visual_matched = _window_visual_overlap(tokens, cand_index, len(needle), visual)
+        overlap, visual_matched = _window_visual_overlap(
+            tokens, cand_index, len(needle), visual, forward=forward_window
+        )
         key = (score, overlap, -distance)
         if best_fuzzy is None or key > (best_fuzzy[0], best_fuzzy[1], best_fuzzy[2]):
             best_fuzzy = (score, overlap, -distance, candidate, visual_matched)
@@ -1351,6 +1431,164 @@ def _resolve_elastic_non_overlapping_offset(
     return _clamp(preferred_offset), round(duration, 3)
 
 
+def _find_phrase_time_after(
+    tokens: List[str],
+    haystack: List[Tuple[str, float]],
+    phrase: str,
+    min_abs_time: float,
+    max_abs_time: float,
+) -> Optional[Tuple[float, float]]:
+    """Find (first_word_time, last_word_time) for ``phrase`` within [min_abs_time, max_abs_time].
+
+    Uses exact literal match -> stem/unit-equivalent match -> fuzzy subsequence match.
+    """
+    needle = [token for token in (_normalize_word(word) for word in str(phrase or "").split()) if token]
+    if not needle or not haystack:
+        return None
+
+    in_range = [
+        idx for idx, (_, t_val) in enumerate(haystack)
+        if min_abs_time <= t_val <= max_abs_time
+    ]
+    if not in_range:
+        return None
+    lo, hi = in_range[0], in_range[-1]
+
+    # 1. Literal contiguous match
+    for idx in range(lo, hi - len(needle) + 2):
+        if idx + len(needle) <= len(tokens) and tokens[idx:idx + len(needle)] == needle:
+            return haystack[idx][1], haystack[idx + len(needle) - 1][1]
+
+    # 2. Stem/unit-equivalent contiguous match ('modal 10 jt' <-> 'modalnya sepuluh juta')
+    for idx in range(lo, hi - len(needle) + 2):
+        if idx + len(needle) <= len(tokens) and all(
+            _token_pair_equivalent(tokens[idx + k], needle[k]) for k in range(len(needle))
+        ):
+            return haystack[idx][1], haystack[idx + len(needle) - 1][1]
+
+    if len(needle) < 2:
+        return None
+
+    # 3. Fuzzy subsequence within [lo, hi]
+    win = len(needle) + 2
+    best: Optional[Tuple[float, int, float, float]] = None
+    for idx in range(lo, max(lo + 1, hi - len(needle) + 2)):
+        chunk = tokens[idx:min(len(tokens), idx + win)]
+        m_cnt, first_off = _subsequence_match(chunk, needle)
+        last_off = first_off
+        if m_cnt < 2:
+            m_eq, f_eq, l_eq = 0, -1, -1
+            for off, tok in enumerate(chunk):
+                if m_eq < len(needle) and _token_pair_equivalent(tok, needle[m_eq]):
+                    if f_eq < 0:
+                        f_eq = off
+                    l_eq = off
+                    m_eq += 1
+            if m_eq > m_cnt:
+                m_cnt, first_off, last_off = m_eq, f_eq, l_eq
+        else:
+            # Find last matched token offset
+            rem = 0
+            for off, tok in enumerate(chunk):
+                if rem < len(needle) and tok == needle[rem]:
+                    last_off = off
+                    rem += 1
+        if m_cnt < 2 or first_off < 0:
+            continue
+        score = m_cnt / len(needle)
+        if score < 0.6:
+            continue
+        cand_start = haystack[idx + first_off][1]
+        cand_end = haystack[min(len(haystack) - 1, idx + max(first_off, last_off))][1]
+        key = (score, -idx)
+        if best is None or key > (best[0], best[1]):
+            best = (score, -idx, cand_start, cand_end)
+    if best is None:
+        return None
+    return best[2], best[3]
+
+
+def _resolve_story_beats_and_duration(
+    cue: Dict[str, Any],
+    start_offset: float,
+    cur_duration: float,
+    tokens: List[str],
+    haystack: List[Tuple[str, float]],
+    clip_start: float,
+    clip_end: float,
+    clip_duration: float,
+) -> Tuple[float, Optional[List[Dict[str, Any]]]]:
+    """Resolve word-synced relative offsets for ``beats`` and expand ``duration`` to ``end_anchor_phrase``."""
+    raw_beats = cue.get("beats")
+    end_anchor = str(cue.get("end_anchor_phrase") or "").strip()
+    if not raw_beats and not end_anchor:
+        return cur_duration, None
+
+    cue_abs_start = clip_start + start_offset
+    max_story_end_abs = min(
+        clip_end - MOTION_CUE_TAIL_GUARD,
+        cue_abs_start + MOTION_CUE_STORY_MAX_DURATION,
+    )
+    resolved_beats: Optional[List[Dict[str, Any]]] = None
+    max_beat_offset: Optional[float] = None
+    resolved_count = 0
+
+    if isinstance(raw_beats, list) and raw_beats:
+        resolved_beats = []
+        cursor_abs = cue_abs_start - 0.35
+        for item in raw_beats:
+            beat = dict(item)
+            b_anchor = str(beat.get("anchor_phrase") or "").strip()
+            if b_anchor:
+                found = _find_phrase_time_after(
+                    tokens, haystack, b_anchor, cursor_abs, max_story_end_abs
+                )
+                if found is not None:
+                    b_start, _ = found
+                    rel = round(max(0.0, b_start - cue_abs_start - 0.10), 3)
+                    beat["offset_sec"] = min(MOTION_CUE_STORY_MAX_DURATION, rel)
+                    cursor_abs = max(cursor_abs, b_start + 0.08)
+                    resolved_count += 1
+            if isinstance(beat.get("offset_sec"), (int, float)):
+                off_val = float(beat["offset_sec"])
+                if max_beat_offset is None or off_val > max_beat_offset:
+                    max_beat_offset = off_val
+            resolved_beats.append(beat)
+
+    target_dur = cur_duration
+    is_story_cue = bool(end_anchor) or (resolved_beats is not None and len(resolved_beats) >= 2)
+    if is_story_cue:
+        candidates = [cur_duration]
+        if end_anchor:
+            end_found = _find_phrase_time_after(
+                tokens, haystack, end_anchor, cue_abs_start + 0.8, max_story_end_abs
+            )
+            if end_found is not None:
+                _, end_last_word = end_found
+                candidates.append(round((end_last_word - cue_abs_start) + 1.15, 3))
+        if max_beat_offset is not None:
+            candidates.append(round(max_beat_offset + 1.65, 3))
+
+        available = (
+            max(MOTION_CUE_MIN_DURATION, clip_duration - start_offset - MOTION_CUE_TAIL_GUARD)
+            if clip_duration > 0
+            else MOTION_CUE_STORY_MAX_DURATION
+        )
+        upper = min(MOTION_CUE_STORY_MAX_DURATION, available)
+        target_dur = round(min(upper, max(MOTION_CUE_MIN_DURATION, max(candidates))), 3)
+
+    if resolved_beats:
+        if resolved_count > 0 or abs(target_dur - cur_duration) >= 0.05:
+            print(
+                f"🎬 [motion-beats] {cue.get('id')} synced {resolved_count}/{len(resolved_beats)} beat(s), "
+                f"duration {cur_duration}s -> {target_dur}s",
+                flush=True,
+            )
+        _warn_beat_dead_air(str(cue.get("id") or "cue"), resolved_beats, target_dur)
+
+    return target_dur, resolved_beats
+
+
 def snap_motion_cues_to_transcript(
     cues: Any,
     transcript: Optional[Dict[str, Any]],
@@ -1363,6 +1601,8 @@ def snap_motion_cues_to_transcript(
     A missed anchor keeps the curated offset, so a cue is never lost because
     the phrase was not found. Re-anchoring and snapping are collision-aware so
     moving one cue never needlessly causes ``sanitize_motion_cues`` to drop it.
+    Multi-beat story cues also resolve per-beat ``offset_sec`` and speech-driven
+    ``duration`` directly from transcript word timestamps.
     """
     if not isinstance(cues, list) or not cues:
         return []
@@ -1388,17 +1628,38 @@ def snap_motion_cues_to_transcript(
     for cue in cleaned:
         anchor = str(cue.get("anchor_phrase") or "").strip()
         needle = [token for token in (_normalize_word(word) for word in anchor.split()) if token]
-        if not anchor or not needle:
-            updated.append(cue)
-            continue
-
         old_offset = float(cue.get("start_offset") or 0.0)
         mode = str(cue.get("mode") or "cutaway")
         duration = float(cue.get("duration") or MOTION_CUE_MIN_DURATION)
         mode_min = MOTION_MODE_MIN_START.get(mode, MOTION_CUE_MIN_START)
+
+        if not anchor or not needle:
+            resolved_same, resolved_dur = _resolve_elastic_non_overlapping_offset(
+                old_offset, [], duration, mode, updated, clip_duration
+            )
+            snapped = dict(cue)
+            snapped["start_offset"] = resolved_same
+            final_dur, resolved_beats = _resolve_story_beats_and_duration(
+                snapped, resolved_same, resolved_dur, tokens, haystack, clip_start, clip_end, clip_duration
+            )
+            snapped["duration"] = final_dur
+            if resolved_beats is not None:
+                snapped["beats"] = resolved_beats
+            updated.append(snapped)
+            continue
+
         visual_tokens = _extract_cue_visual_tokens(cue)
+        is_story = bool(cue.get("end_anchor_phrase")) or (
+            isinstance(cue.get("beats"), list) and len(cue["beats"]) >= 2
+        )
         match = _find_anchor_match(
-            tokens, haystack, needle, old_offset, clip_start, visual_tokens=visual_tokens
+            tokens,
+            haystack,
+            needle,
+            old_offset,
+            clip_start,
+            visual_tokens=visual_tokens,
+            forward_window=44 if is_story else 16,
         )
         match_start = match.get("start")
         if match_start is None:
@@ -1407,7 +1668,12 @@ def snap_motion_cues_to_transcript(
             )
             snapped = dict(cue)
             snapped["start_offset"] = resolved_same
-            snapped["duration"] = resolved_dur
+            final_dur, resolved_beats = _resolve_story_beats_and_duration(
+                snapped, resolved_same, resolved_dur, tokens, haystack, clip_start, clip_end, clip_duration
+            )
+            snapped["duration"] = final_dur
+            if resolved_beats is not None:
+                snapped["beats"] = resolved_beats
             updated.append(snapped)
             continue
 
@@ -1452,7 +1718,12 @@ def snap_motion_cues_to_transcript(
             )
         snapped = dict(cue)
         snapped["start_offset"] = new_offset
-        snapped["duration"] = new_duration
+        final_dur, resolved_beats = _resolve_story_beats_and_duration(
+            snapped, new_offset, new_duration, tokens, haystack, clip_start, clip_end, clip_duration
+        )
+        snapped["duration"] = final_dur
+        if resolved_beats is not None:
+            snapped["beats"] = resolved_beats
         updated.append(snapped)
 
     return sanitize_motion_cues(updated, clip_duration=clip_duration)

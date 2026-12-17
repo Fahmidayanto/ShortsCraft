@@ -1411,3 +1411,50 @@ test("combo mode allows behind_head and overlay_card cues to overlap", () => {
     else process.env.MOTION_ENABLE_BEHIND_HEAD = prevBehind;
   }
 });
+
+test("OPT19: story cues with beats/end_anchor_phrase exceed 5.5s cap and inject window.SC_BEATS + beatAt", () => {
+  const prevCustom = process.env.ALLOW_CUSTOM_MOTION_HTML;
+  try {
+    process.env.ALLOW_CUSTOM_MOTION_HTML = "1";
+    const storyCue = {
+      id: "story_1",
+      template: "custom_html" as const,
+      mode: "cutaway" as const,
+      start_offset: 13.2,
+      duration: 11.0,
+      style: "ink_motion" as const,
+      end_anchor_phrase: "punya sport car",
+      beats: [
+        { id: "b1_hook", offset_sec: 0.2, sfx: "ink_scratch", kind: "beat" as const },
+        { id: "b2_year", offset_sec: 5.54, sfx: "paper_fold", kind: "beat" as const },
+        { id: "b3_car", offset_sec: 9.08, sfx: "whoosh", kind: "beat" as const },
+      ],
+      data: {
+        html: '<div class="sc"><svg><g id="car"></g></svg></div>',
+        js: "tl.to('#car', {opacity:1, duration:0.6}, beatAt('b3_car', 8.0));",
+      },
+    };
+
+    const parsed = motionCueSchema.parse(storyCue);
+    assert.equal(parsed.end_anchor_phrase, "punya sport car");
+    assert.equal(parsed.beats?.length, 3);
+
+    const sanitized = sanitizeMotionCues([storyCue], 60);
+    assert.equal(sanitized.length, 1);
+    assert.equal(sanitized[0].duration, 11.0);
+    assert.equal(sanitized[0].beats?.length, 3);
+
+    const html = buildCustomMotionHtml(sanitized[0], { gsapSource: GSAP_STUB });
+    assert.ok(html.includes("window.SC_BEATS"));
+    assert.ok(html.includes('"b3_car":9.08'));
+    assert.ok(html.includes("function beatAt(id, fallback)"));
+    assert.ok(html.includes("window.beatAt = beatAt;"));
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    for (const source of scripts) {
+      assert.doesNotThrow(() => new Function(source));
+    }
+  } finally {
+    if (prevCustom === undefined) delete process.env.ALLOW_CUSTOM_MOTION_HTML;
+    else process.env.ALLOW_CUSTOM_MOTION_HTML = prevCustom;
+  }
+});
