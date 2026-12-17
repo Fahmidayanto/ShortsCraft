@@ -165,7 +165,7 @@ MOTION_CUSTOM_HTML_FORBIDDEN = (
     "sessionstorage",
     "indexeddb",
     "postmessage",
-    "window.open",
+    "window.open(",
     "location.href",
     "location.assign",
     "location.replace",
@@ -379,6 +379,12 @@ def _motion_data(raw: Any, template: str = "") -> Dict[str, Any]:
     return data
 
 
+_CUSTOM_HTML_FORBIDDEN_RE = re.compile(
+    r"\b(?:window\s*\.\s*open|fetch|eval|settimeout|setinterval)\s*\(",
+    re.IGNORECASE,
+)
+
+
 def _custom_html_is_safe(data: Dict[str, Any]) -> bool:
     """A custom cue may not reach the network or break the deterministic seek.
 
@@ -386,7 +392,9 @@ def _custom_html_is_safe(data: Dict[str, Any]) -> bool:
     payload that slips past here is still refused before it is executed.
     """
     blob = " ".join(str(data.get(key, "")) for key in ("html", "css", "js")).lower()
-    return not any(pattern in blob for pattern in MOTION_CUSTOM_HTML_FORBIDDEN)
+    if any(pattern in blob for pattern in MOTION_CUSTOM_HTML_FORBIDDEN):
+        return False
+    return _CUSTOM_HTML_FORBIDDEN_RE.search(blob) is None
 
 
 def _warn_mode_runs(cues: List[Dict[str, Any]]) -> None:
@@ -687,14 +695,18 @@ def _transcript_words(transcript: Any, clip_start: float, clip_end: float) -> Li
         if seg_end < window_start or seg_start > window_end:
             continue
 
-        raw_words = segment.get("words")
+        raw_words = segment.get("words") or segment.get("w")
         if isinstance(raw_words, list) and raw_words:
             for item in raw_words:
-                if not isinstance(item, dict):
+                if isinstance(item, dict):
+                    token = item.get("word") or item.get("text")
+                    raw_start = item.get("start")
+                elif isinstance(item, (list, tuple)) and len(item) >= 2:
+                    token, raw_start = item[0], item[1]
+                else:
                     continue
-                token = item.get("word") or item.get("text")
                 try:
-                    word_start = float(item.get("start"))
+                    word_start = float(raw_start)
                 except (TypeError, ValueError):
                     continue
                 if word_start < window_start or word_start > window_end:
@@ -739,19 +751,216 @@ _VISUAL_STOPWORDS = {
     "tidak", "bukan", "dengan", "untuk", "pada", "dalam", "oleh", "sebagai", "jadi",
 }
 
+_UNIT_CANONICAL_ALIASES = {
+    "jt": "juta",
+    "jutaan": "juta",
+    "sejuta": "juta",
+    "rb": "ribu",
+    "ribuan": "ribu",
+    "seribu": "ribu",
+    "milyar": "miliar",
+    "miliaran": "miliar",
+    "milyaran": "miliar",
+    "semiliar": "miliar",
+    "semilyar": "miliar",
+    "trilyun": "triliun",
+    "triliunan": "triliun",
+    "thn": "tahun",
+    "th": "tahun",
+    "yr": "tahun",
+    "yrs": "tahun",
+    "tahunan": "tahun",
+    "setahun": "tahun",
+    "bln": "bulan",
+    "bulanan": "bulan",
+    "sebulan": "bulan",
+    "pct": "persen",
+    "percent": "persen",
+    "percentage": "persen",
+    "%": "persen",
+    "sepuluh": "10",
+    "sebelas": "11",
+    "seratus": "100",
+}
+
+_SPOKEN_DIGITS = {
+    "satu": 1,
+    "dua": 2,
+    "tiga": 3,
+    "empat": 4,
+    "lima": 5,
+    "enam": 6,
+    "tujuh": 7,
+    "delapan": 8,
+    "sembilan": 9,
+}
+
+_COMPACT_NUM_UNIT_RE = re.compile(r"^(\d+)([a-z%]+)$", re.IGNORECASE)
+
+
+def _expand_spoken_number_compounds(raw_words: List[str]) -> List[str]:
+    """Derive multi-digit numbers from Indonesian spoken compounds ('dua puluh lima' -> '25', 'dua ratus' -> '200')."""
+    normed = [_normalize_word(w) for w in raw_words]
+    derived: List[str] = []
+    idx = 0
+    n = len(normed)
+    while idx < n:
+        w = normed[idx]
+        d1 = _SPOKEN_DIGITS.get(w)
+        if d1 is not None and idx + 1 < n:
+            nxt = normed[idx + 1]
+            if nxt == "belas":
+                derived.append(str(10 + d1))
+                idx += 2
+                continue
+            if nxt == "puluh":
+                val = d1 * 10
+                step = 2
+                if idx + 2 < n and normed[idx + 2] in _SPOKEN_DIGITS:
+                    val += _SPOKEN_DIGITS[normed[idx + 2]]
+                    step = 3
+                derived.append(str(val))
+                idx += step
+                continue
+            if nxt == "ratus":
+                val = d1 * 100
+                step = 2
+                if idx + 3 < n and normed[idx + 2] in _SPOKEN_DIGITS and normed[idx + 3] == "puluh":
+                    val += _SPOKEN_DIGITS[normed[idx + 2]] * 10
+                    step = 4
+                derived.append(str(val))
+                idx += step
+                continue
+        idx += 1
+    return derived
+
+
+def _canonical_semantic_forms(raw_token: str) -> List[str]:
+    """Normalize a word/number/unit into canonical semantic tokens (ID + EN morphology & units).
+
+    Handles inflections ('modalnya' -> 'modal', 'kesiapan' -> 'siap', 'diinvestasikan' -> 'investasi'),
+    compact numeric units ('10jt' -> ['10', 'juta'], '1m' -> ['miliar'], '20%' -> ['20', 'persen']),
+    spoken numbers ('sepuluh' -> ['10'], 'seratus' -> ['100']),
+    and standalone financial unit abbreviations ('jt' -> 'juta', 'rb' -> 'ribu', 'thn' -> 'tahun').
+    """
+    t = _normalize_word(raw_token)
+    if not t:
+        return []
+    m_num_unit = _COMPACT_NUM_UNIT_RE.match(t)
+    if m_num_unit:
+        num_part, unit_part = m_num_unit.group(1), m_num_unit.group(2).lower()
+        out: List[str] = []
+        if len(num_part) >= 2:
+            out.append(num_part)
+        if unit_part == "m":
+            out.append("miliar")
+        elif unit_part == "t":
+            out.append("triliun")
+        elif unit_part == "k":
+            out.append("ribu")
+        elif unit_part in _UNIT_CANONICAL_ALIASES:
+            out.append(_UNIT_CANONICAL_ALIASES[unit_part])
+        elif len(unit_part) >= 3 and unit_part not in _VISUAL_STOPWORDS:
+            out.append(unit_part)
+        return out
+
+    if t in _UNIT_CANONICAL_ALIASES:
+        return [_UNIT_CANONICAL_ALIASES[t]]
+
+    if t.isdigit():
+        # Preserve multi-digit numbers (10, 20, 30, 100, 400, 2026); skip 1-digit list bullets (1, 2, 3)
+        return [t] if len(t) >= 2 else []
+
+    if t in _VISUAL_STOPWORDS:
+        return []
+
+    stem = t
+    # Strip Indonesian enclitics (-nya, -lah, -kah, -pun) while preserving >= 4-char root
+    for suf in ("nya", "lah", "kah", "pun"):
+        if stem.endswith(suf) and len(stem) - len(suf) >= 4:
+            stem = stem[: -len(suf)]
+            break
+    # Indonesian nominal circumfix ke-...-an ('kesiapan' -> 'siap', 'kekayaan' -> 'kaya', 'kenaikan' -> 'naik')
+    if stem.startswith("ke") and stem.endswith("an") and len(stem) - 4 >= 4:
+        stem = stem[2:-2]
+    # Indonesian passive/transitive circumfix di-...-kan / -kan ('diinvestasikan' -> 'investasi', 'besarkan' -> 'besar')
+    elif stem.startswith("di") and stem.endswith("kan") and len(stem) - 5 >= 4:
+        stem = stem[2:-3]
+    elif stem.endswith("kan") and len(stem) - 3 >= 5:
+        stem = stem[:-3]
+    # Colloquial Indonesian transitive '-in' ('turunin' -> 'turun', 'naikin' -> 'naik')
+    elif stem.endswith("in") and len(stem) - 2 >= 4 and stem not in ("disiplin", "mungkin", "kemarin", "bikin"):
+        stem = stem[:-2]
+    # Basic English plural '-s' on >= 5-char words ('skills' -> 'skill', 'returns' -> 'return')
+    elif stem.endswith("s") and not stem.endswith("ss") and len(stem) >= 5:
+        stem = stem[:-1]
+
+    if stem in _UNIT_CANONICAL_ALIASES:
+        stem = _UNIT_CANONICAL_ALIASES[stem]
+    if stem.isdigit():
+        return [stem] if len(stem) >= 2 else []
+    if len(stem) < 3 or stem in _VISUAL_STOPWORDS:
+        return []
+    return [stem]
+
 
 def _visual_tokens_from_text(raw: Any) -> List[str]:
     text = html_lib.unescape(str(raw or ""))
     text = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", text, flags=re.IGNORECASE | re.DOTALL)
     text = re.sub(r"<[^>]+>", " ", text)
+    # Normalize spaced magnitude patterns such as "1 M" / "10 JT" / "1 T" before tokenizing
+    text = re.sub(r"\b(\d+)\s+(m|t|jt|rb|k|%)\b", r"\1\2", text, flags=re.IGNORECASE)
+    raw_words = re.findall(r"[A-Za-z0-9%]+", text)
     tokens: List[str] = []
-    for word in re.findall(r"[A-Za-z0-9]+", text):
-        token = _normalize_word(word)
-        if len(token) < 3 or token.isdigit() or token in _VISUAL_STOPWORDS:
-            continue
-        if token not in tokens:
-            tokens.append(token)
+    for word in raw_words:
+        for form in _canonical_semantic_forms(word):
+            if form not in tokens:
+                tokens.append(form)
+    for num_str in _expand_spoken_number_compounds(raw_words):
+        if num_str not in tokens:
+            tokens.append(num_str)
     return tokens
+
+
+def _canonical_window_set(raw_tokens: List[str]) -> set:
+    forms: set = set()
+    # Also detect adjacent number + unit pairs in transcript ('1' + 'm', '10' + 'jt')
+    for idx, tok in enumerate(raw_tokens):
+        forms.add(tok)
+        for c in _canonical_semantic_forms(tok):
+            forms.add(c)
+        if tok.isdigit() and idx + 1 < len(raw_tokens):
+            nxt = raw_tokens[idx + 1]
+            if nxt in ("m", "t", "jt", "rb", "k", "%"):
+                for c in _canonical_semantic_forms(tok + nxt):
+                    forms.add(c)
+    for num_str in _expand_spoken_number_compounds(raw_tokens):
+        forms.add(num_str)
+    return forms
+
+
+def _tokens_semantically_match(v_tok: str, window_forms: set) -> bool:
+    if v_tok in window_forms:
+        return True
+    if not v_tok.isdigit() and len(v_tok) >= 5:
+        for w_tok in window_forms:
+            if not w_tok.isdigit() and len(w_tok) >= 5 and (w_tok.startswith(v_tok) or v_tok.startswith(w_tok)):
+                return True
+    return False
+
+
+def _token_pair_equivalent(tok_a: str, tok_b: str) -> bool:
+    if tok_a == tok_b:
+        return True
+    forms_a = set(_canonical_semantic_forms(tok_a))
+    forms_b = set(_canonical_semantic_forms(tok_b))
+    if forms_a and forms_b:
+        if forms_a & forms_b:
+            return True
+        for fa in forms_a:
+            if _tokens_semantically_match(fa, forms_b):
+                return True
+    return False
 
 
 def _extract_cue_visual_tokens(cue: Any) -> List[str]:
@@ -789,9 +998,61 @@ def _window_visual_overlap(
         return 0, []
     lo = max(0, anchor_index - back)
     hi = min(len(tokens), anchor_index + needle_len + forward)
-    window = set(tokens[lo:hi])
-    matched = [token for token in visual_tokens if token in window]
+    window_forms = _canonical_window_set(tokens[lo:hi])
+    matched = [token for token in visual_tokens if _tokens_semantically_match(token, window_forms)]
     return len(matched), matched
+
+
+def _find_strong_visual_matches(
+    tokens: List[str],
+    haystack: List[Tuple[str, float]],
+    visual_tokens: List[str],
+    clip_start: float,
+    original_offset: float,
+    window: int = 12,
+    min_separation_sec: float = 3.5,
+) -> List[Tuple[float, List[str]]]:
+    """Ranked non-overlapping transcript timestamps carrying >= 2 visual keywords."""
+    if len(visual_tokens) < 2:
+        return []
+    raw_hits: List[Tuple[int, float, int, float, List[str]]] = []
+    for start in range(0, max(0, len(tokens) - 1)):
+        chunk = tokens[start:start + window]
+        matched: List[str] = []
+        first_offset: Optional[int] = None
+        for offset, token in enumerate(chunk):
+            tok_forms = _canonical_window_set(chunk[offset:offset + 3])
+            tok_only = _canonical_window_set([token])
+            hit = next(
+                (
+                    vt for vt in visual_tokens
+                    if _tokens_semantically_match(vt, tok_only)
+                    or (vt.isdigit() and vt in tok_forms)
+                ),
+                None,
+            )
+            if hit is not None:
+                if first_offset is None:
+                    first_offset = offset
+                if hit not in matched:
+                    matched.append(hit)
+        if len(matched) < 2 or first_offset is None:
+            continue
+        first_index = start + first_offset
+        candidate_time = haystack[first_index][1]
+        distance = abs((candidate_time - clip_start) - original_offset)
+        raw_hits.append((-len(matched), distance, first_index, candidate_time, matched))
+
+    if not raw_hits:
+        return []
+    raw_hits.sort(key=lambda item: item[:3])
+    distinct: List[Tuple[float, List[str]]] = []
+    for _, _, _, cand_time, matched in raw_hits:
+        if all(abs(cand_time - prev_t) >= min_separation_sec for prev_t, _ in distinct):
+            distinct.append((cand_time, matched))
+            if len(distinct) >= 4:
+                break
+    return distinct
 
 
 def _find_strong_visual_match(
@@ -803,31 +1064,10 @@ def _find_strong_visual_match(
     window: int = 12,
 ) -> Optional[Tuple[float, List[str]]]:
     """First token of the tightest transcript window carrying >= 2 visual keywords."""
-    if len(visual_tokens) < 2:
-        return None
-    visual_set = set(visual_tokens)
-    best: Optional[Tuple[int, float, int, float, List[str]]] = None
-    for start in range(0, max(0, len(tokens) - 1)):
-        chunk = tokens[start:start + window]
-        matched: List[str] = []
-        first_offset: Optional[int] = None
-        for offset, token in enumerate(chunk):
-            if token in visual_set:
-                if first_offset is None:
-                    first_offset = offset
-                if token not in matched:
-                    matched.append(token)
-        if len(matched) < 2 or first_offset is None:
-            continue
-        first_index = start + first_offset
-        candidate_time = haystack[first_index][1]
-        distance = abs((candidate_time - clip_start) - original_offset)
-        key = (-len(matched), distance, first_index, candidate_time, matched)
-        if best is None or key[:3] < best[:3]:
-            best = key
-    if best is None:
-        return None
-    return best[3], best[4]
+    matches = _find_strong_visual_matches(
+        tokens, haystack, visual_tokens, clip_start, original_offset, window=window
+    )
+    return matches[0] if matches else None
 
 
 def _find_anchor_match(
@@ -840,18 +1080,39 @@ def _find_anchor_match(
 ) -> Dict[str, Any]:
     visual = list(visual_tokens or [])
 
-    def _reanchor_or_none(anchor_candidate: Optional[float] = None) -> Optional[Dict[str, Any]]:
-        strong = _find_strong_visual_match(
+    def _reanchor_or_none(
+        anchor_candidate: Optional[float] = None,
+        extra_alts: Optional[List[float]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        strong_list = _find_strong_visual_matches(
             tokens, haystack, visual, clip_start, original_offset
         )
-        if strong is None:
+        if not strong_list:
             return None
-        return {"start": strong[0], "reanchored": True, "matched": strong[1]}
+        alts: List[float] = [t for t, _ in strong_list[1:]]
+        if anchor_candidate is not None and all(abs(anchor_candidate - t) > 0.05 for t in alts):
+            alts.append(anchor_candidate)
+        for extra in extra_alts or []:
+            if all(abs(extra - t) > 0.05 for t in alts):
+                alts.append(extra)
+        return {
+            "start": strong_list[0][0],
+            "reanchored": True,
+            "matched": strong_list[0][1],
+            "anchor_start": anchor_candidate,
+            "alt_starts": alts,
+        }
 
     exact_positions = [
         index for index in range(0, len(tokens) - len(needle) + 1)
         if tokens[index:index + len(needle)] == needle
     ]
+    if not exact_positions and needle:
+        # Stem/unit-aware contiguous fallback ('modal 10 jt' <-> 'modalnya 10 juta')
+        exact_positions = [
+            index for index in range(0, len(tokens) - len(needle) + 1)
+            if all(_token_pair_equivalent(tokens[index + k], needle[k]) for k in range(len(needle)))
+        ]
     if exact_positions:
         scored = []
         for index in exact_positions:
@@ -861,31 +1122,57 @@ def _find_anchor_match(
             scored.append((overlap, -distance, candidate, matched))
         scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
         best = scored[0]
+        other_exact = [item[2] for item in scored[1:] if item[0] > 0 or not visual]
         if visual:
             ambiguous = len(exact_positions) > 1
             should_reanchor = best[0] == 0
             if ambiguous and not should_reanchor:
-                strong = _find_strong_visual_match(
+                strong_list = _find_strong_visual_matches(
                     tokens, haystack, visual, clip_start, original_offset
                 )
-                if strong is not None and len(strong[1]) > best[0]:
-                    return {"start": strong[0], "reanchored": True, "matched": strong[1]}
+                if strong_list and len(strong_list[0][1]) > best[0]:
+                    alts = [t for t, _ in strong_list[1:]] + [best[2]] + other_exact
+                    return {
+                        "start": strong_list[0][0],
+                        "reanchored": True,
+                        "matched": strong_list[0][1],
+                        "anchor_start": best[2],
+                        "alt_starts": alts,
+                    }
             if should_reanchor:
-                reanchor = _reanchor_or_none(best[2])
+                reanchor = _reanchor_or_none(best[2], other_exact)
                 if reanchor:
                     return reanchor
-        return {"start": best[2], "reanchored": False, "matched": best[3]}
+        return {
+            "start": best[2],
+            "reanchored": False,
+            "matched": best[3],
+            "anchor_start": best[2],
+            "alt_starts": other_exact,
+        }
 
     if len(needle) < 2:
         reanchor = _reanchor_or_none() if visual else None
         if reanchor:
             return reanchor
-        return {"start": None, "reanchored": False, "matched": []}
+        return {"start": None, "reanchored": False, "matched": [], "anchor_start": None, "alt_starts": []}
 
     window_size = len(needle) + 2
     best_fuzzy: Optional[Tuple[float, int, float, float, List[str]]] = None
     for index in range(0, max(1, len(tokens) - len(needle) + 1)):
-        matched_count, first_index = _subsequence_match(tokens[index:index + window_size], needle)
+        chunk = tokens[index:index + window_size]
+        matched_count, first_index = _subsequence_match(chunk, needle)
+        if matched_count < 2:
+            # Retry subsequence with canonical stem/unit equivalence
+            m_eq = 0
+            f_eq = -1
+            for offset, tok in enumerate(chunk):
+                if m_eq < len(needle) and _token_pair_equivalent(tok, needle[m_eq]):
+                    if f_eq < 0:
+                        f_eq = offset
+                    m_eq += 1
+            if m_eq > matched_count:
+                matched_count, first_index = m_eq, f_eq
         if matched_count < 2 or first_index < 0:
             continue
         score = matched_count / len(needle)
@@ -902,12 +1189,18 @@ def _find_anchor_match(
         reanchor = _reanchor_or_none() if visual else None
         if reanchor:
             return reanchor
-        return {"start": None, "reanchored": False, "matched": []}
+        return {"start": None, "reanchored": False, "matched": [], "anchor_start": None, "alt_starts": []}
     if visual and best_fuzzy[1] == 0:
         reanchor = _reanchor_or_none(best_fuzzy[3])
         if reanchor:
             return reanchor
-    return {"start": best_fuzzy[3], "reanchored": False, "matched": best_fuzzy[4]}
+    return {
+        "start": best_fuzzy[3],
+        "reanchored": False,
+        "matched": best_fuzzy[4],
+        "anchor_start": best_fuzzy[3],
+        "alt_starts": [],
+    }
 
 
 def _find_anchor_start(
@@ -924,6 +1217,140 @@ def _find_anchor_start(
     ).get("start")
 
 
+def _cue_collides_with_list(
+    start: float,
+    duration: float,
+    mode: str,
+    placed: List[Dict[str, Any]],
+) -> bool:
+    for other in placed:
+        other_mode = str(other.get("mode") or "cutaway")
+        if _cues_can_overlap(mode, other_mode):
+            continue
+        gap = _motion_gap(mode, other_mode)
+        o_start = float(other.get("start_offset") or 0.0)
+        o_dur = float(other.get("duration") or 0.0)
+        if start < o_start + o_dur + gap and o_start < start + duration + gap:
+            return True
+    return False
+
+
+def _resolve_elastic_non_overlapping_offset(
+    preferred_offset: float,
+    fallback_offsets: List[float],
+    duration: float,
+    mode: str,
+    placed: List[Dict[str, Any]],
+    clip_duration: float,
+    max_nudge: float = 2.5,
+) -> Tuple[float, float]:
+    """Resolve a collision-free (offset, duration) after transcript snapping without dropping valid cues.
+
+    Order of preference:
+    1. ``preferred_offset`` (or genuine transcript ``fallback_offsets``) as-is if collision-free.
+    2. Tail-trim first (up to 0.8s off a preceding cue or self toward ``MOTION_CUE_MIN_DURATION``)
+       combined with a bounded elastic nudge (up to ``max_nudge`` forward or 1.2s backward), keeping
+       the cue locked to the speaker's sentence while satisfying ``sanitize_motion_cues`` gaps.
+       True duplicate cues targeting the exact same spoken phrase (deficit > max_nudge + 0.8s)
+       are intentionally NOT teleported away, so ``sanitize_motion_cues`` drops duplicates cleanly.
+    """
+    mode_min = MOTION_MODE_MIN_START.get(mode, MOTION_CUE_MIN_START)
+
+    def _latest_for(dur: float) -> float:
+        return (
+            clip_duration - MOTION_CUE_TAIL_GUARD - dur
+            if clip_duration > 0
+            else float("inf")
+        )
+
+    def _clamp(val: float, dur: float = duration) -> float:
+        latest = _latest_for(dur)
+        clamped = max(mode_min, val)
+        if math.isfinite(latest) and latest >= mode_min:
+            clamped = min(clamped, latest)
+        return round(clamped, 3)
+
+    candidates: List[float] = []
+    for raw_c in [preferred_offset] + list(fallback_offsets):
+        clamped_c = _clamp(raw_c)
+        if all(abs(clamped_c - existing) > 0.02 for existing in candidates):
+            candidates.append(clamped_c)
+
+    # Pass 1: exact candidate without nudging
+    for cand in candidates:
+        latest = _latest_for(duration)
+        if math.isfinite(latest) and cand > latest + 1e-6:
+            continue
+        if not _cue_collides_with_list(cand, duration, mode, placed):
+            return cand, round(duration, 3)
+
+    # Pass 2: minimize offset shift via <=0.8s tail trim + bounded elastic nudge
+    for cand in candidates:
+        blocking_after_end: Optional[float] = None
+        blocking_before_cue: Optional[Dict[str, Any]] = None
+        blocking_next_start: Optional[float] = None
+
+        for other in placed:
+            other_mode = str(other.get("mode") or "cutaway")
+            if _cues_can_overlap(mode, other_mode):
+                continue
+            gap = _motion_gap(mode, other_mode)
+            o_start = float(other.get("start_offset") or 0.0)
+            o_dur = float(other.get("duration") or 0.0)
+            if cand < o_start + o_dur + gap and o_start < cand + duration + gap:
+                if cand >= o_start:
+                    req = o_start + o_dur + gap
+                    if blocking_after_end is None or req > blocking_after_end:
+                        blocking_after_end = req
+                        blocking_before_cue = other
+                else:
+                    if blocking_next_start is None or o_start < blocking_next_start:
+                        blocking_next_start = o_start - gap
+
+        # Case 2A: preceding cue's tail+gap intrudes into cand
+        if blocking_after_end is not None:
+            deficit = blocking_after_end - cand
+            if 0 < deficit <= max_nudge + 0.8:
+                trim = 0.0
+                if blocking_before_cue is not None:
+                    o_dur = float(blocking_before_cue.get("duration") or 0.0)
+                    # Trim preceding cue tail first (up to 0.8s) to minimize shifting cand!
+                    trim = min(0.8, deficit, max(0.0, o_dur - MOTION_CUE_MIN_DURATION))
+                new_req = blocking_after_end - trim
+                if new_req - cand <= max_nudge:
+                    nudged = _clamp(new_req, duration)
+                    test_placed = [
+                        (
+                            dict(p, duration=round(float(p["duration"]) - trim, 3))
+                            if p is blocking_before_cue and trim > 0
+                            else p
+                        )
+                        for p in placed
+                    ]
+                    if nudged >= new_req - 1e-4 and not _cue_collides_with_list(nudged, duration, mode, test_placed):
+                        if blocking_before_cue is not None and trim > 0:
+                            blocking_before_cue["duration"] = round(
+                                float(blocking_before_cue["duration"]) - trim, 3
+                            )
+                        return nudged, round(duration, 3)
+
+        # Case 2B: cand sits before an already-placed later cue, and cand's tail+gap intrudes
+        if blocking_next_start is not None and blocking_after_end is None:
+            tail_deficit = (cand + duration) - blocking_next_start
+            if 0 < tail_deficit <= 2.0:
+                self_trim = min(0.8, tail_deficit, max(0.0, duration - MOTION_CUE_MIN_DURATION))
+                new_dur = round(duration - self_trim, 3)
+                back_shift = max(0.0, tail_deficit - self_trim)
+                if back_shift <= 1.2:
+                    nudged = _clamp(cand - back_shift, new_dur)
+                    if nudged + new_dur <= blocking_next_start + 1e-4 and not _cue_collides_with_list(
+                        nudged, new_dur, mode, placed
+                    ):
+                        return nudged, new_dur
+
+    return _clamp(preferred_offset), round(duration, 3)
+
+
 def snap_motion_cues_to_transcript(
     cues: Any,
     transcript: Optional[Dict[str, Any]],
@@ -934,8 +1361,8 @@ def snap_motion_cues_to_transcript(
     """Move every cue to the exact moment its anchor phrase is spoken.
 
     A missed anchor keeps the curated offset, so a cue is never lost because
-    the phrase was not found. A cue may carry its own ``lead_in`` to settle
-    earlier or later than the default.
+    the phrase was not found. Re-anchoring and snapping are collision-aware so
+    moving one cue never needlessly causes ``sanitize_motion_cues`` to drop it.
     """
     if not isinstance(cues, list) or not cues:
         return []
@@ -966,20 +1393,52 @@ def snap_motion_cues_to_transcript(
             continue
 
         old_offset = float(cue.get("start_offset") or 0.0)
+        mode = str(cue.get("mode") or "cutaway")
+        duration = float(cue.get("duration") or MOTION_CUE_MIN_DURATION)
+        mode_min = MOTION_MODE_MIN_START.get(mode, MOTION_CUE_MIN_START)
         visual_tokens = _extract_cue_visual_tokens(cue)
         match = _find_anchor_match(
             tokens, haystack, needle, old_offset, clip_start, visual_tokens=visual_tokens
         )
         match_start = match.get("start")
         if match_start is None:
-            updated.append(cue)
+            resolved_same, resolved_dur = _resolve_elastic_non_overlapping_offset(
+                old_offset, [], duration, mode, updated, clip_duration
+            )
+            snapped = dict(cue)
+            snapped["start_offset"] = resolved_same
+            snapped["duration"] = resolved_dur
+            updated.append(snapped)
             continue
 
         cue_lead_in = _motion_lead_in(cue.get("lead_in"))
         if cue_lead_in is None:
             cue_lead_in = lead_in
-        new_offset = round(max(MOTION_CUE_MIN_START, match_start - clip_start - cue_lead_in), 3)
-        if match.get("reanchored"):
+        preferred_offset = round(max(mode_min, match_start - clip_start - cue_lead_in), 3)
+
+        fallbacks: List[float] = []
+        for alt_t in match.get("alt_starts") or []:
+            fallbacks.append(round(max(mode_min, float(alt_t) - clip_start - cue_lead_in), 3))
+        if match.get("reanchored") and match.get("anchor_start") is None:
+            # Visual-only fallback when anchor_phrase was not found: keep curated offset if all visual windows collide
+            fallbacks.append(old_offset)
+
+        new_offset, new_duration = _resolve_elastic_non_overlapping_offset(
+            preferred_offset, fallbacks, duration, mode, updated, clip_duration
+        )
+
+        anchor_only_start = match.get("anchor_start")
+        anchor_only_offset = (
+            round(max(mode_min, float(anchor_only_start) - clip_start - cue_lead_in), 3)
+            if anchor_only_start is not None
+            else None
+        )
+        fell_back_to_anchor_or_curated = (
+            (anchor_only_offset is not None and abs(new_offset - anchor_only_offset) < 0.05)
+            or (match.get("anchor_start") is None and abs(new_offset - old_offset) < 0.05 and abs(preferred_offset - old_offset) >= 0.5)
+        )
+        used_reanchor = bool(match.get("reanchored")) and not fell_back_to_anchor_or_curated
+        if used_reanchor:
             print(
                 f"[motion-sync] {cue.get('id')} re-anchored {old_offset}s -> {new_offset}s "
                 f"(anchor={anchor!r} mismatched visual; matched visual tokens={match.get('matched')})",
@@ -993,6 +1452,7 @@ def snap_motion_cues_to_transcript(
             )
         snapped = dict(cue)
         snapped["start_offset"] = new_offset
+        snapped["duration"] = new_duration
         updated.append(snapped)
 
     return sanitize_motion_cues(updated, clip_duration=clip_duration)

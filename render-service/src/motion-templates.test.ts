@@ -224,6 +224,14 @@ test("custom cue payloads are screened for network, scripts and size", () => {
   assert.equal(validateCustomCuePayload({ js: "fetch('https://example.com')" }).ok, false);
   assert.equal(validateCustomCuePayload({ js: "new XMLHttpRequest()" }).ok, false);
   assert.equal(validateCustomCuePayload({ js: "window.open('x')" }).ok, false);
+  assert.equal(validateCustomCuePayload({ js: "window . open ('x')" }).ok, false);
+  assert.equal(
+    validateCustomCuePayload({
+      html: "<canvas id='sc-3d'></canvas>",
+      js: "window.OPENER.onSeek(function (t) { tl.seek(t); });",
+    }).ok,
+    true
+  );
   // A timer would break the deterministic seek, so it is refused too.
   assert.equal(validateCustomCuePayload({ js: "setTimeout(function(){}, 10)" }).ok, false);
   assert.equal(validateCustomCuePayload({ js: "Math.random()" }).ok, false);

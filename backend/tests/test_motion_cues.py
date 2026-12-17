@@ -1775,6 +1775,200 @@ class Opt18AuditRegressionTests(unittest.TestCase):
         self.assertEqual([c["id"] for c in cues], ["bh_1", "sp_1"])
         self.assertEqual([c["mode"] for c in cues], ["behind_head", "overlay_card"])
 
+    def test_indonesian_morphology_and_abbreviated_units_prevent_false_reanchor(self):
+        clip_start, clip_end = 564.30, 641.10
+        rel_words = [
+            ("if", 15.96), ("its", 16.10), ("too", 16.20), ("good", 16.35),
+            ("to", 16.50), ("be", 16.65), ("true", 16.80), ("hati-hati", 17.40),
+            ("kesiapan", 42.66), ("modalnya", 43.10), ("berapa", 43.55), ("disiplin", 44.50),
+            ("return", 46.86), ("investasi", 47.30), ("asah", 48.10), ("skillnya", 48.55),
+            ("kalau", 61.50), ("modalnya", 62.14), ("10", 62.60), ("juta", 62.95),
+            ("dapat", 63.40), ("20", 63.80), ("sampai", 64.10), ("30", 64.45),
+            ("persen", 64.80), ("bandingkan", 66.00), ("1", 66.50), ("miliar", 66.90),
+        ]
+        transcript = {
+            "segments": [{
+                "start": clip_start,
+                "end": clip_end,
+                "text": " ".join(w for w, _ in rel_words),
+                "w": [[w, round(clip_start + rel, 2)] for w, rel in rel_words],
+            }]
+        }
+        cues = [
+            {
+                "id": "cue_1",
+                "template": "custom_html",
+                "mode": "cutaway",
+                "start_offset": 13.0,
+                "duration": 4.2,
+                "style": "ink_motion",
+                "anchor_phrase": "too good to be true",
+                "data": {"html": "<h1>TOO GOOD TO BE TRUE</h1><text>HATI-HATI!</text>"},
+            },
+            {
+                "id": "cue_2",
+                "template": "custom_html",
+                "mode": "overlay_card",
+                "start_offset": 36.0,
+                "duration": 3.8,
+                "style": "clay_motion",
+                "anchor_phrase": "Kesiapan modalnya berapa",
+                "data": {"html": "<h2>3 Faktor Penentu</h2><div>Kesiapan Modal</div><div>Disiplin</div>"},
+            },
+            {
+                "id": "cue_3",
+                "template": "custom_html",
+                "mode": "cutaway",
+                "start_offset": 56.0,
+                "duration": 4.2,
+                "style": "origami",
+                "anchor_phrase": "modalnya 10 juta",
+                "data": {
+                    "html": (
+                        '<div class="sc-kicker">RETURN SAMA 20-30%</div>'
+                        "<h1>MODAL MENENTUKAN HASIL</h1>"
+                        "<svg><text>MODAL 10 JT</text><text>MODAL 1 M</text>"
+                        "<text>200-300 JT</text><text>BESARKAN MODAL + ASAH SKILL</text></svg>"
+                    )
+                },
+            },
+        ]
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            snapped = agent_hook.snap_motion_cues_to_transcript(cues, transcript, clip_start, clip_end)
+        log_out = buf.getvalue()
+        self.assertEqual([c["id"] for c in snapped], ["cue_1", "cue_2", "cue_3"])
+        self.assertAlmostEqual(snapped[1]["start_offset"], 42.46, places=2)
+        self.assertAlmostEqual(snapped[2]["start_offset"], 61.94, places=2)
+        self.assertNotIn("Dropped", log_out)
+        self.assertNotIn("mismatched visual", log_out)
+
+    def test_spoken_number_compounds_and_stem_equivalent_anchors_match(self):
+        clip_start, clip_end = 0.0, 60.0
+        rel_words = [
+            ("pembuka", 5.0),
+            ("modalnya", 18.0), ("sepuluh", 18.4), ("juta", 18.8),
+            ("untung", 19.3), ("dua", 19.7), ("puluh", 20.0), ("lima", 20.3), ("persen", 20.7),
+            ("atau", 21.2), ("dua", 21.5), ("ratus", 21.9), ("ribu", 22.3),
+        ]
+        transcript = {
+            "segments": [{
+                "start": clip_start,
+                "end": clip_end,
+                "text": " ".join(w for w, _ in rel_words),
+                "words": [{"word": w, "start": rel, "end": rel + 0.25} for w, rel in rel_words],
+            }]
+        }
+        cues = [{
+            "id": "cue_num",
+            "template": "custom_html",
+            "mode": "cutaway",
+            "start_offset": 15.0,
+            "duration": 4.0,
+            "anchor_phrase": "modal 10 jt",
+            "data": {"html": "<h1>MODAL 10 JT</h1><text>25% / 200 RB</text>"},
+        }]
+        snapped = agent_hook.snap_motion_cues_to_transcript(cues, transcript, clip_start, clip_end)
+        self.assertEqual(len(snapped), 1)
+        self.assertAlmostEqual(snapped[0]["start_offset"], 17.80, places=2)
+
+    def test_elastic_tail_trim_and_nudge_prevent_overlap_drop_on_close_cues(self):
+        clip_start, clip_end = 0.0, 75.0
+        rel_words = [
+            ("penghasilan", 1.08), ("pas", 1.50),
+            ("empat", 20.0), ("juta", 20.4), ("sebulan", 20.8),
+            ("empat", 25.5), ("ratus", 25.9), ("ribu", 26.3), ("setahun", 26.7),
+            ("langkah", 40.0), ("awal", 40.4),
+            ("langkah", 45.2), ("lanjut", 45.6),
+        ]
+        transcript = {
+            "segments": [{
+                "start": clip_start,
+                "end": clip_end,
+                "text": " ".join(w for w, _ in rel_words),
+                "words": [{"word": w, "start": rel, "end": rel + 0.25} for w, rel in rel_words],
+            }]
+        }
+        cues = [
+            {
+                "id": "bh_early",
+                "template": "kinetic_punch",
+                "mode": "behind_head",
+                "start_offset": 1.0,
+                "duration": 3.0,
+                "anchor_phrase": "penghasilan pas",
+                "data": {"headline": "PENGHASILAN PAS"},
+            },
+            {
+                "id": "cue_prev",
+                "template": "custom_html",
+                "mode": "overlay_card",
+                "start_offset": 19.0,
+                "duration": 3.0,
+                "anchor_phrase": "empat juta sebulan",
+                "data": {"html": "<div>4 JT / BLN</div>"},
+            },
+            {
+                "id": "cue_next_cut",
+                "template": "custom_html",
+                "mode": "cutaway",
+                "start_offset": 26.0,
+                "duration": 4.0,
+                "anchor_phrase": "empat ratus ribu setahun",
+                "data": {"html": "<div>400 RB / THN</div>"},
+            },
+            {
+                "id": "cue_fast_a",
+                "template": "custom_html",
+                "mode": "cutaway",
+                "start_offset": 39.0,
+                "duration": 3.8,
+                "anchor_phrase": "langkah awal",
+                "data": {"html": "<div>LANGKAH AWAL</div>"},
+            },
+            {
+                "id": "cue_fast_b",
+                "template": "custom_html",
+                "mode": "cutaway",
+                "start_offset": 46.5,
+                "duration": 3.5,
+                "anchor_phrase": "langkah lanjut",
+                "data": {"html": "<div>LANGKAH LANJUT</div>"},
+            },
+        ]
+        with patch.dict(os.environ, {"MOTION_ENABLE_BEHIND_HEAD": "1"}):
+            snapped = agent_hook.snap_motion_cues_to_transcript(cues, transcript, clip_start, clip_end)
+        self.assertEqual(len(snapped), 5)
+        # behind_head keeps < 3.5s offset (0.88s >= 0.5s mode min)
+        self.assertAlmostEqual(snapped[0]["start_offset"], 0.88, places=2)
+        # cue_prev (19.8s, dur 3.0 -> trimmed 0.5s to 2.5s) lets cue_next_cut stay on exact 25.30s!
+        self.assertAlmostEqual(snapped[1]["duration"], 2.50, places=2)
+        self.assertAlmostEqual(snapped[2]["start_offset"], 25.30, places=2)
+        # cue_fast_a (39.8s, trimmed 3.8 -> 3.0s) + cue_fast_b nudged to 45.8s so both survive
+        self.assertGreaterEqual(
+            snapped[4]["start_offset"],
+            snapped[3]["start_offset"] + snapped[3]["duration"] + agent_hook.MOTION_CUE_MIN_GAP - 1e-3,
+        )
+
+    def test_window_opener_onseek_allowed_while_window_open_rejected(self):
+        good = agent_hook.sanitize_motion_cues([
+            _cue(
+                id="ok_3d",
+                template="custom_html",
+                data={
+                    "html": "<canvas id='c'></canvas>",
+                    "js": "window.OPENER.onSeek(function(t){ tl.seek(t); });",
+                },
+            )
+        ])
+        self.assertEqual([c["id"] for c in good], ["ok_3d"])
+
+        for bad_js in ("window.open('https://evil.example')", "window . open ('/popup')"):
+            rejected = agent_hook.sanitize_motion_cues([
+                _cue(id="popup", template="custom_html", data={"js": bad_js})
+            ])
+            self.assertEqual(rejected, [], bad_js)
+
 
 if __name__ == "__main__":
     unittest.main()

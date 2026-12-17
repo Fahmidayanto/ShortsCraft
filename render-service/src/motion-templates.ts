@@ -306,7 +306,7 @@ const CUSTOM_HTML_FORBIDDEN: RegExp[] = [
   /sessionstorage/i,
   /indexeddb/i,
   /\bpostmessage\b/i,
-  /window\s*\.\s*open/i,
+  /window\s*\.\s*open\s*\(/i,
   /location\s*\.\s*(href|assign|replace)/i,
   /\b(settimeout|setinterval)\s*\(/i,
   /requestanimationframe/i,
