@@ -873,11 +873,85 @@ def _atomic_write_json(path: str, payload: Dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
+def load_style_guide(style_id: str) -> str:
+    """Read the official STYLE.md recipe for a style (bounded to 6000 chars)."""
+    clean = str(style_id or "").strip()
+    if not clean or "/" in clean or "\\" in clean or ".." in clean:
+        return ""
+    path = os.path.join(engine_dir(), "styles", clean, "STYLE.md")
+    if not os.path.isfile(path):
+        return ""
+    try:
+        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+            return f.read()[:6000].strip()
+    except Exception:
+        return ""
+
+
+def detect_style_runtime_modules(style_id: str) -> List[str]:
+    """List the runtime/three modules the style's official demo imports."""
+    clean = str(style_id or "").strip()
+    if not clean or "/" in clean or "\\" in clean or ".." in clean:
+        return []
+    demo_path = os.path.join(engine_dir(), "styles", clean, "demo", "index.html")
+    if not os.path.isfile(demo_path):
+        return []
+    try:
+        with open(demo_path, "r", encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+    except Exception:
+        return []
+    modules: List[str] = []
+    for match in re.finditer(r"""from\s+["']([^"']+)["']""", text):
+        spec = match.group(1).strip()
+        if spec == "three" or spec.startswith("/core/runtime/") or spec.startswith("./"):
+            if spec not in modules:
+                modules.append(spec)
+    return modules
+
+
+BUNDLED_FONT_FACES = [
+    ("Space Grotesk", 500, "SpaceGrotesk-500.woff2"),
+    ("Space Grotesk", 700, "SpaceGrotesk-700.woff2"),
+    ("Instrument Serif", 400, "InstrumentSerif-400.woff2"),
+    ("Syne", 800, "Syne-800.woff2"),
+    ("JetBrains Mono", 500, "JetBrainsMono-500.woff2"),
+]
+
+
+def build_explainer_font_css() -> str:
+    rules = []
+    for family, weight, filename in BUNDLED_FONT_FACES:
+        rules.append(
+            "@font-face{font-family:'%s';font-style:normal;font-weight:%d;font-display:swap;"
+            "src:url('/fonts/%s') format('woff2');}" % (family, weight, filename)
+        )
+    return "\n".join(rules)
+
+
+def inject_explainer_fonts(html: str) -> str:
+    """Inject bundled editorial @font-face rules into a scene HTML head."""
+    if not html or "/* explainer-bundled-fonts */" in html:
+        return html
+    style_block = f"<!-- explainer-bundled-fonts -->\n<style id=\"explainer-bundled-fonts\">\n/* explainer-bundled-fonts */\n{build_explainer_font_css()}\n</style>"
+    if "</head>" in html:
+        return html.replace("</head>", style_block + "\n</head>", 1)
+    if "<head>" in html:
+        return html.replace("<head>", "<head>\n" + style_block, 1)
+    return style_block + "\n" + html
+
+
 def emit_explainer_hook(job_id: str, out_dir: str, payload: Dict[str, Any]) -> str:
     """Write the ready hook for the agent and update the latest pointer."""
+    enriched = dict(payload)
+    style_id = str(enriched.get("style_id") or "").strip()
+    if style_id and "style_guide" not in enriched:
+        enriched["style_guide"] = load_style_guide(style_id)
+    if style_id and "runtime_modules" not in enriched:
+        enriched["runtime_modules"] = detect_style_runtime_modules(style_id)
     ready_payload = {
         "job_id": job_id,
-        **payload,
+        **enriched,
         "timestamp": time.time(),
         "output_dir": os.path.abspath(out_dir),
         "override_file": os.path.abspath(os.path.join(out_dir, EXPLAINER_OVERRIDE_FILE)),
@@ -1336,6 +1410,7 @@ async def run_explainer_job(job_id: str, params: Dict[str, Any], state: Dict[str
             scene_html = build_injected_scene_html(
                 state["title"], timed_scenes, style, aspect, language, duration, captions=caption_list
             )
+        scene_html = inject_explainer_fonts(scene_html)
         scene_path = os.path.join(out_dir, "scene.html")
         with open(scene_path, "w", encoding="utf-8") as f:
             f.write(scene_html)

@@ -73,11 +73,37 @@ const MIME_TYPES = {
   ".md": "text/markdown; charset=utf-8",
 };
 
+const BUNDLED_FONTS_DIR = path.resolve(REPO_ROOT, "../render-service/assets/fonts");
+
 export function startStaticServer({ rootDir = REPO_ROOT, extraMount = null, port = 0, host = "127.0.0.1" } = {}) {
   const server = http.createServer((req, res) => {
     try {
       const parsed = new URL(req.url || "/", `http://${host}`);
       let pathname = decodeURIComponent(parsed.pathname);
+
+      if (pathname.startsWith("/fonts/")) {
+        const rel = pathname.slice("/fonts/".length);
+        const fontPath = path.resolve(BUNDLED_FONTS_DIR, rel);
+        if (!fontPath.startsWith(BUNDLED_FONTS_DIR + path.sep)) {
+          res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+          res.end("Forbidden");
+          return;
+        }
+        if (!fs.existsSync(fontPath) || !fs.statSync(fontPath).isFile()) {
+          res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+          res.end(`Not found: ${pathname}`);
+          return;
+        }
+        const fExt = path.extname(fontPath).toLowerCase();
+        const fMime = MIME_TYPES[fExt] || "application/octet-stream";
+        res.writeHead(200, {
+          "Content-Type": fMime,
+          "Cache-Control": "public, max-age=3600",
+          "Access-Control-Allow-Origin": "*",
+        });
+        fs.createReadStream(fontPath).pipe(res);
+        return;
+      }
 
       let targetPath = null;
       if (extraMount && pathname.startsWith("/external/")) {

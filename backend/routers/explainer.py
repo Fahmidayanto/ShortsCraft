@@ -256,6 +256,7 @@ async def explainer_agent_hook_submit(job_id: str, body: SubmitExplainerRequest)
 
     custom_html = body.custom_scene_html
     has_custom_html = False
+    uses_runtime = False
     if custom_html:
         size = len(custom_html.encode("utf-8"))
         if size > 256 * 1024:
@@ -266,6 +267,14 @@ async def explainer_agent_hook_submit(job_id: str, body: SubmitExplainerRequest)
             custom_html = None
         else:
             has_custom_html = True
+            uses_runtime = bool(
+                "ExplainerStage" in custom_html
+                or re.search(r"\bthree\b|three\.module", custom_html, re.IGNORECASE)
+            )
+            print(
+                f"[EXPLAINER HOOK] custom_scene_html uses_runtime={str(uses_runtime).lower()}",
+                flush=True,
+            )
 
     runner.save_explainer_override(
         job_dir,
@@ -279,4 +288,5 @@ async def explainer_agent_hook_submit(job_id: str, body: SubmitExplainerRequest)
         "job_id": job_id,
         "scene_count": len(cleaned),
         "has_custom_html": has_custom_html,
+        "uses_runtime": uses_runtime,
     }
