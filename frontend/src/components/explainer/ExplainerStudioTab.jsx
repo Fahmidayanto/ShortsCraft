@@ -35,6 +35,22 @@ const VOICE_OPTIONS = [
 ];
 
 const PHASE_ORDER = { script: 0, qa: 1, audio: 2, render: 3, mux: 4 };
+const ACTIVE_JOB_STORAGE_KEY = 'shortscraft_explainer_active_job';
+
+function readStoredJobId() {
+  try {
+    return sessionStorage.getItem(ACTIVE_JOB_STORAGE_KEY) || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeStoredJobId(id) {
+  try {
+    if (id) sessionStorage.setItem(ACTIVE_JOB_STORAGE_KEY, id);
+    else sessionStorage.removeItem(ACTIVE_JOB_STORAGE_KEY);
+  } catch (_) { /* ignore storage restrictions */ }
+}
 
 export default function ExplainerStudioTab() {
   const [health, setHealth] = useState(null);
@@ -56,11 +72,13 @@ export default function ExplainerStudioTab() {
   const [draftLoading, setDraftLoading] = useState(false);
   const [draftError, setDraftError] = useState('');
 
-  const [jobId, setJobId] = useState(null);
+  const [jobId, setJobId] = useState(readStoredJobId);
   const [job, setJob] = useState(null);
   const [logsOpen, setLogsOpen] = useState(true);
   const [error, setError] = useState('');
   const pollRef = useRef(null);
+  const failCountRef = useRef(0);
+  const inFlightRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -81,7 +99,66 @@ export default function ExplainerStudioTab() {
     return () => { cancelled = true; };
   }, []);
 
-  useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
+  const stopPolling = () => {
+    if (pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+    inFlightRef.current = false;
+  };
+
+  const pollOnce = async (targetJobId) => {
+    if (!targetJobId || inFlightRef.current) return;
+    inFlightRef.current = true;
+    try {
+      const status = await getExplainerStatus(targetJobId);
+      failCountRef.current = 0;
+      setError('');
+      setJob(status);
+      if (['completed', 'error', 'cancelled'].includes(status.status)) {
+        stopPolling();
+        writeStoredJobId(null);
+      }
+    } catch (e) {
+      failCountRef.current += 1;
+      if (e?.status === 404 || failCountRef.current >= 5) {
+        stopPolling();
+        if (e?.status === 404) {
+          writeStoredJobId(null);
+        } else {
+          setError(e?.message || 'Lost connection to the render job.');
+        }
+      }
+    } finally {
+      inFlightRef.current = false;
+    }
+  };
+
+  const startPolling = (targetJobId) => {
+    stopPolling();
+    failCountRef.current = 0;
+    void pollOnce(targetJobId);
+    pollRef.current = setInterval(() => {
+      if (document.hidden) return;
+      void pollOnce(targetJobId);
+    }, 1500);
+  };
+
+  useEffect(() => {
+    if (!jobId) return;
+    startPolling(jobId);
+    const onVisible = () => {
+      if (!document.hidden && pollRef.current) {
+        void pollOnce(jobId);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      stopPolling();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobId]);
 
   const selectedStyle = useMemo(
     () => styles.find((s) => s.id === styleId) || { id: styleId, name: styleId, engine: 'threejs', category: '' },
@@ -151,22 +228,9 @@ export default function ExplainerStudioTab() {
         bgm_enabled: bgmEnabled,
         source_url: sourceUrl.trim() || undefined,
       });
-      setJobId(res.job_id);
+      writeStoredJobId(res.job_id);
       setJob({ job_id: res.job_id, status: 'queued', phase: 'script', progress: 0, logs: [] });
-      pollRef.current = setInterval(async () => {
-        try {
-          const status = await getExplainerStatus(res.job_id);
-          setJob(status);
-          if (['completed', 'error', 'cancelled'].includes(status.status)) {
-            clearInterval(pollRef.current);
-            pollRef.current = null;
-          }
-        } catch (e) {
-          setError(e?.message || 'Lost connection to the render job.');
-          clearInterval(pollRef.current);
-          pollRef.current = null;
-        }
-      }, 1500);
+      setJobId(res.job_id);
     } catch (e) {
       setError(e?.message || 'Could not start the render.');
     }

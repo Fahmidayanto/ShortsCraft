@@ -239,6 +239,34 @@ class ExplainerAgentHookTests(unittest.TestCase):
                 self.assertTrue(after_override["override_exists"])
                 self.assertFalse(watch_hook.should_handle_explainer_hook(after_override, 0.0))
 
+    def test_hook_submit_reports_uses_runtime_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict(os.environ, {"OUTPUT_DIR": tmp}):
+                job_id, _ = self._setup_hook(tmp)
+                plain_html = (
+                    "<html><body><script>window.seekTo=()=>{};window.READY=true;</script></body></html>"
+                )
+                plain = asyncio.run(router.explainer_agent_hook_submit(job_id, router.SubmitExplainerRequest(
+                    title="Plain",
+                    scenes=[router.ExplainScene(heading="H", text="T")],
+                    custom_scene_html=plain_html,
+                )))
+                self.assertTrue(plain["has_custom_html"])
+                self.assertFalse(plain["uses_runtime"])
+
+                runtime_html = (
+                    "<html><head><script type='importmap'>{\"imports\":{\"three\":\"/node_modules/three/build/three.module.js\"}}</script></head>"
+                    "<body><script type='module'>import { ExplainerStage } from '/core/runtime/stage.js';"
+                    "window.seekTo=()=>{};window.READY=true;</script></body></html>"
+                )
+                runtime = asyncio.run(router.explainer_agent_hook_submit(job_id, router.SubmitExplainerRequest(
+                    title="Runtime",
+                    scenes=[router.ExplainScene(heading="H", text="T")],
+                    custom_scene_html=runtime_html,
+                )))
+                self.assertTrue(runtime["has_custom_html"])
+                self.assertTrue(runtime["uses_runtime"])
+
     def test_inject_custom_scene_captions_adds_contract_overlay(self):
         html = explainer_runner.inject_custom_scene_captions(
             "<html><body><script>window.seekTo=()=>{};window.READY=true;</script></body></html>",
@@ -248,6 +276,7 @@ class ExplainerAgentHookTests(unittest.TestCase):
         self.assertIn("explainer-custom-captions", html)
         self.assertIn("Hello world", html)
         self.assertIn("wrapSeek", html)
+        self.assertIn("'Space Grotesk'", html)
 
 
 class SceneHtmlTests(unittest.TestCase):
@@ -387,6 +416,33 @@ class SceneHtmlTests(unittest.TestCase):
         self.assertIn('"start": 2.4', html)
         self.assertIn("First line.", html)
         self.assertIn("updateCaption", html)
+
+    def test_load_style_guide_and_runtime_modules(self):
+        guide = explainer_runner.load_style_guide("vox-halftone")
+        self.assertGreater(len(guide), 50)
+        self.assertLessEqual(len(guide), 6000)
+        self.assertEqual(explainer_runner.load_style_guide("does-not-exist"), "")
+        self.assertEqual(explainer_runner.load_style_guide("../etc"), "")
+
+        modules = explainer_runner.detect_style_runtime_modules("vox-halftone")
+        self.assertIn("/core/runtime/stage.js", modules)
+        self.assertIn("three", modules)
+        self.assertEqual(explainer_runner.detect_style_runtime_modules("does-not-exist"), [])
+
+    def test_inject_explainer_fonts_adds_bundled_faces(self):
+        src = "<html><head><title>x</title></head><body>hi</body></html>"
+        html = explainer_runner.inject_explainer_fonts(src)
+        for token in (
+            "Space Grotesk", "Instrument Serif", "Syne", "JetBrains Mono",
+            "/fonts/SpaceGrotesk-700.woff2", "@font-face",
+        ):
+            self.assertIn(token, html)
+        self.assertIn("/* explainer-bundled-fonts */", html)
+        twice = explainer_runner.inject_explainer_fonts(html)
+        self.assertEqual(
+            twice.count('explainer-bundled-fonts">'),
+            html.count('explainer-bundled-fonts">'),
+        )
 
     def test_voice_picker_supports_indonesian_and_english(self):
         self.assertEqual(explainer_runner._pick_voice("id", ""), "id-ID-ArdiNeural")

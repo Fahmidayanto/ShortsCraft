@@ -812,7 +812,7 @@ def build_injected_scene_html(
     "background:rgba(12,12,12,.78)", "color:#fff", "font-weight:600",
     "font-size:" + (window.innerWidth < window.innerHeight ? "38px" : "36px"),
     "line-height:1.25", "text-align:center", "z-index:60", "display:none",
-    "pointer-events:none", "font-family:Inter,'Segoe UI',Arial,sans-serif",
+    "pointer-events:none", "font-family:'Space Grotesk','Segoe UI',Arial,sans-serif",
   ].join(";");
   document.body.appendChild(capEl);
   function updateCaption(t) {{
@@ -1165,7 +1165,7 @@ def inject_custom_scene_captions(
     "max-width:84%", "padding:12px 26px", "border-radius:10px",
     "background:rgba(12,12,12,.78)", "color:#fff", "font-weight:600",
     "font-size:36px", "line-height:1.25", "text-align:center", "z-index:60",
-    "display:none", "pointer-events:none", "font-family:Inter,'Segoe UI',Arial,sans-serif",
+    "display:none", "pointer-events:none", "font-family:'Space Grotesk','Segoe UI',Arial,sans-serif",
   ].join(";");
   document.body.appendChild(capEl);
   function updateCaption(t) {{

@@ -339,7 +339,15 @@ export async function executeRender(params: RenderParams): Promise<void> {
         });
 
         const clipDuration = totalFrames / (overlayComposition.fps || props.fps);
+        const rawMotionCount = Array.isArray(props.motionCues) ? props.motionCues.length : 0;
         const motionCues = sanitizeMotionCues(props.motionCues, clipDuration);
+        if (rawMotionCount > 0 && motionCues.length === 0) {
+          console.warn(
+            `[render-worker] Dropped all ${rawMotionCount} motion cue(s) for ${renderId} ` +
+              `(ALLOW_CUSTOM_MOTION_HTML=${process.env.ALLOW_CUSTOM_MOTION_HTML ?? "unset"}, ` +
+              `MOTION_ILLUSTRATION_ONLY=${process.env.MOTION_ILLUSTRATION_ONLY ?? "unset"})`
+          );
+        }
         let cueOverlays: CueOverlay[] = [];
         if (motionCues.length > 0) {
           job.progress = 89;

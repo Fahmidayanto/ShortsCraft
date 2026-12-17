@@ -23,6 +23,7 @@ export default function KineticGrid({ theme = 'nordic' }) {
     let ripples = [];
     let size = { w: window.innerWidth, h: window.innerHeight };
     let animId = null;
+    let isRunning = false;
 
     const themes = {
       nordic: {
@@ -49,16 +50,34 @@ export default function KineticGrid({ theme = 'nordic' }) {
       return `rgba(${r},${g},${b},${a.toFixed(3)})`;
     }
 
+    function scheduleFrame() {
+      if (isRunning || document.hidden) return;
+      isRunning = true;
+      animId = requestAnimationFrame(loop);
+    }
+
+    function stopLoop() {
+      if (animId) {
+        cancelAnimationFrame(animId);
+        animId = null;
+      }
+      isRunning = false;
+    }
+
     function resize() {
       size.w = window.innerWidth;
       size.h = window.innerHeight;
       canvas.width = size.w;
       canvas.height = size.h;
+      if (!document.hidden) {
+        draw(performance.now());
+      }
     }
 
     const onMouseMove = (e) => {
       targetMouse.x = e.clientX;
       targetMouse.y = e.clientY;
+      scheduleFrame();
     };
 
     const onClick = (e) => {
@@ -69,11 +88,22 @@ export default function KineticGrid({ theme = 'nordic' }) {
         opacity: 1,
         born: performance.now()
       });
+      scheduleFrame();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else {
+        draw(performance.now());
+        if (ripples.length > 0) scheduleFrame();
+      }
     };
 
     window.addEventListener('resize', resize);
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('click', onClick);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     resize();
 
     function getWarpedPoint(gx, gy, col, row, curMouse, curRipples, cols, rows) {
@@ -226,19 +256,33 @@ export default function KineticGrid({ theme = 'nordic' }) {
     }
 
     function loop(now) {
+      if (document.hidden) {
+        stopLoop();
+        return;
+      }
       mouse.x = lerpN(mouse.x, targetMouse.x, LERP_SPEED);
       mouse.y = lerpN(mouse.y, targetMouse.y, LERP_SPEED);
       draw(now);
+
+      const settled =
+        Math.abs(mouse.x - targetMouse.x) < 0.35 &&
+        Math.abs(mouse.y - targetMouse.y) < 0.35 &&
+        ripples.length === 0;
+      if (settled) {
+        mouse.x = targetMouse.x;
+        mouse.y = targetMouse.y;
+        stopLoop();
+        return;
+      }
       animId = requestAnimationFrame(loop);
     }
-
-    animId = requestAnimationFrame(loop);
 
     return () => {
       window.removeEventListener('resize', resize);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('click', onClick);
-      if (animId) cancelAnimationFrame(animId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      stopLoop();
     };
   }, [theme]);
 

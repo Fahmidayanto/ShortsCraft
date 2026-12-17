@@ -60,6 +60,26 @@ export async function renderExplainer({
       title: (window.EXPLAINER_META && window.EXPLAINER_META.title) || "",
     }));
 
+    // Canvas text does not trigger font loading on its own: preload every
+    // bundled editorial face before the first screenshot, or Chromium paints
+    // the whole video with a fallback system font.
+    await page.evaluate(async () => {
+      const sample = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+      const faces = [
+        "500 16px 'Space Grotesk'",
+        "700 16px 'Space Grotesk'",
+        "400 16px 'Instrument Serif'",
+        "800 16px 'Syne'",
+        "500 16px 'JetBrains Mono'",
+      ];
+      await Promise.all(
+        faces.map((face) =>
+          document.fonts.load(face, sample).catch(() => null)
+        )
+      );
+      await document.fonts.ready;
+    });
+
     const totalDur = duration !== null ? Number(duration) : Number(pageMeta.duration) - startTime;
 
     // 1. Capture Poster if requested
