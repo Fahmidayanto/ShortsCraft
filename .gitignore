@@ -93,3 +93,7 @@ explainer-engine/.cache/
 # Documentation
 docs/
 
+# CommandCode & taste rules
+.commandcode/
+taste.md
+
