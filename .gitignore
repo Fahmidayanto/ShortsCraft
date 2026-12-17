@@ -90,3 +90,6 @@ postiz-app/
 explainer-engine/node_modules/
 explainer-engine/.cache/
 
+# Documentation
+docs/
+
