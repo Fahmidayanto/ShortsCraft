@@ -233,3 +233,126 @@ def test_colab_notebook_is_valid_json():
     assert len(code_cells) == 8
     for cell in code_cells:
         ast.parse("".join(cell["source"]))
+
+
+def test_router_heartbeat_and_409_conflict_on_late_submit(monkeypatch, tmp_path):
+    monkeypatch.setenv("OUTPUT_DIR", str(tmp_path))
+    monkeypatch.setenv("AGENT_HOOK_TOKEN", "hb-token")
+    client = _build_client()
+    headers = {"X-Agent-Hook-Token": "hb-token"}
+
+    job_dir = tmp_path / "job_hb_01"
+    transcript = {"segments": [{"start": 0.0, "end": 15.0, "text": "Tes smart heartbeat."}]}
+    agent_hook.publish_transcript_hook(str(job_dir), transcript, 45.0, "Heartbeat Test")
+
+    # Heartbeat extends lock cleanly while waiting
+    r_hb = client.post(
+        "/api/agent-hook/heartbeat/job_hb_01",
+        headers=headers,
+        json={"claimed_by": "antigravity", "ttl_seconds": 180},
+    )
+    assert r_hb.status_code == 200
+    assert r_hb.json()["alive"] is True
+    assert r_hb.json()["already_overridden"] is False
+    assert agent_hook.is_agent_review_active(str(job_dir))
+
+    # Simulate Groq fallback taking over after lock expired
+    agent_hook.submit_agent_clips(
+        str(job_dir),
+        [{"start": 0.0, "end": 15.0, "title": "Fallback Clip", "viral_hook_text": "Fallback"}],
+        source="watcher_groq_fallback",
+        mode="local",
+    )
+
+    # Subsequent heartbeat must report alive=False so laptop daemon exits
+    r_hb2 = client.post(
+        "/api/agent-hook/heartbeat/job_hb_01",
+        headers=headers,
+        json={"claimed_by": "antigravity", "ttl_seconds": 180},
+    )
+    assert r_hb2.status_code == 200
+    assert r_hb2.json()["alive"] is False
+    assert r_hb2.json()["already_overridden"] is True
+    assert r_hb2.json()["override_source"] == "watcher_groq_fallback"
+
+    # Late Antigravity submit must be rejected with 409 Conflict (no false 200 OK)
+    r_late = client.post(
+        "/api/agent-hook/submit/job_hb_01",
+        headers=headers,
+        json={
+            "clips": [{"start": 0.0, "end": 15.0, "title": "Late Clip", "viral_hook_text": "Late"}],
+            "source": "local_agent_antigravity",
+        },
+    )
+    assert r_late.status_code == 409
+    assert "watcher_groq_fallback" in r_late.json()["detail"]
+
+
+def test_smart_heartbeat_activity_detection_and_loop(monkeypatch, tmp_path):
+    job_dir = tmp_path / "job_live_01"
+    job_dir.mkdir()
+    brain_dir = tmp_path / "brain"
+    conv_logs = brain_dir / "conv-123" / ".system_generated" / "logs"
+    conv_logs.mkdir(parents=True)
+    transcript_log = conv_logs / "transcript.jsonl"
+    transcript_log.write_text('{"step": 1}\n', encoding="utf-8")
+
+    now = 1_800_000_000.0
+    # Fresh transcript -> active
+    os.utime(transcript_log, (now - 10.0, now - 10.0))
+    assert watch_hook.is_antigravity_agent_active(str(job_dir), max_idle_sec=150.0, brain_dir=str(brain_dir), now=now)
+
+    # Stale transcript + fresh lock file ONLY -> MUST be False (lock writes must not self-renew!)
+    os.utime(transcript_log, (now - 400.0, now - 400.0))
+    lock_file = job_dir / agent_hook.AGENT_LOCK_FILE
+    lock_file.write_text('{"expires_at": 9999999999}', encoding="utf-8")
+    os.utime(lock_file, (now - 1.0, now - 1.0))
+    assert not watch_hook.is_antigravity_agent_active(
+        str(job_dir), max_idle_sec=150.0, brain_dir=str(brain_dir), now=now
+    )
+
+    # Heartbeat loop renews while active and stops when remote reports override
+    renew_calls = []
+
+    def fake_renew(out_dir, claimed_by="antigravity", ttl_seconds=180.0):
+        renew_calls.append(ttl_seconds)
+        if len(renew_calls) >= 2:
+            return {"alive": False, "reason": "remote_already_overridden"}
+        return {"alive": True, "ttl_seconds": ttl_seconds}
+
+    monkeypatch.setattr(agent_hook, "renew_agent_review", fake_renew)
+    os.utime(transcript_log, None)  # fresh right now
+
+    stop_reason = watch_hook.run_heartbeat_loop(
+        str(job_dir),
+        interval_sec=0.05,
+        lease_ttl_sec=180.0,
+        max_idle_sec=150.0,
+        max_total_sec=5.0,
+        brain_dir=str(brain_dir),
+        poll_step_sec=0.02,
+    )
+    assert stop_reason == "remote_already_overridden"
+    assert len(renew_calls) == 2
+
+    # renew_agent_review falls back to /claim if remote Colab predates /heartbeat (404)
+    monkeypatch.delenv("AGENT_HOOK_MODE", raising=False)
+    agent_hook.write_colab_origin(str(job_dir), "https://old-colab.trycloudflare.com", "tok", "job_live_01")
+    monkeypatch.setattr(agent_hook, "COLAB_SESSION_FILE", str(tmp_path / "no_session.json"))
+    fallback_urls = []
+
+    def fake_req(method, url, token="", json_body=None, **kw):
+        fallback_urls.append(url)
+        if "/heartbeat/" in url:
+            raise FileNotFoundError("404 old colab")
+        return {"ok": True, "already_overridden": False}
+
+    monkeypatch.setattr(agent_hook, "_remote_request", fake_req)
+    monkeypatch.undo()  # restore real renew_agent_review
+    monkeypatch.setattr(agent_hook, "COLAB_SESSION_FILE", str(tmp_path / "no_session.json"))
+    monkeypatch.setattr(agent_hook, "_remote_request", fake_req)
+
+    res = agent_hook.renew_agent_review(str(job_dir), ttl_seconds=180.0)
+    assert res["alive"] is True
+    assert any("/heartbeat/job_live_01" in u for u in fallback_urls)
+    assert any("/claim/job_live_01" in u for u in fallback_urls)

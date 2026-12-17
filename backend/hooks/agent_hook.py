@@ -2783,8 +2783,9 @@ def claim_agent_review(
     claimed_by: str = "antigravity",
     ttl_seconds: float = 180.0,
     mode: Optional[str] = None,
+    quiet: bool = False,
 ) -> str:
-    """Acquire a temporary lock signaling Antigravity is reviewing the transcript."""
+    """Acquire or refresh a review lock signaling Antigravity is working on the transcript."""
     remote = _resolve_remote_for_job(output_dir, mode)
     if remote:
         try:
@@ -2794,12 +2795,14 @@ def claim_agent_review(
                 token=remote.get("token", ""),
                 json_body={"claimed_by": claimed_by, "ttl_seconds": ttl_seconds},
             )
-            print(
-                f"🔒 [AGENT HOOK] Claimed remote Colab lock for {remote['job_id']} (TTL: {int(ttl_seconds)}s)",
-                flush=True,
-            )
+            if not quiet:
+                print(
+                    f"🔒 [AGENT HOOK] Claimed remote Colab lock for {remote['job_id']} (TTL: {int(ttl_seconds)}s)",
+                    flush=True,
+                )
         except Exception as e:
-            print(f"⚠️ [AGENT HOOK] Remote claim warning: {e}", flush=True)
+            if not quiet:
+                print(f"⚠️ [AGENT HOOK] Remote claim warning: {e}", flush=True)
 
     os.makedirs(output_dir, exist_ok=True)
     lock_path = os.path.join(output_dir, AGENT_LOCK_FILE)
@@ -2816,15 +2819,55 @@ def claim_agent_review(
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp_path, lock_path)
-        print(f"🔒 [AGENT HOOK] Claimed review lock for {os.path.basename(output_dir)} (TTL: {int(ttl_seconds)}s)", flush=True)
+        if not quiet:
+            print(f"🔒 [AGENT HOOK] Claimed review lock for {os.path.basename(output_dir)} (TTL: {int(ttl_seconds)}s)", flush=True)
     except Exception as e:
-        print(f"⚠️ [AGENT HOOK] Failed to create review lock: {e}", flush=True)
+        if not quiet:
+            print(f"⚠️ [AGENT HOOK] Failed to create review lock: {e}", flush=True)
         if os.path.exists(tmp_path):
             try:
                 os.remove(tmp_path)
             except Exception:
                 pass
     return lock_path
+
+
+def renew_agent_review(
+    output_dir: str,
+    claimed_by: str = "antigravity",
+    ttl_seconds: float = 180.0,
+    mode: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Refresh local and remote Colab review locks via heartbeat while Antigravity is active."""
+    ov_path = os.path.join(output_dir, "agent_clips_override.json")
+    if os.path.isfile(ov_path):
+        try:
+            with open(ov_path, "r", encoding="utf-8") as f:
+                ov_data = json.load(f)
+            if ov_data and isinstance(ov_data.get("shorts"), list) and len(ov_data["shorts"]) > 0:
+                return {"alive": False, "reason": "local_override_exists"}
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    remote = _resolve_remote_for_job(output_dir, mode)
+    if remote:
+        payload = {"claimed_by": claimed_by, "ttl_seconds": ttl_seconds}
+        hb_url = f"{remote['remote_url']}/api/agent-hook/heartbeat/{remote['job_id']}"
+        try:
+            res = _remote_request("POST", hb_url, token=remote.get("token", ""), json_body=payload, max_attempts=2)
+        except FileNotFoundError:
+            # Backward-compatible fallback for Colab instances predating /heartbeat/{job_id}.
+            claim_url = f"{remote['remote_url']}/api/agent-hook/claim/{remote['job_id']}"
+            res = _remote_request("POST", claim_url, token=remote.get("token", ""), json_body=payload, max_attempts=2)
+        if res.get("already_overridden") or res.get("alive") is False:
+            return {
+                "alive": False,
+                "reason": "remote_already_overridden",
+                "override_source": res.get("override_source"),
+            }
+
+    claim_agent_review(output_dir, claimed_by=claimed_by, ttl_seconds=ttl_seconds, mode="local", quiet=True)
+    return {"alive": True, "ttl_seconds": ttl_seconds}
 
 
 def is_agent_review_active(output_dir: str) -> bool:

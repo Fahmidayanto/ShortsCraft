@@ -2,6 +2,8 @@ import os
 import sys
 import time
 import json
+import subprocess
+from typing import Optional
 
 backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if backend_dir not in sys.path:
@@ -706,9 +708,197 @@ def handle_transcript_hook(output_dir: str, hook_data: dict):
     auto_curate_hypit_clip(output_dir, source="watcher_groq_fallback")
 
 
+HEARTBEAT_PID_FILE = ".agent_heartbeat.pid"
+_HEARTBEAT_IGNORED_FILES = frozenset({
+    "agent_review.lock",
+    ".agent_review.lock",
+    HEARTBEAT_PID_FILE,
+    ".colab_origin.json",
+    "agent_transcript_ready.json",
+})
+
+
+def _default_antigravity_brain_dir() -> str:
+    env_dir = (os.environ.get("ANTIGRAVITY_BRAIN_DIR") or "").strip()
+    if env_dir:
+        return os.path.expanduser(env_dir)
+    return os.path.join(os.path.expanduser("~"), ".gemini", "antigravity", "brain")
+
+
+def _freshest_antigravity_transcript_mtime(brain_dir: str) -> Optional[float]:
+    if not brain_dir or not os.path.isdir(brain_dir):
+        return None
+    freshest: Optional[float] = None
+    try:
+        with os.scandir(brain_dir) as entries:
+            for entry in entries:
+                if not entry.is_dir():
+                    continue
+                logs_dir = os.path.join(entry.path, ".system_generated", "logs")
+                for fname in ("transcript.jsonl", "transcript_full.jsonl"):
+                    fpath = os.path.join(logs_dir, fname)
+                    try:
+                        mtime = os.path.getmtime(fpath)
+                    except OSError:
+                        continue
+                    if freshest is None or mtime > freshest:
+                        freshest = mtime
+    except OSError:
+        return None
+    return freshest
+
+
+def is_antigravity_agent_active(
+    output_dir: str,
+    max_idle_sec: float = 150.0,
+    brain_dir: Optional[str] = None,
+    now: Optional[float] = None,
+) -> bool:
+    """Detect real Antigravity liveness from conversation transcript mtime or job workspace edits.
+
+    Explicitly excludes lock/pid files written by the heartbeat itself so a stale
+    heartbeat cannot keep itself alive indefinitely.
+    """
+    current = time.time() if now is None else float(now)
+    resolved_brain = _default_antigravity_brain_dir() if brain_dir is None else brain_dir
+
+    transcript_mtime = _freshest_antigravity_transcript_mtime(resolved_brain)
+    if transcript_mtime is not None and (current - transcript_mtime) <= max_idle_sec:
+        return True
+
+    if output_dir and os.path.isdir(output_dir):
+        try:
+            with os.scandir(output_dir) as entries:
+                for entry in entries:
+                    if (
+                        entry.name in _HEARTBEAT_IGNORED_FILES
+                        or entry.name.startswith("agent_review.lock.tmp.")
+                        or entry.name.startswith(".agent_review.lock.tmp.")
+                    ):
+                        continue
+                    try:
+                        mtime = entry.stat().st_mtime
+                    except OSError:
+                        continue
+                    if (current - mtime) <= max_idle_sec:
+                        return True
+        except OSError:
+            pass
+
+    return False
+
+
+def _has_local_override(output_dir: str) -> bool:
+    ov_path = os.path.join(output_dir, "agent_clips_override.json")
+    if not os.path.isfile(ov_path):
+        return False
+    try:
+        with open(ov_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return bool(data and isinstance(data.get("shorts"), list) and len(data["shorts"]) > 0)
+    except (OSError, json.JSONDecodeError):
+        return False
+
+
+def run_heartbeat_loop(
+    output_dir: str,
+    interval_sec: float = 45.0,
+    lease_ttl_sec: float = 180.0,
+    max_idle_sec: float = 150.0,
+    max_total_sec: float = 3600.0,
+    brain_dir: Optional[str] = None,
+    poll_step_sec: float = 2.0,
+) -> str:
+    """Keep the review lock alive while Antigravity is genuinely working on ``output_dir``."""
+    try:
+        from . import agent_hook
+    except (ImportError, ValueError):
+        import hooks.agent_hook as agent_hook
+
+    pid_path = os.path.join(output_dir, HEARTBEAT_PID_FILE)
+    try:
+        os.makedirs(output_dir, exist_ok=True)
+        with open(pid_path, "w", encoding="utf-8") as pf:
+            pf.write(str(os.getpid()))
+    except OSError:
+        pass
+
+    lock_path = os.path.join(output_dir, agent_hook.AGENT_LOCK_FILE)
+    started_at = time.time()
+    last_renew = started_at
+    reason = "stopped"
+
+    try:
+        while True:
+            now = time.time()
+            if _has_local_override(output_dir):
+                reason = "local_override_exists"
+                break
+            if not os.path.isfile(lock_path):
+                reason = "lock_released"
+                break
+            if (now - started_at) >= max_total_sec:
+                reason = "max_total_reached"
+                break
+
+            if (now - last_renew) >= interval_sec:
+                if not is_antigravity_agent_active(
+                    output_dir, max_idle_sec=max_idle_sec, brain_dir=brain_dir, now=now
+                ):
+                    reason = "agent_idle"
+                    break
+                try:
+                    res = agent_hook.renew_agent_review(
+                        output_dir, claimed_by="antigravity", ttl_seconds=lease_ttl_sec
+                    )
+                    if not res.get("alive", False):
+                        reason = str(res.get("reason") or "remote_stopped")
+                        break
+                except Exception:
+                    # Transient tunnel hiccup: keep trying until lease or max_idle expires.
+                    pass
+                last_renew = time.time()
+
+            time.sleep(min(poll_step_sec, max(0.05, interval_sec)))
+    finally:
+        try:
+            if os.path.isfile(pid_path):
+                with open(pid_path, "r", encoding="utf-8") as pf:
+                    recorded = pf.read().strip()
+                if recorded == str(os.getpid()):
+                    os.remove(pid_path)
+        except OSError:
+            pass
+
+    return reason
+
+
+def _spawn_heartbeat_process(out_dir: str) -> None:
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return
+    if os.environ.get("AGENT_HEARTBEAT_ENABLED", "1").strip().lower() in ("0", "false", "off", "no"):
+        return
+    try:
+        cmd = [sys.executable, os.path.abspath(__file__), "--heartbeat", os.path.abspath(out_dir)]
+        kwargs = {
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+            "close_fds": True,
+        }
+        if os.name == "nt":
+            creationflags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            kwargs["creationflags"] = creationflags
+        else:
+            kwargs["start_new_session"] = True
+        subprocess.Popen(cmd, **kwargs)
+    except Exception as exc:
+        print(f"⚠️ [WATCHER] Failed to start smart heartbeat daemon: {exc}", flush=True)
+
+
 def notify_agent(out_dir: str) -> None:
-    """Claim the review lock for Antigravity so the backend holds Groq fallback,
-    then let the process exit: task completion is what wakes the chat agent."""
+    """Claim the review lock for Antigravity and start a smart activity heartbeat,
+    then let the watcher process exit so task completion wakes the chat agent."""
     try:
         from . import agent_hook
     except (ImportError, ValueError):
@@ -716,7 +906,12 @@ def notify_agent(out_dir: str) -> None:
 
     ttl = float(os.environ.get("AGENT_REVIEW_TTL", "300"))
     agent_hook.claim_agent_review(out_dir, claimed_by="antigravity", ttl_seconds=ttl)
-    print(f"🤖 [WATCHER] Handing off to Antigravity Agent (lock TTL {int(ttl)}s). Groq fallback runs only if the lock expires.", flush=True)
+    _spawn_heartbeat_process(out_dir)
+    print(
+        f"🤖 [WATCHER] Handing off to Antigravity Agent (lease {int(ttl)}s + smart heartbeat auto-extend). "
+        "Groq fallback runs only if Antigravity becomes idle.",
+        flush=True,
+    )
 
 
 def _parse_mode_arg(argv) -> str:
@@ -936,6 +1131,24 @@ def poll_remote_hook_once(
 
 
 def main():
+    if "--heartbeat" in sys.argv:
+        idx = sys.argv.index("--heartbeat")
+        if idx + 1 >= len(sys.argv):
+            sys.exit(2)
+        target_dir = sys.argv[idx + 1]
+        interval = float(os.environ.get("AGENT_HEARTBEAT_INTERVAL", "45"))
+        lease = float(os.environ.get("AGENT_HEARTBEAT_LEASE", "180"))
+        max_idle = float(os.environ.get("AGENT_HEARTBEAT_MAX_IDLE", "150"))
+        max_total = float(os.environ.get("AGENT_HEARTBEAT_MAX_SECONDS", "3600"))
+        run_heartbeat_loop(
+            target_dir,
+            interval_sec=interval,
+            lease_ttl_sec=lease,
+            max_idle_sec=max_idle,
+            max_total_sec=max_total,
+        )
+        sys.exit(0)
+
     try:
         from . import agent_hook
     except (ImportError, ValueError):

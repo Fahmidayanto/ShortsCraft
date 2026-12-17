@@ -52,16 +52,22 @@ def _resolve_job_dir(job_id: str) -> str:
     return candidate
 
 
-def _has_active_override(job_dir: str) -> bool:
+def _get_active_override_source(job_dir: str) -> Optional[str]:
     ov_path = os.path.join(job_dir, "agent_clips_override.json")
     if not os.path.isfile(ov_path):
-        return False
+        return None
     try:
         with open(ov_path, "r", encoding="utf-8") as f:
             data = json.load(f)
-        return bool(data and isinstance(data.get("shorts"), list) and len(data["shorts"]) > 0)
+        if data and isinstance(data.get("shorts"), list) and len(data["shorts"]) > 0:
+            return str(data.get("source") or "unknown")
+        return None
     except (OSError, json.JSONDecodeError):
-        return False
+        return None
+
+
+def _has_active_override(job_dir: str) -> bool:
+    return _get_active_override_source(job_dir) is not None
 
 
 def _resolve_keyframe_path(job_dir: str, filename: str) -> str:
@@ -96,7 +102,7 @@ def _resolve_keyframe_path(job_dir: str, filename: str) -> str:
 
 class ClaimReviewRequest(BaseModel):
     claimed_by: str = Field(default="antigravity", min_length=1, max_length=64)
-    ttl_seconds: float = Field(default=300.0, ge=30.0, le=900.0)
+    ttl_seconds: float = Field(default=300.0, ge=30.0, le=1800.0)
 
 
 class ClipItem(BaseModel):
@@ -225,7 +231,8 @@ async def claim_job_hook(job_id: str, body: Optional[ClaimReviewRequest] = None)
         raise HTTPException(status_code=404, detail=f"Job directory not found for '{job_id}'")
 
     req = body or ClaimReviewRequest()
-    already_overridden = _has_active_override(job_dir)
+    existing_source = _get_active_override_source(job_dir)
+    already_overridden = existing_source is not None
     if not already_overridden:
         agent_hook.claim_agent_review(
             job_dir,
@@ -239,6 +246,42 @@ async def claim_job_hook(job_id: str, body: Optional[ClaimReviewRequest] = None)
         "claimed_by": req.claimed_by,
         "ttl_seconds": req.ttl_seconds,
         "already_overridden": already_overridden,
+        "override_source": existing_source,
+    }
+
+
+@router.post("/heartbeat/{job_id}", dependencies=[Depends(_verify_hook_token)])
+async def heartbeat_job_hook(job_id: str, body: Optional[ClaimReviewRequest] = None) -> Dict[str, Any]:
+    """Extend an active agent review lock while Antigravity is still working."""
+    job_dir = _resolve_job_dir(job_id)
+    if not os.path.isdir(job_dir):
+        raise HTTPException(status_code=404, detail=f"Job directory not found for '{job_id}'")
+
+    req = body or ClaimReviewRequest(ttl_seconds=180.0)
+    existing_source = _get_active_override_source(job_dir)
+    if existing_source is not None:
+        return {
+            "ok": False,
+            "alive": False,
+            "job_id": job_id,
+            "already_overridden": True,
+            "override_source": existing_source,
+        }
+
+    agent_hook.claim_agent_review(
+        job_dir,
+        claimed_by=req.claimed_by,
+        ttl_seconds=req.ttl_seconds,
+        mode="local",
+        quiet=True,
+    )
+    return {
+        "ok": True,
+        "alive": True,
+        "job_id": job_id,
+        "claimed_by": req.claimed_by,
+        "ttl_seconds": req.ttl_seconds,
+        "already_overridden": False,
     }
 
 
@@ -256,6 +299,20 @@ async def submit_job_hook(job_id: str, body: SubmitClipsRequest) -> Dict[str, An
     job_dir = _resolve_job_dir(job_id)
     if not os.path.isdir(job_dir):
         raise HTTPException(status_code=404, detail=f"Job directory not found for '{job_id}'")
+
+    existing_source = _get_active_override_source(job_dir)
+    if (
+        existing_source is not None
+        and body.source == "local_agent_antigravity"
+        and existing_source != "local_agent_antigravity"
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Job '{job_id}' already moved to fallback ({existing_source}); "
+                "late override rejected so Phase 1/2 mismatch is never reported as success."
+            ),
+        )
 
     raw_clips = [c.model_dump() for c in body.clips]
     agent_hook.submit_agent_clips(job_dir, raw_clips, source=body.source, mode="local")
