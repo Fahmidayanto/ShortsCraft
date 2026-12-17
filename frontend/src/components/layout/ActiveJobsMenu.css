@@ -1,0 +1,544 @@
+.ops-root {
+  position: relative;
+  font-family: var(--font-body);
+}
+
+.ops-trigger {
+  height: var(--topbar-control-h, 36px);
+  padding: 0 12px;
+  border-radius: var(--topbar-control-radius, 10px);
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--ops-transition), border-color var(--ops-transition), color var(--ops-transition);
+  font-family: var(--font-body);
+  line-height: 1;
+}
+
+.ops-trigger.is-running {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+  color: var(--ops-status-run-fg);
+}
+
+.ops-trigger.is-queued {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: var(--ops-status-queue-fg);
+}
+
+.ops-trigger:hover {
+  filter: brightness(0.97);
+}
+
+.ops-trigger.is-open {
+  border-color: var(--topbar-accent, #0369a1);
+}
+
+.ops-trigger:focus-visible,
+.ops-btn:focus-visible {
+  outline: 2px solid var(--ops-action-bg);
+  outline-offset: 2px;
+}
+
+.ops-trigger-count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ops-trigger-dot {
+  position: relative;
+  display: inline-flex;
+  width: 8px;
+  height: 8px;
+  flex: none;
+}
+
+.ops-trigger-dot .ping {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: var(--ops-status-run-fg);
+  opacity: 0.6;
+  animation: ops-ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.ops-trigger-dot .core {
+  position: relative;
+  border-radius: 9999px;
+  width: 8px;
+  height: 8px;
+}
+
+.ops-chevron {
+  transition: transform var(--ops-transition);
+  flex: none;
+}
+
+.ops-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.ops-popover {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: 8px;
+  width: 392px;
+  max-width: calc(100vw - 24px);
+  background: var(--topbar-surface, var(--ops-surface));
+  border: 1px solid var(--topbar-border, var(--ops-border));
+  border-radius: var(--topbar-popover-radius, var(--ops-radius-shell));
+  box-shadow: var(--topbar-shadow, var(--ops-shadow));
+  overflow: hidden;
+  z-index: 50;
+  animation: ops-pop-in var(--ops-transition) both;
+}
+
+.ops-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  background: var(--ops-surface-subtle);
+  border-bottom: 1px solid var(--ops-divider);
+}
+
+.ops-header-title {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ops-ink-primary);
+  margin: 0;
+}
+
+.ops-header-count {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--ops-ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 360px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ops-row {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ops-divider);
+  transition: background-color var(--ops-transition), border-color var(--ops-transition), opacity var(--ops-transition);
+}
+
+.ops-row:last-child {
+  border-bottom: 0;
+}
+
+.ops-row.is-current {
+  background: var(--ops-surface-active);
+}
+
+.ops-row.is-confirming {
+  border-color: var(--ops-status-danger-border);
+}
+
+.ops-row.is-stopping {
+  opacity: 0.75;
+}
+
+.ops-row-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ops-icon-tile {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  flex: none;
+  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+}
+
+.ops-icon-tile.is-running {
+  background: var(--ops-status-run-bg);
+  border-color: #bae6fd;
+  color: var(--ops-status-run-fg);
+}
+
+.ops-icon-tile.is-queued {
+  background: var(--ops-status-queue-bg);
+  border-color: #fde68a;
+  color: var(--ops-status-queue-fg);
+}
+
+.ops-row-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ops-row-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ops-row-title {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ops-ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-viewing-badge {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: var(--ops-radius-badge);
+  background: var(--ops-status-run-bg);
+  color: var(--ops-status-run-fg);
+}
+
+.ops-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.ops-status-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: var(--ops-radius-badge);
+}
+
+.ops-status-pill.is-running {
+  background: var(--ops-status-run-bg);
+  color: var(--ops-status-run-fg);
+}
+
+.ops-status-pill.is-queued {
+  background: var(--ops-status-queue-bg);
+  color: var(--ops-status-queue-fg);
+}
+
+.ops-meta-clips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ops-ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-meta-id {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ops-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-telemetry {
+  margin-top: 10px;
+  border: 1px solid var(--ops-divider);
+  border-radius: var(--ops-radius-control);
+  background: var(--ops-surface-subtle);
+  overflow: hidden;
+}
+
+.ops-telemetry-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+
+.ops-stage-tag {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ops-ink-secondary);
+  background: var(--ops-surface);
+  border: 1px solid var(--ops-border);
+  border-radius: var(--ops-radius-badge);
+  padding: 2px 6px;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-stage-message {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 400;
+  color: var(--ops-ink-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-stage-elapsed {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--ops-ink-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ops-progress {
+  position: relative;
+  height: 3px;
+  background: rgba(15, 23, 42, 0.07);
+  overflow: hidden;
+}
+
+.ops-progress-fill {
+  height: 100%;
+  background: var(--ops-status-run-fg);
+  transition: width 200ms linear;
+}
+
+.ops-progress.is-indeterminate .ops-progress-fill {
+  width: 38%;
+  animation: ops-indeterminate 1.4s ease-in-out infinite;
+}
+
+.ops-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.ops-btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--ops-radius-control);
+  border: 1px solid transparent;
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: background-color var(--ops-transition), border-color var(--ops-transition), color var(--ops-transition), opacity var(--ops-transition);
+  white-space: nowrap;
+}
+
+.ops-btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.ops-btn-primary {
+  background: var(--ops-action-bg);
+  color: var(--ops-action-ink);
+}
+
+.ops-btn-primary:hover:not(:disabled) {
+  background: var(--ops-action-hover);
+}
+
+.ops-btn-secondary {
+  background: var(--ops-surface);
+  border-color: rgba(15, 23, 42, 0.14);
+  color: var(--ops-ink-secondary);
+}
+
+.ops-btn-secondary:hover:not(:disabled) {
+  background: var(--ops-surface-subtle);
+}
+
+.ops-btn-danger {
+  background: var(--ops-status-danger-bg);
+  border-color: var(--ops-status-danger-border);
+  color: var(--ops-status-danger-fg);
+}
+
+.ops-btn-danger:hover:not(:disabled) {
+  filter: brightness(0.97);
+}
+
+.ops-btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ops-ink-secondary);
+}
+
+.ops-btn-ghost:hover:not(:disabled) {
+  background: var(--ops-surface-subtle);
+}
+
+.ops-error {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--ops-radius-control);
+  background: var(--ops-status-danger-bg);
+  border: 1px solid var(--ops-status-danger-border);
+  color: var(--ops-status-danger-fg);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ops-error-actions {
+  display: inline-flex;
+  gap: 6px;
+  flex: none;
+}
+
+.ops-error-btn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ops-status-danger-border);
+  background: transparent;
+  color: var(--ops-status-danger-fg);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: var(--font-body);
+}
+
+.ops-error-btn:hover {
+  background: #fee2e2;
+}
+
+@keyframes ops-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ops-ping {
+  75%, 100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+@keyframes ops-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(365%);
+  }
+}
+
+@media (max-width: 639px) {
+  .ops-popover {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: 56px;
+    margin-top: 0;
+    width: auto;
+    max-width: none;
+    max-height: 75vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .ops-list {
+    flex: 1;
+    max-height: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .ops-trigger {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+  .ops-btn {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+  .ops-actions {
+    gap: 10px;
+  }
+  .ops-error-btn {
+    min-height: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ops-trigger-dot .ping {
+    animation: none;
+    opacity: 0;
+  }
+  .ops-progress.is-indeterminate .ops-progress-fill {
+    animation: none;
+    width: 100%;
+    opacity: 0.35;
+  }
+  .ops-popover,
+  .ops-trigger,
+  .ops-btn,
+  .ops-row {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

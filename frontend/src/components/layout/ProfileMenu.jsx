@@ -1,69 +1,211 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { CreditCard, LogOut, Sparkles } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronDown, CreditCard, LogIn, LogOut, Settings, Sparkles } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import './TopbarUtility.css';
 
-// Header avatar + dropdown for signed-in cloud users: shows the email and gives
-// access to Account & billing (manage subscription, top-ups) and Sign out.
-export default function ProfileMenu() {
+export default function ProfileMenu({
+  onNavigateTab,
+  onSignIn,
+  authEnabled = false,
+  isOpen: controlledOpen,
+  onOpenChange,
+}) {
   const { user, isManaged, billingEnabled, logout } = useAuth();
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setIsOpen = useCallback((value) => {
+    const next = typeof value === 'function' ? value(isOpen) : value;
+    if (onOpenChange) onOpenChange(next);
+    else setInternalOpen(next);
+  }, [isOpen, onOpenChange]);
+
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
+  const menuRef = useRef(null);
+  const triggerRef = useRef(null);
 
   useEffect(() => {
-    if (!open) return;
-    const onClick = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
-  }, [open]);
+    if (!isOpen) return undefined;
+    const handleClickOutside = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) {
+        setIsOpen(false);
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key !== 'Escape') return;
+      setIsOpen(false);
+      if (triggerRef.current && typeof triggerRef.current.focus === 'function') {
+        triggerRef.current.focus();
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, setIsOpen]);
 
-  if (!user) return null;
-  const initial = (user.email || '?').trim().charAt(0).toUpperCase();
+  const localName = (() => {
+    try {
+      return localStorage.getItem('os_user_name') || 'Creator';
+    } catch {
+      return 'Creator';
+    }
+  })();
+  const displayName = user ? (user.name || (user.email ? user.email.split('@')[0] : 'Creator')) : localName;
+  const subtitle = user ? (user.email || 'Signed in') : 'Local Workspace';
+  const initial = String(user?.name || user?.email || localName || 'C').trim().charAt(0).toUpperCase() || 'C';
+
+  const navigate = (tab) => {
+    setIsOpen(false);
+    if (onNavigateTab) onNavigateTab(tab);
+  };
+
+  const handleSignOut = async () => {
+    if (!logout || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await logout();
+      setIsOpen(false);
+    } catch (_) {
+      setError('Could not sign out. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative" ref={menuRef}>
       <button
-        onClick={() => setOpen((v) => !v)}
+        type="button"
+        ref={triggerRef}
+        onClick={() => setIsOpen((prev) => !prev)}
+        className={`topbar-trigger topbar-account-trigger${isOpen ? ' is-open' : ''}`}
+        aria-expanded={isOpen}
+        aria-haspopup="menu"
+        aria-controls="account-panel"
         aria-label="Account menu"
-        className="w-8 h-8 rounded-full bg-paper3 border border-rule hover:border-rule2 text-brass flex items-center justify-center text-sm font-medium transition-colors"
+        title={displayName}
       >
-        {initial}
+        <span className="topbar-trigger-avatar" aria-hidden="true">{initial}</span>
+        <span className="topbar-trigger-name">{displayName}</span>
+        <ChevronDown
+          size={13}
+          aria-hidden="true"
+          style={{ transform: isOpen ? 'rotate(180deg)' : 'none', transition: 'transform var(--topbar-transition)' }}
+        />
       </button>
 
-      {open && (
-        <div className="card absolute right-0 top-full mt-2 w-56 z-30 shadow-none overflow-hidden animate-fade">
-          <div className="px-4 py-3 border-b border-rule">
-            <p className="eyebrow">Signed in as</p>
-            <p className="text-sm text-ink truncate mt-0.5" title={user.email}>{user.email}</p>
+      {isOpen && (
+        <div
+          id="account-panel"
+          role="menu"
+          aria-label="Account menu"
+          className="topbar-popover is-account"
+        >
+          <div className="topbar-account-head">
+            <span className="topbar-avatar" aria-hidden="true">{initial}</span>
+            <div className="min-w-0">
+              <div className="topbar-account-name" title={displayName}>{displayName}</div>
+              <div className="topbar-account-sub" title={subtitle}>{subtitle}</div>
+            </div>
           </div>
-          {billingEnabled && !isManaged && (
-            <button
-              onClick={() => { setOpen(false); window.location.hash = '#/pricing'; }}
-              className="w-full flex items-center gap-3 px-4 py-2.5 text-sm lowercase text-brass hover:bg-paper3 transition-colors"
-            >
-              <Sparkles size={16} /> Start free
-            </button>
+
+          {user ? (
+            <>
+              {billingEnabled && !isManaged && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsOpen(false);
+                    window.location.hash = '#/pricing';
+                  }}
+                  className="topbar-menu-item"
+                >
+                  <Sparkles size={16} aria-hidden="true" />
+                  Upgrade plan
+                </button>
+              )}
+              {billingEnabled && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsOpen(false);
+                    window.location.hash = '#/account';
+                  }}
+                  className="topbar-menu-item"
+                >
+                  <CreditCard size={16} aria-hidden="true" />
+                  Account &amp; billing
+                </button>
+              )}
+              {!billingEnabled && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => navigate('settings')}
+                  className="topbar-menu-item"
+                >
+                  <Settings size={16} aria-hidden="true" />
+                  Workspace settings
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => navigate('settings')}
+                className="topbar-menu-item"
+              >
+                <Settings size={16} aria-hidden="true" />
+                Workspace settings
+              </button>
+              {authEnabled && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsOpen(false);
+                    if (onSignIn) onSignIn();
+                  }}
+                  className="topbar-menu-item"
+                >
+                  <LogIn size={16} aria-hidden="true" />
+                  Sign in
+                </button>
+              )}
+            </>
           )}
-          {billingEnabled && <button
-            onClick={() => { setOpen(false); window.location.hash = '#/account'; }}
-            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm lowercase text-ink2 hover:bg-paper3 transition-colors"
-          >
-            <CreditCard size={16} className="text-muted" /> Account &amp; billing
-          </button>}
-          {error && <p role="alert" className="text-xs text-danger px-4 py-2">{error}</p>}
-          <button
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true); setError('');
-              try { await logout(); setOpen(false); }
-              catch (_) { setError('Could not sign out. Please try again.'); }
-              finally { setBusy(false); }
-            }}
-            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm lowercase text-ink2 hover:bg-paper3 transition-colors border-t border-rule"
-          >
-            <LogOut size={16} className="text-muted" /> Sign out
-          </button>
+
+          {user && logout && (
+            <div className="topbar-menu-sep">
+              <button
+                type="button"
+                role="menuitem"
+                disabled={busy}
+                onClick={handleSignOut}
+                className="topbar-menu-item is-danger"
+              >
+                <LogOut size={16} aria-hidden="true" />
+                {busy ? 'Signing out...' : 'Sign out'}
+              </button>
+            </div>
+          )}
+
+          {error && (
+            <div className="topbar-error" role="alert">
+              <span>{error}</span>
+              <button type="button" className="topbar-error-btn" onClick={handleSignOut}>
+                Retry
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

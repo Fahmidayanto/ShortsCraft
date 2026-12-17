@@ -2556,6 +2556,16 @@ async def get_active_jobs(request: Request):
                 last_log = cleaned[:140]
                 break
 
+        job_output_dir = job.get("output_dir") or os.path.join(OUTPUT_DIR, jid)
+        try:
+            clip_progress = _detect_clip_progress(job_output_dir)
+        except Exception:
+            clip_progress = {"total": 0, "cut_done": [], "remotion_done": []}
+        remotion_done = len(clip_progress.get("remotion_done") or [])
+        clips_ready = max(clips_ready, remotion_done)
+        if clip_progress.get("total"):
+            total_clips = clip_progress["total"]
+
         active_list.append({
             "job_id": jid,
             "status": st,
@@ -2564,6 +2574,8 @@ async def get_active_jobs(request: Request):
             "last_log": last_log,
             "clips_ready": clips_ready,
             "total_clips": total_clips,
+            "clip_progress": clip_progress,
+            "created_at": job.get("created_at"),
         })
 
     # Show actively running jobs first, then queued jobs

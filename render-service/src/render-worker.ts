@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { selectComposition, renderMedia, renderFrames } from "@remotion/renderer";
 import { getBundleLocation } from "./bundle.js";
 import { renderJobs } from "./server.js";
-import { buildCueInputArgs, buildOverlayFiltergraph, type CueOverlay } from "./motion-ffmpeg.js";
+import { buildCueInputArgs, buildMatteInputArgs, buildOverlayFiltergraph, type CueOverlay } from "./motion-ffmpeg.js";
 import { renderMotionCues } from "./motion-renderer.js";
 import { sanitizeMotionCues, type MotionCue } from "./motion-templates.js";
 import {
@@ -74,6 +74,7 @@ async function compositePngOverlayWithFfmpeg(
   ];
   for (const cue of cueOverlays) {
     commonInputs.push(...buildCueInputArgs(cue));
+    if (cue.mode === "behind_head" && cue.mattePattern) commonInputs.push(...buildMatteInputArgs(cue));
   }
   const filter = buildOverlayFiltergraph(cueOverlays);
   commonInputs.push("-filter_complex", filter, "-map", "[v]", "-map", "0:a?");
@@ -363,6 +364,8 @@ export async function executeRender(params: RenderParams): Promise<void> {
               fps: cue.fps,
               startOffset: cue.startOffset,
               duration: cue.duration,
+              mode: cue.mode,
+              ...(cue.mattePath ? { mattePattern: cue.mattePath, matteStartNumber: 0 } : {}),
             }));
           } catch (cueErr) {
             console.warn(

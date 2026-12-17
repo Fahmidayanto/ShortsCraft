@@ -7,6 +7,7 @@ import SegmentedControl from '../ui/SegmentedControl';
 import CustomSelect from '../ui/CustomSelect';
 
 const FONT_OPTIONS = [
+    { value: 'Space Grotesk', label: 'Space Grotesk' },
     { value: 'Anton', label: 'Anton (Viral Shorts)' },
     { value: 'Impact', label: 'Impact' },
     { value: 'Verdana', label: 'Verdana' },
@@ -49,6 +50,8 @@ const POSITION_OPTIONS = [
 // Ready-made caption looks burned server-side as karaoke ASS (word highlight):
 // dimmed base text + strong active word, optional glow/pop/box effect.
 const CAPTION_PRESETS = [
+    { id: 'split_contrast', label: 'Split Contrast', style: 'karaoke', effect: 'split_contrast', highlightColor: '#38BDF8', baseOpacity: 1.0, uppercase: false, fontName: 'Space Grotesk', borderWidth: 2, fontSize: 52 },
+    { id: 'kinetic_pop', label: 'Kinetic Pop', style: 'karaoke', effect: 'kinetic_pop', highlightColor: '#38BDF8', baseOpacity: 1.0, uppercase: true, fontName: 'Space Grotesk', borderWidth: 2, fontSize: 50 },
     { id: 'neon_scribble', label: 'Neon Scribble', style: 'karaoke', effect: 'neon_scribble', highlightColor: '#00F5D4', baseOpacity: 1.0, uppercase: false, fontName: 'Outfit', borderWidth: 4, fontSize: 84 },
     { id: 'slime_drip', label: 'Slime Drip', style: 'karaoke', effect: 'slime_drip', highlightColor: '#FFD304', baseOpacity: 1.0, uppercase: true, fontName: 'Rubik Wet Paint', borderWidth: 8, fontSize: 96 },
     { id: 'beveled_cutout', label: '3D Beveled', style: 'karaoke', effect: 'beveled_cutout', highlightColor: '#FFC400', baseOpacity: 1.0, uppercase: false, fontName: 'Jolly Lodger', borderWidth: 8, fontSize: 96 },
@@ -91,7 +94,7 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
     const [uppercase, setUppercase] = useState(false);
     const [activePreset, setActivePreset] = useState('dynamic');
     const [dynamicPreview, setDynamicPreview] = useState(null);
-    const dynamicEffect = effect === 'dynamic' || effect === 'multi_style' || effect === 'beveled_cutout' || effect === 'cinematic_split' || effect === 'slime_drip' || effect === 'neon_scribble';
+    const dynamicEffect = effect === 'dynamic' || effect === 'multi_style' || effect === 'beveled_cutout' || effect === 'cinematic_split' || effect === 'slime_drip' || effect === 'neon_scribble' || effect === 'split_contrast' || effect === 'kinetic_pop';
 
     const applyPreset = (p) => {
         setActivePreset(p.id);
@@ -309,7 +312,13 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
                                 <p className="text-xs text-muted mt-2" role="status">
                                     {dynamicError || (!captionsLoading && !captions.length
                                         ? 'Transcript not yet available. Dynamic subtitles require words and speech timing.'
-                                        : dynamicPending ? 'Preparing subtitle variations…' : 'Styles rotate per phrase: stacked layout, punchy words, underlines, and number badges.')}
+                                        : dynamicPending
+                                            ? 'Preparing subtitle variations…'
+                                            : effect === 'split_contrast'
+                                                ? 'Editorial split contrast: bold sans-serif paired with italic serif keyword accents.'
+                                                : effect === 'kinetic_pop'
+                                                    ? 'Snappy kinetic pop: crisp uppercase words with spring scale and sky-blue highlight.'
+                                                    : 'Dynamic phrase layout with automatic emphasis, timing sync, and collision-safe placement.')}
                                 </p>
                             )}
                             {effect === 'multi_style' && (
@@ -421,9 +430,9 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
                                 className="w-full accent-[var(--color-accent)] cursor-pointer"
                             />
                             <div className="flex justify-between mt-1">
-                                <span className="readout">Kecil (20px)</span>
-                                <span className="readout">Standar (44px)</span>
-                                <span className="readout">Besar (64px)</span>
+                                <span className="readout">Small (20px)</span>
+                                <span className="readout">Standard (44px)</span>
+                                <span className="readout">Large (64px)</span>
                             </div>
                         </div>
 

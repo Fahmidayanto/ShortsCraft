@@ -351,37 +351,41 @@ CAPTION_PRESETS = {
     "slime-drip": SLIME_DRIP_CAPTION_STYLE,
     "neon_scribble": NEON_SCRIBBLE_CAPTION_STYLE,
     "neon-scribble": NEON_SCRIBBLE_CAPTION_STYLE,
-    "minimalist": {
+    "kinetic_pop": {
         "style": "karaoke",
         "alignment": "bottom",
-        "font_name": "Arial",
-        "font_size": 36,
+        "font_name": "Space Grotesk",
+        "font_size": 50,
         "font_color": "#FFFFFF",
         "highlight_color": "#38BDF8",
-        "border_color": "#0F172A",
+        "border_color": "#000000",
         "border_width": 2,
-        "effect": "none",
-        "base_opacity": 0.5,
-        "uppercase": False,
-        "max_chars": 22,
-        "max_duration": 1.8,
-    },
-    "impact": {
-        "style": "karaoke",
-        "alignment": "bottom",
-        "font_name": "Impact",
-        "font_size": 46,
-        "font_color": "#E0F2FE",
-        "highlight_color": "#06B6D4",
-        "border_color": "#083344",
-        "border_width": 5,
-        "effect": "glow",
+        "effect": "kinetic_pop",
         "base_opacity": 1.0,
         "uppercase": True,
-        "max_chars": 16,
-        "max_duration": 1.3,
+        "max_chars": 15,
+        "max_duration": 1.4,
+    },
+    "split_contrast": {
+        "style": "karaoke",
+        "alignment": "bottom",
+        "font_name": "Space Grotesk",
+        "font_size": 52,
+        "font_color": "#FFFFFF",
+        "highlight_color": "#38BDF8",
+        "border_color": "#000000",
+        "border_width": 2,
+        "effect": "split_contrast",
+        "base_opacity": 1.0,
+        "uppercase": False,
+        "max_chars": 18,
+        "max_duration": 1.8,
     },
 }
+CAPTION_PRESETS["minimalist"] = CAPTION_PRESETS["kinetic_pop"]
+CAPTION_PRESETS["kinetic-pop"] = CAPTION_PRESETS["kinetic_pop"]
+CAPTION_PRESETS["impact"] = CAPTION_PRESETS["split_contrast"]
+CAPTION_PRESETS["split-contrast"] = CAPTION_PRESETS["split_contrast"]
 
 
 def get_caption_style(preset_name=None):
@@ -571,6 +575,32 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
                     return "remotion"
             except Exception as _remotion_err:
                 print(f"[neon_scribble] Remotion render failed, falling back to ASS: {_remotion_err}")
+        return write_dynamic_ass(plan, output_path)
+
+    if effect in ("split_contrast", "kinetic_pop"):
+        from pipeline.dynamic_captions import (
+            build_split_contrast_plan, build_kinetic_pop_plan,
+            render_split_contrast, render_kinetic_pop, write_dynamic_ass,
+        )
+        builder = build_split_contrast_plan if effect == "split_contrast" else build_kinetic_pop_plan
+        renderer = render_split_contrast if effect == "split_contrast" else render_kinetic_pop
+        plan = builder(
+            transcript, clip_start, clip_end, width=canvas_width, height=canvas_height,
+            alignment=alignment, fontsize=fontsize, font_name=font_name,
+            font_color=font_color, highlight_color=highlight_color,
+            border_color=border_color, border_width=border_width, uppercase=uppercase,
+            bg_color=bg_color, bg_opacity=bg_opacity, split_ranges=split_ranges,
+            side_punch_ranges=side_punch_ranges, motion_cues=motion_cues,
+            video_path=video_path,
+        )
+        if video_path and video_output_path:
+            try:
+                ok = renderer(plan, video_path, video_output_path, hook_config=hook_config,
+                              motion_cues=motion_cues)
+                if ok:
+                    return "remotion"
+            except Exception as _remotion_err:
+                print(f"[{effect}] Remotion render failed, falling back to ASS: {_remotion_err}")
         return write_dynamic_ass(plan, output_path)
 
     blocks = _collect_word_blocks(transcript, clip_start, clip_end, max_chars, max_duration)

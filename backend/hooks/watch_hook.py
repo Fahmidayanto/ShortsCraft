@@ -31,6 +31,55 @@ HOOK_PATHS = [
 EXPLAINER_LATEST_HOOK_FILE = "latest_explainer_hook.json"
 EXPLAINER_READY_FILE = "explainer_agent_ready.json"
 
+ILLUSTRATION_SKILL_REFS = (
+    ".agents/skills/bang-motion/SKILL.md",
+    ".agents/skills/bang-motion/references/kartun-panggung.md",
+    ".agents/skills/bang-motion/assets/starter-explainer-kartun.html",
+    ".agents/skills/motion-art-direction/SKILL.md",
+    ".agents/skills/agency-visual-storyteller/SKILL.md",
+    ".agents/skills/gsap-timeline/SKILL.md",
+    ".agents/skills/gsap-animations/SKILL.md",
+    ".agents/skills/animation-principles/SKILL.md",
+    ".agents/skills/chart-animation/SKILL.md",
+    ".agents/rules/watcher-illustration-quality.md",
+)
+
+EXPLAINER_EXTRA_SKILL_REFS = (
+    ".agents/skills/explainer-video/SKILL.md",
+    ".agents/skills/animated-infographic/SKILL.md",
+)
+
+
+def _print_illustration_skill_brief(is_explainer: bool = False) -> None:
+    """Direct the waking agent to workspace character, art-direction & motion skills.
+
+    Core character/art-direction skills and the offline GSAP motion pack are always
+    printed. The explainer pack is printed only for Explainer Studio jobs.
+    """
+    print("   Skills (READ) : bang-motion (kartun-panggung + starter-explainer-kartun),", flush=True)
+    print("                   motion-art-direction, agency-visual-storyteller", flush=True)
+    print(
+        "   Motion Pack   : gsap-timeline, gsap-animations, animation-principles, chart-animation",
+        flush=True,
+    )
+    if is_explainer:
+        explainer_names = ", ".join(
+            os.path.basename(os.path.dirname(ref)) for ref in EXPLAINER_EXTRA_SKILL_REFS
+        )
+        print(f"   Explainer Pack: {explainer_names}", flush=True)
+    print(f"   Quality Rule  : {ILLUSTRATION_SKILL_REFS[-1]}", flush=True)
+    print(
+        "   Char Standard : Layered SVG character (hair/brows/eyes/hands/props) + J() rig; "
+        "no plain circle+dot stickmen; Space Grotesk 700; 3-5 word topic anchor_phrase; "
+        "no CDN; Three.js only via opt-in offline style=three_3d (offline GSAP 3 tl).",
+        flush=True,
+    )
+    print(
+        "   Mode Rhythm   : cutaway >=3.5s | overlay_card spatial >=1.5s | behind_head >=0.5s; "
+        "max 2 cutaway in a row; rotate styles; no overlap face/behind-head text/subtitle.",
+        flush=True,
+    )
+
 
 def _explainer_hook_root() -> str:
     env_dir = os.environ.get("OUTPUT_DIR", "").strip()
@@ -184,6 +233,7 @@ def handle_explainer_hook(info, remote_target=None) -> str:
     )
     print(f"   Topic        : {info.get('topic', '')}", flush=True)
     print(f"   Local Mirror : {mirror_path}", flush=True)
+    _print_illustration_skill_brief(is_explainer=True)
     print("=" * 70 + "\n", flush=True)
     return mirror_path
 
@@ -261,7 +311,7 @@ def auto_curate_hypit_clip(output_dir: str, source: str = "watcher_groq_fallback
     max_secs = float(tr_data.get("max_seconds") or os.environ.get("CLIP_MAX_SECONDS") or 90.0)
     topic_focus = tr_data.get("topic_focus") if tr_data.get("topic_focus") is not None else os.environ.get("TOPIC_FOCUS", "").strip()
     curation_focus = tr_data.get("curation_focus") if tr_data.get("curation_focus") is not None else os.environ.get("CURATION_FOCUS", "").strip()
-    lang = tr_data.get("language") or "id"
+    lang = tr_data.get("detected_language") or tr_data.get("language") or "id"
 
     blueprint_title = ""
     bp_data = {}
@@ -675,6 +725,74 @@ def _parse_mode_arg(argv) -> str:
     return default_mode if default_mode in ("auto", "local", "remote") else "auto"
 
 
+def _mirror_remote_keyframes(tr_data: dict, local_job_dir: str, remote_url: str, token: str) -> list:
+    """Download speaker keyframes from a remote Colab job, fail-open."""
+    frames = tr_data.get("speaker_keyframes")
+    if not isinstance(frames, list) or not frames:
+        return []
+    job_id = str(tr_data.get("job_id") or "").strip()
+    if not job_id:
+        return []
+    downloaded = []
+    base = str(remote_url or "").rstrip("/")
+    try:
+        import httpx
+        headers = {"X-Agent-Hook-Token": token} if token else {}
+    except Exception:
+        return []
+    for rel in frames:
+        try:
+            name = os.path.basename(str(rel or ""))
+            if not name or not name.lower().endswith((".jpg", ".jpeg")):
+                continue
+            url = f"{base}/api/agent-hook/keyframe/{job_id}/{name}"
+            resp = httpx.get(url, headers=headers, timeout=10.0, follow_redirects=True)
+            if resp.status_code != 200 or not resp.content:
+                continue
+            kf_dir = os.path.join(local_job_dir, "keyframes")
+            os.makedirs(kf_dir, exist_ok=True)
+            with open(os.path.join(kf_dir, name), "wb") as handle:
+                handle.write(resp.content)
+            downloaded.append(f"keyframes/{name}")
+        except Exception:
+            continue
+    return downloaded
+
+
+def _context_summary_lines(tr_data: dict, local_job_dir: str) -> list:
+    """Print context enrichment summary for the watcher banner."""
+    if not isinstance(tr_data, dict):
+        return []
+    lines = []
+    settings = tr_data.get("job_settings") if isinstance(tr_data.get("job_settings"), dict) else {}
+    language = tr_data.get("detected_language") or tr_data.get("language") or "id"
+    focus = tr_data.get("curation_focus") or tr_data.get("topic_focus") or "-"
+    preset = settings.get("caption_preset") or os.environ.get("CAPTION_PRESET", "kinetic")
+    three_on = settings.get("threejs_enabled")
+    if three_on is None:
+        three_on = os.environ.get("MOTION_ENABLE_THREEJS", "").strip().lower() in ("1", "true", "yes")
+    lines.append(
+        f"   Language      : {language} | Focus: {focus} | Preset: {preset} | 3D: {'on' if three_on else 'off'}"
+    )
+    hypit = tr_data.get("hypit_blueprint")
+    if isinstance(hypit, dict) and hypit:
+        archetype = hypit.get("archetype") or hypit.get("template_id") or "custom"
+        lines.append(f"   Hypit Clone   : ACTIVE ({archetype})")
+    keyframes = tr_data.get("speaker_keyframes")
+    if isinstance(keyframes, list) and keyframes:
+        lines.append(
+            f"   Keyframes     : {os.path.join(local_job_dir, 'keyframes')}/ "
+            f"({len(keyframes)} frames: inspect speaker appearance before drawing SVG)"
+        )
+    chapters = tr_data.get("chapter_outline")
+    if not isinstance(chapters, list) or not chapters:
+        meta = tr_data.get("video_meta") if isinstance(tr_data.get("video_meta"), dict) else {}
+        chapters = meta.get("chapters") if isinstance(meta.get("chapters"), list) else []
+    if chapters:
+        lines.append(f"   Chapters      : {len(chapters)} chapter(s) available in transcript JSON")
+    return lines
+
+
 def _mirror_remote_transcript(
     remote_data: dict,
     remote_url: str,
@@ -719,6 +837,10 @@ def _mirror_remote_transcript(
     tr_data["override_file"] = local_ov_path
     tr_data["remote_url"] = remote_url
     tr_data["mode"] = "remote"
+
+    downloaded_frames = _mirror_remote_keyframes(tr_data, local_job_dir, remote_url, token)
+    if isinstance(tr_data.get("speaker_keyframes"), list):
+        tr_data["speaker_keyframes"] = downloaded_frames
 
     with open(local_tr_path, "w", encoding="utf-8") as f:
         json.dump(tr_data, f, indent=2, ensure_ascii=False)
@@ -777,6 +899,15 @@ def poll_remote_hook_once(
         f"Duration: {data.get('min_seconds', 60)}-{data.get('max_seconds', 90)}s",
         flush=True,
     )
+    mirrored_tr = {}
+    try:
+        with open(local_tr_path, "r", encoding="utf-8") as trf:
+            mirrored_tr = json.load(trf)
+    except Exception:
+        mirrored_tr = data.get("transcript_data") if isinstance(data.get("transcript_data"), dict) else {}
+    for line in _context_summary_lines(mirrored_tr, local_job_dir):
+        print(line, flush=True)
+    _print_illustration_skill_brief(is_explainer=False)
     print("=" * 70 + "\n", flush=True)
 
     if agent_mode:
@@ -917,6 +1048,19 @@ def main():
                                 f"Duration: {data.get('min_seconds', 60)}-{data.get('max_seconds', 90)}s",
                                 flush=True,
                             )
+                            local_tr_data = {}
+                            if tr_file and os.path.exists(tr_file):
+                                try:
+                                    with open(tr_file, "r", encoding="utf-8") as trf:
+                                        local_tr_data = json.load(trf)
+                                except Exception:
+                                    local_tr_data = {}
+                            if not local_tr_data:
+                                local_tr_data = data
+                            local_job_dir = out_dir or os.path.dirname(tr_file or "")
+                            for line in _context_summary_lines(local_tr_data, local_job_dir):
+                                print(line, flush=True)
+                            _print_illustration_skill_brief(is_explainer=False)
                             print("=" * 70 + "\n", flush=True)
 
                             if agent_mode:

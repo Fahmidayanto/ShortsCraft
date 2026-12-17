@@ -19,7 +19,17 @@ export type MotionTemplateId =
   | "reaction_burst"
   | "lower_third";
 
-export type MotionMode = "cutaway" | "overlay_card";
+export type MotionMode = "cutaway" | "overlay_card" | "behind_head";
+export interface MotionAnchor {
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  top?: number;
+  bottom?: number;
+  side?: string;
+  zone?: string;
+}
 
 /**
  * Editorial surfaces from the motion-graphics skill: warm light, clean dark,
@@ -31,7 +41,7 @@ export type MotionTheme = "warm_light" | "clean_dark" | "light_grid" | "dark_gri
 export type MotionPersonality = "calm" | "firm" | "energetic";
 
 /** The three official illustration styles for custom_html scenes. */
-export type MotionStyle = "ink_motion" | "clay_motion" | "origami";
+export type MotionStyle = "ink_motion" | "clay_motion" | "origami" | "three_3d";
 
 /** How the cue enters the frame. */
 export type MotionEntrance = "rise" | "slide_left" | "slide_right" | "scale_pop" | "mask_wipe";
@@ -50,6 +60,10 @@ export interface MotionCue {
   entrance?: MotionEntrance;
   exit?: MotionExit;
   style?: MotionStyle;
+  resolved_anchor?: MotionAnchor;
+  spatial_anchor?: unknown;
+  matte_path?: string;
+  hide_bottom_caption?: boolean;
   data?: Record<string, unknown>;
 }
 
@@ -77,7 +91,12 @@ export const MOTION_THEMES: MotionTheme[] = ["warm_light", "clean_dark", "light_
 
 export const MOTION_DEFAULT_THEME: MotionTheme = "clean_dark";
 
-export const MOTION_MODES: MotionMode[] = ["cutaway", "overlay_card"];
+export const MOTION_MODES: MotionMode[] = ["cutaway", "overlay_card", "behind_head"];
+export const MOTION_MODE_MIN_START: Record<MotionMode, number> = {
+  cutaway: 3.5,
+  overlay_card: 1.5,
+  behind_head: 0.5,
+};
 
 export const MOTION_PERSONALITIES: MotionPersonality[] = ["calm", "firm", "energetic"];
 export const MOTION_ENTRANCES: MotionEntrance[] = [
@@ -92,7 +111,7 @@ export const MOTION_EXITS: MotionExit[] = ["pull_back", "fade", "slide_out"];
 export const MOTION_DEFAULT_PERSONALITY: MotionPersonality = "firm";
 export const MOTION_DEFAULT_EXIT: MotionExit = "pull_back";
 
-export const MOTION_STYLES: MotionStyle[] = ["ink_motion", "clay_motion", "origami"];
+export const MOTION_STYLES: MotionStyle[] = ["ink_motion", "clay_motion", "origami", "three_3d"];
 
 /**
  * Pacing per personality. One clip picks one personality, so every cue in it
@@ -233,12 +252,18 @@ export function motionCueCap(clipDuration?: number): number | null {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
+/** True when two cues may overlap in time without colliding. */
+export function cuesCanOverlap(modeA: MotionMode, modeB: MotionMode): boolean {
+  return (
+    (modeA === "behind_head" && modeB === "overlay_card") ||
+    (modeA === "overlay_card" && modeB === "behind_head")
+  );
+}
+
 /** A full-screen cutaway needs the longer breath before the next cue. */
 export function motionGap(modeA: MotionMode, modeB: MotionMode): number {
-  return Math.max(
-    modeA === "overlay_card" ? MOTION_CUE_MIN_GAP_OVERLAY : MOTION_CUE_MIN_GAP,
-    modeB === "overlay_card" ? MOTION_CUE_MIN_GAP_OVERLAY : MOTION_CUE_MIN_GAP
-  );
+  if (modeA === "cutaway" || modeB === "cutaway") return MOTION_CUE_MIN_GAP;
+  return MOTION_CUE_MIN_GAP_OVERLAY;
 }
 
 /**
@@ -301,6 +326,22 @@ export function illustrationOnlyEnabled(): boolean {
   return value === "1" || value === "true" || value === "yes";
 }
 
+/** Opt-in deterministic Three.js 3D style; off keeps 2D cues outward-identical. */
+export function threeJsEnabled(): boolean {
+  const value = (process.env.MOTION_ENABLE_THREEJS ?? "").trim().toLowerCase();
+  return value === "1" || value === "true" || value === "yes";
+}
+
+export function behindHeadEnabled(): boolean {
+  const value = (process.env.MOTION_ENABLE_BEHIND_HEAD ?? "").trim().toLowerCase();
+  return value === "1" || value === "true" || value === "yes";
+}
+
+export function domQcEnabled(): boolean {
+  const value = (process.env.MOTION_RENDER_DOM_QC ?? "1").trim().toLowerCase();
+  return value !== "0" && value !== "false" && value !== "no";
+}
+
 export interface CustomCueValidation {
   ok: boolean;
   reason?: string;
@@ -361,10 +402,26 @@ export function sanitizeMotionCues(cues: unknown, clipDuration?: number): Motion
     const template = String(source.template ?? "");
     if (!MOTION_TEMPLATE_IDS.includes(template as MotionTemplateId)) continue;
 
-    if (illustrationOnlyEnabled() && template !== "custom_html") continue;
+    const isBehindHead = source.mode === "behind_head" && behindHeadEnabled();
+    if (
+      illustrationOnlyEnabled() &&
+      !(
+        template === "custom_html" ||
+        (isBehindHead && (template === "kinetic_punch" || template === "big_number"))
+      )
+    ) {
+      continue;
+    }
 
     // Custom markup only runs when the operator turned it on.
     if (template === "custom_html" && !customHtmlEnabled()) continue;
+    if (
+      template === "custom_html" &&
+      normalizeMotionField(source.style, MOTION_STYLES) === "three_3d" &&
+      !threeJsEnabled()
+    ) {
+      continue;
+    }
 
     const durationRaw = Number(source.duration);
     if (!isFinite(durationRaw)) continue;
@@ -375,22 +432,30 @@ export function sanitizeMotionCues(cues: unknown, clipDuration?: number): Motion
 
     const startRaw = Number(source.start_offset);
     if (!isFinite(startRaw)) continue;
-    let startOffset = Math.max(MOTION_CUE_MIN_START, startRaw);
-
-    if (clipDuration && isFinite(clipDuration)) {
-      const latest = clipDuration - MOTION_CUE_TAIL_GUARD - duration;
-      if (latest < MOTION_CUE_MIN_START) continue;
-      startOffset = Math.min(startOffset, latest);
-    }
-
-    const requestedMode: MotionMode = source.mode === "overlay_card" ? "overlay_card" : "cutaway";
+    const requestedMode: MotionMode =
+      source.mode === "overlay_card"
+        ? "overlay_card"
+        : isBehindHead
+          ? "behind_head"
+          : source.mode === "behind_head"
+            ? "overlay_card"
+            : "cutaway";
     // A name strap only makes sense over the speaker, never as a full takeover.
     const mode: MotionMode =
       template === "speaker_strap" || template === "lower_third"
         ? "overlay_card"
         : requestedMode;
+    const minStart = MOTION_MODE_MIN_START[mode] ?? MOTION_CUE_MIN_START;
+    let startOffset = Math.max(minStart, startRaw);
+
+    if (clipDuration && isFinite(clipDuration)) {
+      const latest = clipDuration - MOTION_CUE_TAIL_GUARD - duration;
+      if (latest < minStart) continue;
+      startOffset = Math.min(startOffset, latest);
+    }
 
     const collides = accepted.some((cue) => {
+      if (cuesCanOverlap(mode, cue.mode)) return false;
       const gap = motionGap(mode, cue.mode);
       return (
         startOffset < cue.start_offset + cue.duration + gap &&
@@ -418,6 +483,12 @@ export function sanitizeMotionCues(cues: unknown, clipDuration?: number): Motion
       ...(normalizeMotionField(source.style, MOTION_STYLES)
         ? { style: normalizeMotionField(source.style, MOTION_STYLES) as MotionStyle }
         : {}),
+      ...(source.resolved_anchor && typeof source.resolved_anchor === "object"
+        ? { resolved_anchor: source.resolved_anchor as MotionAnchor }
+        : {}),
+      ...(source.spatial_anchor !== undefined ? { spatial_anchor: source.spatial_anchor } : {}),
+      ...(typeof source.matte_path === "string" ? { matte_path: source.matte_path.slice(0, 500) } : {}),
+      ...(source.hide_bottom_caption === true ? { hide_bottom_caption: true } : {}),
       data: sanitizeCueData(source.data, template),
     });
   }
@@ -521,6 +592,16 @@ const HTML_ESCAPES: Record<string, string> = {
 /** Transcript text lands inside a generated page, so every string is escaped. */
 export function escapeHtml(value: unknown): string {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch]);
+}
+
+/** Allows only clean hex (#rgb..#rrggbbaa) or numeric rgb/rgba colors. */
+export function sanitizeCssColor(raw: unknown, fallback = "#F4BC52"): string {
+  const value = String(raw ?? "").trim();
+  if (/^#[0-9a-fA-F]{3,8}$/.test(value)) return value;
+  if (/^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/i.test(value)) {
+    return value;
+  }
+  return fallback;
 }
 
 function text(data: Record<string, unknown>, key: string, fallback = ""): string {
@@ -1772,12 +1853,74 @@ const TEMPLATE_TIMELINE: Record<
  * Builds the self-contained page for one cue.
  * `gsapSource` is the local GSAP bundle (never a CDN) so renders work offline.
  */
+export function anchorCss(cue: MotionCue): string {
+  const a = cue.resolved_anchor;
+  if (!a) return "";
+  const x = Number(a.x ?? 0);
+  const y = Number(a.y ?? a.top ?? 0);
+  const w = Math.max(1, Number(a.width ?? 1080));
+  const h = Math.max(1, Number(a.height ?? 1920));
+  return `.rig{position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;}`;
+}
+
+export function buildBehindHeadHtml(
+  cue: MotionCue,
+  opts: { gsapSource: string; fontCss?: string }
+): string {
+  const data = cue.data && typeof cue.data === "object" ? cue.data : {};
+  const duration = Math.max(0.5, Number(cue.duration) || 4);
+  const words = punchWords(data);
+  const headline = escapeHtml(
+    String(data.headline ?? data.text ?? data.title ?? (words.length ? words.join(" ") : "HEADLINE"))
+  );
+  const kicker = escapeHtml(String(data.kicker ?? ""));
+  const accent = sanitizeCssColor(data.accent, "#F4BC52");
+  const style = `${opts.fontCss ?? ""}
+${BASE_CSS}
+${anchorCss(cue)}
+.bh-stage{position:relative;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px 48px;box-sizing:border-box}
+.bh-kicker{font-family:'Space Grotesk',Arial,sans-serif;font-weight:700;font-size:34px;letter-spacing:.12em;text-transform:uppercase;color:${accent};margin-bottom:14px}
+.bh-title{font-family:'Space Grotesk',Arial,sans-serif;font-weight:700;font-size:clamp(64px,11vw,118px);line-height:1.02;color:#FFFFFF;text-shadow:0 6px 24px rgba(0,0,0,.35);max-width:100%}`;
+  return `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><style>${style}</style></head>
+<body class="mode-behind_head">
+<div class="stage mode-behind_head">
+<div class="rig"><div class="bh-stage"><div class="bh-kicker">${kicker}</div><div class="bh-title">${headline}</div></div></div>
+</div>
+<script>${opts.gsapSource}</script>
+<script>
+var DURATION = ${duration};
+var tl = gsap.timeline({paused:true});
+tl.fromTo('.rig', {opacity:0, y:24, scale:0.96}, {opacity:1, y:0, scale:1, duration:0.35, ease:'back.out(1.4)'}, 0);
+tl.to('.rig', {opacity:0, y:-16, duration:0.3, ease:'power2.in'}, ${Math.max(0.5, duration - 0.32)});
+tl.pause(0);
+var _seekHooks = [];
+window.OPENER = {
+  ready: false, DURATION: DURATION, tl: tl,
+  onSeek: function (fn) { if (typeof fn === "function") _seekHooks.push(fn); },
+  seek: function (t) {
+    var clamped = Math.max(0, Math.min(Number(t) || 0, DURATION));
+    tl.pause(); tl.time(clamped);
+    for (var i = 0; i < _seekHooks.length; i++) { try { _seekHooks[i](clamped, DURATION); } catch (err) {} }
+  }
+};
+window.OPENER.seek(0);
+window.OPENER.ready = true;
+${DEBUG_JS}
+</script>
+</body></html>`;
+}
+
 export function buildMotionCueHtml(
   cue: MotionCue,
   opts: { gsapSource: string; fontCss?: string }
 ): string {
   if (cue.template === "custom_html") {
     return buildCustomMotionHtml(cue, opts);
+  }
+  if (cue.mode === "behind_head") {
+    return buildBehindHeadHtml(cue, opts);
   }
   const template = TEMPLATE_MARKUP[cue.template] ? cue.template : "kinetic_punch";
   const data = cue.data && typeof cue.data === "object" ? cue.data : {};
@@ -1797,6 +1940,7 @@ export function buildMotionCueHtml(
 <style>
 ${opts.fontCss ?? ""}
 ${BASE_CSS}
+${anchorCss(cue)}
 ${TEMPLATE_CSS[template]}
 </style>
 </head>
@@ -1810,19 +1954,100 @@ ${ROLL_JS}
 var DURATION = ${duration};
 ${buildTimelineJs({ ...cue, template, duration })}
 tl.pause(0);
+var _seekHooks = [];
 window.OPENER = {
-  ready: true,
+  ready: false,
   DURATION: DURATION,
   tl: tl,
+  onSeek: function (fn) {
+    if (typeof fn === "function") _seekHooks.push(fn);
+  },
   seek: function (t) {
+    var clamped = Math.max(0, Math.min(Number(t) || 0, DURATION));
     tl.pause();
-    tl.time(Math.max(0, Math.min(Number(t) || 0, DURATION)));
+    tl.time(clamped);
+    for (var i = 0; i < _seekHooks.length; i++) {
+      try { _seekHooks[i](clamped, DURATION); } catch (err) {}
+    }
   }
 };
+window.OPENER.seek(0);
+window.OPENER.ready = true;
 ${DEBUG_JS}
 </script>
 </body>
 </html>`;
+}
+
+/** Swaps Syne font-family tokens for the bundled Space Grotesk family. */
+function swapSyneToSpaceGrotesk(value: string): string {
+  return String(value ?? "").replace(/(["']?)\bSyne\b\1/gi, "'Space Grotesk'");
+}
+
+/**
+ * Replaces Syne with Space Grotesk in custom cue CSS and drops the Syne-only
+ * weight 800 to 700, so the bundled SpaceGrotesk-700 face renders every glyph
+ * at a consistent width (no oversized capital A).
+ */
+export function normalizeCustomMotionCss(css: string): string {
+  const source = String(css ?? "");
+  const fixBlock = (block: string) => {
+    if (!/font-family\s*:\s*[^;{}]*\bSyne\b/i.test(block)) return block;
+    return block
+      .replace(/(font-family\s*:\s*)([^;{}]*)/gi, (_m, prefix: string, value: string) => (
+        `${prefix}${swapSyneToSpaceGrotesk(value)}`
+      ))
+      .replace(/(font-weight\s*:\s*)800\b/gi, "$1700");
+  };
+  let out = source.replace(/[^{}]*\{[^{}]*\}/g, fixBlock);
+  out = out.replace(/(font-family\s*:\s*)([^;{}]*)/gi, (match, prefix: string, value: string) => (
+    /\bSyne\b/i.test(value) ? `${prefix}${swapSyneToSpaceGrotesk(value)}` : match
+  ));
+  return out;
+}
+
+/**
+ * Normalizes inline markup font references (SVG font-family attributes and
+ * style="" declarations) from Syne to Space Grotesk.
+ */
+export function normalizeCustomMotionHtml(html: string): string {
+  const source = String(html ?? "");
+  const fixInlineStyle = (style: string) => {
+    if (!/font-family\s*:\s*[^;]*\bSyne\b/i.test(style)) return style;
+    return style
+      .replace(/(font-family\s*:\s*)([^;]*)/gi, (_m, prefix: string, value: string) => (
+        `${prefix}${swapSyneToSpaceGrotesk(value)}`
+      ))
+      .replace(/(font-weight\s*:\s*)800\b/gi, "$1700");
+  };
+  const fixFontFamilyAttr = (markup: string) => markup.replace(
+    /(font-family\s*=\s*)(["'])([^"']*)\2/gi,
+    (_m, prefix: string, quote: string, value: string) => (
+      /\bSyne\b/i.test(value)
+        ? `${prefix}${quote}${value.replace(/(["']?)\bSyne\b\1/gi, "Space Grotesk")}${quote}`
+        : `${prefix}${quote}${value}${quote}`
+    )
+  );
+  // Normalize whole tags that referenced Syne so sibling attributes such as
+  // font-weight="800" drop to 700 alongside the family swap.
+  let out = source.replace(/<[^>]+>/g, (tag) => {
+    if (!/\bSyne\b/i.test(tag)) return tag;
+    let fixed = tag;
+    fixed = fixed.replace(/(\bstyle\s*=\s*)(["'])([\s\S]*?)\2/gi, (_m, prefix: string, quote: string, style: string) => (
+      `${prefix}${quote}${fixInlineStyle(style)}${quote}`
+    ));
+    fixed = fixFontFamilyAttr(fixed);
+    fixed = fixed.replace(
+      /(font-weight\s*=\s*)(["']?)800\2/gi,
+      (_m, prefix: string, quote: string) => `${prefix}${quote}700${quote}`
+    );
+    return fixed;
+  });
+  out = out.replace(/(\bstyle\s*=\s*)(["'])([\s\S]*?)\2/gi, (_m, prefix: string, quote: string, style: string) => (
+    `${prefix}${quote}${fixInlineStyle(style)}${quote}`
+  ));
+  out = fixFontFamilyAttr(out);
+  return out;
 }
 
 /**
@@ -1847,7 +2072,7 @@ export function normalizeCustomMotionJs(js: string): string {
  */
 export function buildCustomMotionHtml(
   cue: MotionCue,
-  opts: { gsapSource: string; fontCss?: string }
+  opts: { gsapSource: string; fontCss?: string; threeSource?: string }
 ): string {
   const validation = validateCustomCuePayload(cue.data);
   if (!validation.ok) {
@@ -1857,12 +2082,39 @@ export function buildCustomMotionHtml(
 
   const data = cue.data && typeof cue.data === "object" ? cue.data : {};
   const duration = Math.max(0.5, Number(cue.duration) || 4);
-  const mode = cue.mode === "overlay_card" ? "overlay_card" : "cutaway";
+  const mode: MotionMode =
+    cue.mode === "overlay_card"
+      ? "overlay_card"
+      : cue.mode === "behind_head"
+        ? "behind_head"
+        : "cutaway";
   const theme = resolveMotionTheme(cue.theme);
-  const html = String(data.html ?? "");
-  const css = String(data.css ?? "");
+  const html = normalizeCustomMotionHtml(String(data.html ?? ""));
+  const css = normalizeCustomMotionCss(String(data.css ?? ""));
   const js = normalizeCustomMotionJs(String(data.js ?? ""));
   const world = mode === "cutaway" ? '<div class="world"></div>' : "";
+  const safeThreeSource = String(opts.threeSource ?? "").replace(/<\/script>/gi, "<\\/script>");
+  const threeScript =
+    cue.style === "three_3d" && opts.threeSource
+      ? `<script>${safeThreeSource}</script>
+<script>
+window.SC_THREE = {
+  createRenderer: function (canvas, rendererOpts) {
+    var o = rendererOpts || {};
+    var renderer = new THREE.WebGLRenderer({
+      canvas: canvas,
+      antialias: o.antialias !== false,
+      alpha: o.alpha !== false,
+      preserveDrawingBuffer: true,
+      powerPreference: o.powerPreference || "high-performance"
+    });
+    renderer.setPixelRatio(1);
+    renderer.setSize(1080, 1920, false);
+    return renderer;
+  }
+};
+</script>`
+      : "";
 
   return `<!doctype html>
 <html lang="en">
@@ -1872,6 +2124,7 @@ export function buildCustomMotionHtml(
 ${opts.fontCss ?? ""}
 ${BASE_CSS}
 ${CUSTOM_HTML_STAGE_CSS}
+${anchorCss(cue)}
 ${css}
 </style>
 </head>
@@ -1883,19 +2136,28 @@ ${world}
 </div>
 </div>
 <script>${opts.gsapSource}</script>
+${threeScript}
 <script>
 var DURATION = ${duration};
 var tl = gsap.timeline({paused:true});
 window.gsap = window.gsap || gsap;
 tl.fromTo('.rig', {opacity:0, scale:1.05, filter:'blur(5px)'}, {opacity:1, scale:1, filter:'blur(0px)', duration:0.38, ease:'power3.out'}, 0);
 tl.to('.rig', {opacity:0, scale:0.96, duration:0.35, ease:'power2.in'}, ${Math.max(0.5, duration - 0.35)});
+var _seekHooks = [];
 window.OPENER = {
   ready: false,
   DURATION: DURATION,
   tl: tl,
+  onSeek: function (fn) {
+    if (typeof fn === "function") _seekHooks.push(fn);
+  },
   seek: function (t) {
+    var clamped = Math.max(0, Math.min(Number(t) || 0, DURATION));
     tl.pause();
-    tl.time(Math.max(0, Math.min(Number(t) || 0, DURATION)));
+    tl.time(clamped);
+    for (var i = 0; i < _seekHooks.length; i++) {
+      try { _seekHooks[i](clamped, DURATION); } catch (err) {}
+    }
   }
 };
 </script>
@@ -1908,6 +2170,7 @@ ${js}
   }
 })(window.OPENER.tl, window.gsap, window.OPENER.DURATION);
 window.OPENER.tl.pause(0);
+window.OPENER.seek(0);
 window.OPENER.ready = true;
 ${DEBUG_JS}
 </script>

@@ -76,6 +76,8 @@ export interface DynamicCaptionPlan {
   background: string;
   backgroundOpacity: number;
   styleMode?: string;
+  highlightColor?: string;
+  fontColor?: string;
   phrases: DynamicCaptionPhrase[];
 }
 
@@ -212,6 +214,8 @@ export const dynamicCaptionPlanSchema = z.object({
   background: z.string(),
   backgroundOpacity: z.number().min(0).max(1),
   styleMode: z.string().optional(),
+  highlightColor: z.string().optional(),
+  fontColor: z.string().optional(),
   phrases: z.array(dynamicCaptionPhraseSchema),
 });
 

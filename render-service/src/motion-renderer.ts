@@ -5,6 +5,7 @@ import puppeteer, { type Browser } from "puppeteer-core";
 import {
   buildCustomMotionHtml,
   buildMotionCueHtml,
+  threeJsEnabled,
   validateCustomCuePayload,
   type MotionCue,
 } from "./motion-templates.js";
@@ -23,6 +24,24 @@ export interface RenderedCue {
   duration: number;
   mode: string;
   totalFrames: number;
+  mattePath?: string;
+}
+
+export function computeDomShrinkScale(
+  viewportWidth: number,
+  viewportHeight: number,
+  scrollWidth: number,
+  scrollHeight: number
+): number {
+  if (viewportWidth <= 0 || viewportHeight <= 0) return 1;
+  const sx = scrollWidth > viewportWidth ? viewportWidth / scrollWidth : 1;
+  const sy = scrollHeight > viewportHeight ? viewportHeight / scrollHeight : 1;
+  const scale = Math.min(sx, sy, 1);
+  return Number.isFinite(scale) && scale > 0 ? Math.max(0.25, scale) : 1;
+}
+
+export function domQcShouldSkip(report: { visible?: boolean }): boolean {
+  return report.visible === false;
 }
 
 const FONT_FILES = [
@@ -48,6 +67,20 @@ function readGsapSource(): string {
   );
   if (!file) {
     throw new Error("GSAP bundle not found. Run npm install in render-service.");
+  }
+  return fs.readFileSync(file, "utf8");
+}
+
+/** Offline Three.js bundle, read only when a cue actually needs 3D. */
+export function readThreeSource(): string {
+  const file = resolveFile(
+    path.resolve(MODULE_DIR, "../assets/vendor/three.iife.min.js"),
+    path.resolve(MODULE_DIR, "../../assets/vendor/three.iife.min.js")
+  );
+  if (!file) {
+    throw new Error(
+      "Three.js vendor bundle not found. Run npm install (build:vendor) in render-service."
+    );
   }
   return fs.readFileSync(file, "utf8");
 }
@@ -141,6 +174,7 @@ export function resolveMotionConcurrency(cueCount: number, envValue?: string): n
 interface SharedAssets {
   gsapSource: string;
   fontCss: string;
+  threeSource?: string;
 }
 
 /**
@@ -184,6 +218,11 @@ async function renderSingleCue(
 ): Promise<RenderedCue | null> {
   const custom = cue.template === "custom_html";
 
+  if (custom && cue.style === "three_3d" && !assets.threeSource) {
+    console.warn(`[motion-renderer] cue ${cue.id} skipped: offline Three.js bundle unavailable`);
+    return null;
+  }
+
   if (custom) {
     const validation = validateCustomCuePayload(cue.data);
     if (!validation.ok) {
@@ -211,22 +250,23 @@ async function renderSingleCue(
   try {
     await page.setViewport({ width: STAGE_WIDTH, height: STAGE_HEIGHT, deviceScaleFactor: 1 });
 
-    if (custom) {
-      // A custom cue may only use what it carries: no request leaves the page,
-      // and no local path is reachable either.
-      await page.setRequestInterception(true);
-      page.on("request", (request) => {
-        const url = request.url();
-        if (url.startsWith("data:") || url.startsWith("about:")) {
-          request.continue().catch(() => {});
-        } else {
-          request.abort("blockedbyclient").catch(() => {});
-        }
-      });
-    }
+    // No cue may reach the network or local filesystem: only inline data: and about: URLs are allowed.
+    await page.setRequestInterception(true);
+    page.on("request", (request) => {
+      const url = request.url();
+      if (url.startsWith("data:") || url.startsWith("about:")) {
+        request.continue().catch(() => {});
+      } else {
+        request.abort("blockedbyclient").catch(() => {});
+      }
+    });
 
     const html = custom
-      ? buildCustomMotionHtml(cue, { gsapSource: assets.gsapSource, fontCss: assets.fontCss })
+      ? buildCustomMotionHtml(cue, {
+          gsapSource: assets.gsapSource,
+          fontCss: assets.fontCss,
+          threeSource: cue.style === "three_3d" ? assets.threeSource : undefined,
+        })
       : buildMotionCueHtml(cue, { gsapSource: assets.gsapSource, fontCss: assets.fontCss });
     await page.setContent(html, { waitUntil: "load" });
     try {
@@ -239,6 +279,102 @@ async function renderSingleCue(
     await page.evaluate(async () => {
       await document.fonts.ready;
     });
+
+    const domQcOn = (process.env.MOTION_RENDER_DOM_QC ?? "1").trim().toLowerCase() !== "0";
+    if (domQcOn) {
+      try {
+        await page.evaluate((midTime) => {
+          (window as any).OPENER.seek(midTime);
+          return new Promise<void>((resolve) => {
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          });
+        }, cue.duration * 0.5);
+
+        const qc = await page.evaluate(() => {
+          const rig = document.querySelector(".rig") as HTMLElement | null;
+          const rigRect = rig ? rig.getBoundingClientRect() : null;
+          const rigScaleX = rig && rig.offsetWidth > 0 && rigRect ? rigRect.width / rig.offsetWidth : 1;
+          const rigScaleY = rig && rig.offsetHeight > 0 && rigRect ? rigRect.height / rig.offsetHeight : 1;
+          const rigLeft = rig ? rig.offsetLeft : 0;
+          const rigTop = rig ? rig.offsetTop : 0;
+
+          const rigEls = Array.from(document.querySelectorAll(".rig *")).filter(
+            (el) => !el.classList.contains("world")
+          );
+          const visibleEls = rigEls.filter((el) => {
+            const r = el.getBoundingClientRect();
+            const cs = window.getComputedStyle(el as Element);
+            return (
+              r.width > 1 &&
+              r.height > 1 &&
+              cs.display !== "none" &&
+              cs.visibility !== "hidden" &&
+              Number(cs.opacity || "1") > 0
+            );
+          });
+          const visible = visibleEls.length > 0;
+
+          const isClippedByAncestor = (el: Element): boolean => {
+            let cur = el.parentElement;
+            while (cur && cur !== rig) {
+              const ov = window.getComputedStyle(cur).overflow;
+              if (ov === "hidden" || ov === "clip") return true;
+              cur = cur.parentElement;
+            }
+            return false;
+          };
+
+          let maxRight = 0;
+          let maxBottom = 0;
+          for (const el of visibleEls) {
+            if (isClippedByAncestor(el)) continue;
+            const r = el.getBoundingClientRect();
+            const right = rigRect
+              ? rigLeft + (r.right - rigRect.left) / (rigScaleX || 1)
+              : r.right;
+            const bottom = rigRect
+              ? rigTop + (r.bottom - rigRect.top) / (rigScaleY || 1)
+              : r.bottom;
+            if (right > maxRight) maxRight = right;
+            if (bottom > maxBottom) maxBottom = bottom;
+          }
+
+          const sw = Math.max(maxRight, 0);
+          const sh = Math.max(maxBottom, 0);
+          return {
+            visible,
+            overflow: sw > window.innerWidth + 1 || sh > window.innerHeight + 1,
+            vw: window.innerWidth,
+            vh: window.innerHeight,
+            sw,
+            sh,
+          };
+        });
+        if (domQcShouldSkip(qc)) {
+          console.warn(`[motion-renderer] cue ${cue.id} DOM QC: no visible element, skipping cue`);
+          if (custom) return null;
+        } else if (qc.overflow) {
+          const scale = computeDomShrinkScale(qc.vw, qc.vh, qc.sw, qc.sh);
+          console.warn(
+            `[motion-renderer] cue ${cue.id} DOM QC: overflow ${Math.round(qc.sw)}x${Math.round(qc.sh)}, auto-shrink scale=${scale.toFixed(3)}`
+          );
+          await page.evaluate((s) => {
+            const stage = document.querySelector(".stage") as HTMLElement | null;
+            if (stage && s < 1) {
+              stage.style.transformOrigin = "center center";
+              stage.style.transform = `scale(${s})`;
+            }
+          }, scale);
+        }
+      } catch (qcErr) {
+        console.warn(
+          `[motion-renderer] cue ${cue.id} DOM QC skipped: ${qcErr instanceof Error ? qcErr.message : String(qcErr)}`
+        );
+      }
+      await page.evaluate(() => {
+        (window as any).OPENER.seek(0);
+      });
+    }
 
     const totalFrames = Math.max(1, Math.round(cue.duration * opts.fps));
     const framesDir = fs.mkdtempSync(path.join(opts.workDir, `bm-cue-${cue.id}-`));
@@ -257,7 +393,7 @@ async function renderSingleCue(
       await page.screenshot({
         path: path.join(framesDir, `f${String(frame).padStart(5, "0")}.png`),
         type: "png",
-        omitBackground: cue.mode === "overlay_card",
+        omitBackground: cue.mode === "overlay_card" || cue.mode === "behind_head",
       });
     }
 
@@ -274,6 +410,7 @@ async function renderSingleCue(
       duration: cue.duration,
       mode: cue.mode,
       totalFrames,
+      ...(cue.matte_path ? { mattePath: cue.matte_path } : {}),
     };
   } catch (err) {
     if (custom) {
@@ -308,6 +445,16 @@ export async function renderMotionCues(
       "No Chromium binary found for motion cue rendering. Set PUPPETEER_EXECUTABLE_PATH to a Chrome/Chromium binary."
     );
   }
+  const needsWebgl = cues.some((cue) => cue.style === "three_3d" && threeJsEnabled());
+  const gpuArgs = needsWebgl
+    ? [
+        "--enable-webgl",
+        "--ignore-gpu-blocklist",
+        "--use-gl=angle",
+        `--use-angle=${process.env.MOTION_WEBGL_ANGLE || "swiftshader"}`,
+        "--enable-unsafe-swiftshader",
+      ]
+    : ["--disable-gpu"];
   const browser = await puppeteer.launch({
     executablePath,
     headless: true,
@@ -318,14 +465,27 @@ export async function renderMotionCues(
       "--hide-scrollbars",
       "--mute-audio",
       "--font-render-hinting=none",
-      "--disable-gpu",
+      ...gpuArgs,
     ],
   });
 
   const createdDirs: string[] = [];
 
   try {
-    const assets: SharedAssets = { gsapSource: readGsapSource(), fontCss: buildFontCss() };
+    let threeSource: string | undefined;
+    if (needsWebgl) {
+      try {
+        threeSource = readThreeSource();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn(`[motion-renderer] offline Three.js bundle unavailable; three_3d cues skipped: ${msg}`);
+      }
+    }
+    const assets: SharedAssets = {
+      gsapSource: readGsapSource(),
+      fontCss: buildFontCss(),
+      threeSource,
+    };
     const concurrency = resolveMotionConcurrency(cues.length);
     console.log(
       `[motion-renderer] rendering ${cues.length} cue(s) with concurrency ${concurrency}`

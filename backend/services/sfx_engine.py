@@ -6,10 +6,14 @@ synth tool never raises into the render pipeline.
 
 import hashlib
 import json
+import math
 import os
+import random
 import re
 import shutil
+import struct
 import subprocess
+import sys
 import tempfile
 import time
 import wave
@@ -28,17 +32,17 @@ INTENTS: Dict[str, Dict[str, Any]] = {
     },
     "paper_fold": {
         "keywords": ["paper", "fold", "origami", "page", "rustle"],
-        "openverse_query": "paper fold crisp",
+        "openverse_query": "paper fold",
         "earshot_prompt": "crisp paper fold",
     },
     "clay_pop": {
         "keywords": ["pop", "bubble", "clay", "squish", "bloop"],
-        "openverse_query": "soft pop bubble",
+        "openverse_query": "bubble pop",
         "earshot_prompt": "soft playful pop",
     },
     "ink_scratch": {
         "keywords": ["pen", "ink", "scratch", "write", "writing", "brush"],
-        "openverse_query": "pen writing paper",
+        "openverse_query": "pen writing",
         "earshot_prompt": "pen stroke on paper",
     },
     "coin_drop": {
@@ -77,13 +81,20 @@ STYLE_DEFAULT_SFX = {
     "clay_motion": "clay_pop",
     "ink_motion": "ink_scratch",
     "origami": "paper_fold",
+    "three_3d": "whoosh",
 }
 
 AUDIO_EXTS = (".wav", ".mp3", ".ogg", ".m4a", ".flac", ".aac")
+_PITCH_VARIANTS = (1.0, 1.035, 0.968, 1.02, 0.982)
+_VOLUMEDETECT_MEAN_RE = re.compile(r"mean_volume:\s*(-?\d+(?:\.\d+)?)\s*dB", re.IGNORECASE)
 
 
 def smart_sfx_enabled() -> bool:
-    return os.environ.get("ENABLE_SMART_SFX", "0").strip().lower() in ("1", "true", "yes")
+    return os.environ.get("ENABLE_SMART_SFX", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
+def _pitch_jitter_enabled() -> bool:
+    return os.environ.get("SFX_PITCH_JITTER", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
 def _output_root() -> str:
@@ -98,7 +109,11 @@ def cache_dir() -> str:
 
 
 def library_dir() -> str:
-    return os.environ.get("SFX_LIBRARY_DIR", "").strip()
+    raw = os.environ.get("SFX_LIBRARY_DIR", "").strip()
+    if raw:
+        return raw
+    bundled = os.path.join(REPO_ROOT, "backend", "assets", "sfx")
+    return bundled if os.path.isdir(bundled) else ""
 
 
 def _intent_info(intent: str) -> Dict[str, Any]:
@@ -174,7 +189,7 @@ def _read_cache_meta(meta_path: str, fallback: Dict[str, Any]) -> Dict[str, Any]
     return fallback
 
 
-def _tier1_local_foley(intent: str, max_duration: float) -> Optional[Dict[str, Any]]:
+def _tier1_local_foley(intent: str, max_duration: float, variant_idx: int = 0) -> Optional[Dict[str, Any]]:
     lib = library_dir()
     if not lib or not os.path.isdir(lib):
         return None
@@ -203,7 +218,10 @@ def _tier1_local_foley(intent: str, max_duration: float) -> Optional[Dict[str, A
     if not scored:
         return None
     scored.sort()
-    path = scored[0][2]
+    top_score = scored[0][0]
+    top_matches = [item for item in scored if item[0] == top_score]
+    chosen = top_matches[max(0, int(variant_idx)) % len(top_matches)]
+    path = chosen[2]
     return {
         "path": path,
         "tier": "local_real",
@@ -222,7 +240,7 @@ def _tier2_openverse(intent: str, max_duration: float, tmp_dir: str) -> Optional
     try:
         resp = httpx.get(
             "https://api.openverse.org/v1/audio/",
-            params={"q": query, "category": "sound_effect", "license": "cc0", "page_size": 8},
+            params={"q": query, "license": "cc0", "page_size": 8},
             headers={"User-Agent": "ShortsCraft-SFX/1.0"},
             timeout=10.0,
             follow_redirects=True,
@@ -234,10 +252,12 @@ def _tier2_openverse(intent: str, max_duration: float, tmp_dir: str) -> Optional
             if not isinstance(item, dict):
                 continue
             try:
-                dur = float(item.get("duration") or 0)
+                dur_raw = float(item.get("duration") or 0)
             except (TypeError, ValueError):
-                dur = 0.0
-            if dur > 4.0:
+                dur_raw = 0.0
+            # Openverse reports audio duration in milliseconds.
+            dur = dur_raw / 1000.0 if dur_raw > 60.0 else dur_raw
+            if dur > 6.0:
                 continue
             url = item.get("url") or item.get("download") or item.get("audio")
             if not url:
@@ -268,10 +288,27 @@ def _tier2_openverse(intent: str, max_duration: float, tmp_dir: str) -> Optional
     return None
 
 
+def _resolve_earshot_bin() -> Optional[str]:
+    """Find earshot in the active venv before falling back to PATH."""
+    env_bin = os.environ.get("EARSHOT_BIN", "").strip()
+    if env_bin and os.path.isfile(env_bin):
+        return env_bin
+
+    py_dir = os.path.dirname(os.path.abspath(sys.executable))
+    for name in ("earshot", "earshot.exe"):
+        candidate = os.path.join(py_dir, name)
+        if os.path.isfile(candidate):
+            return candidate
+
+    return shutil.which("earshot")
+
+
 def _tier3_earshot(intent: str, tmp_dir: str) -> Optional[Dict[str, Any]]:
     info = _intent_info(intent)
     prompt = info.get("earshot_prompt") or str(intent).replace("_", " ")
-    bin_path = os.environ.get("EARSHOT_BIN", "earshot").strip() or "earshot"
+    bin_path = _resolve_earshot_bin()
+    if not bin_path:
+        return None
     out_tmp = os.path.join(tmp_dir, f"earshot_{_cache_key(intent)[:10]}.wav")
     try:
         proc = subprocess.run(
@@ -291,12 +328,92 @@ def _tier3_earshot(intent: str, tmp_dir: str) -> Optional[Dict[str, Any]]:
         return None
 
 
-def resolve_sfx(intent: str, *, max_duration: float = 2.5) -> Optional[Dict[str, Any]]:
+def _tier4_builtin_synth(intent: str, tmp_dir: str) -> Optional[Dict[str, Any]]:
+    """Deterministic stdlib WAV fallback so a known intent never goes silent."""
+    clean = str(intent or "whoosh").strip().lower() or "whoosh"
+    durations = {
+        "clay_pop": 0.15,
+        "ink_scratch": 0.28,
+        "paper_fold": 0.24,
+        "whoosh": 0.32,
+    }
+    duration = durations.get(clean, 0.32)
+    sr = 48000
+    total = max(1, int(duration * sr))
+    rng = random.Random(f"shortscraft-sfx-{clean}")
+    left: List[float] = []
+    right: List[float] = []
+    prev_noise = 0.0
+
+    for index in range(total):
+        t = index / sr
+        progress = index / max(1, total - 1)
+        if clean == "clay_pop":
+            freq = 220.0 + (680.0 - 220.0) * (progress ** 0.55)
+            phase = 2.0 * math.pi * freq * t
+            env = min(1.0, t / 0.006) * math.exp(-t * 26.0)
+            sample = (math.sin(phase) * 0.8 + math.sin(phase * 2.0) * 0.2) * env
+        elif clean == "ink_scratch":
+            noise = rng.uniform(-1.0, 1.0)
+            high = noise - prev_noise
+            prev_noise = noise
+            stroke = 0.5 + 0.5 * math.sin(2.0 * math.pi * 7.0 * t)
+            stroke_env = math.sin(math.pi * min(1.0, max(0.0, (t / duration)))) ** 0.6
+            two_strokes = abs(math.sin(2.0 * math.pi * 3.2 * t))
+            sample = (high * 0.45 + noise * 0.10) * stroke * stroke_env * (0.55 + 0.45 * two_strokes)
+        elif clean == "paper_fold":
+            noise = rng.uniform(-1.0, 1.0)
+            high = noise - prev_noise
+            prev_noise = noise
+            attack = min(1.0, t / 0.004)
+            crackle = math.exp(-t * 45.0) * (0.7 + 0.3 * rng.uniform(-1.0, 1.0))
+            rustle = math.exp(-t * 9.0) * (0.22 + 0.1 * math.sin(2.0 * math.pi * 31.0 * t))
+            sample = attack * (high * 0.55 * crackle + noise * rustle)
+        else:
+            # whoosh / default: smooth air sweep with a bell envelope.
+            noise = rng.uniform(-1.0, 1.0)
+            smooth = prev_noise * 0.88 + noise * 0.12
+            prev_noise = smooth
+            env = math.sin(math.pi * progress) ** 1.6
+            sample = smooth * env * (0.55 + 0.45 * math.sin(2.0 * math.pi * (0.6 + 1.4 * progress) * t))
+        sample = max(-1.0, min(1.0, sample * 0.9))
+        pan = 0.02 * math.sin(2.0 * math.pi * 0.7 * t)
+        left.append(sample * (1.0 - pan))
+        right.append(sample * (1.0 + pan))
+
+    out_path = os.path.join(tmp_dir, f"builtin_{_cache_key(clean)[:10]}.wav")
+    try:
+        os.makedirs(tmp_dir, exist_ok=True)
+        with wave.open(out_path, "wb") as wf:
+            wf.setnchannels(2)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            frames = bytearray()
+            for i in range(total):
+                frames += struct.pack("<hh", int(left[i] * 32767), int(right[i] * 32767))
+            wf.writeframes(bytes(frames))
+    except Exception:
+        return None
+    return {
+        "path": out_path,
+        "tier": "builtin_synth",
+        "intent": clean,
+        "duration_sec": round(duration, 3),
+        "attribution": {"source": "builtin_synth"},
+    }
+
+
+def resolve_sfx(intent: str, *, max_duration: float = 2.5, variant_idx: int = 0) -> Optional[Dict[str, Any]]:
     """Resolve an intent through cache -> local foley -> Openverse -> earshot."""
     try:
         clean = str(intent or "whoosh").strip().lower() or "whoosh"
         cdir = cache_dir()
-        key = _cache_key(clean)
+        variant_num = max(0, int(variant_idx or 0))
+        local_variant = _tier1_local_foley(clean, max_duration, variant_idx=variant_num) if variant_num > 0 else None
+        if local_variant and local_variant.get("path"):
+            key = _cache_key(f"{clean}:local:{os.path.basename(local_variant['path'])}")
+        else:
+            key = _cache_key(clean)
         cache_wav = os.path.join(cdir, f"{key}.wav")
         meta_path = os.path.join(cdir, f"{key}.json")
         if os.path.isfile(cache_wav) and os.path.getsize(cache_wav) > 44:
@@ -310,14 +427,22 @@ def resolve_sfx(intent: str, *, max_duration: float = 2.5) -> Optional[Dict[str,
 
         tmp_dir = tempfile.mkdtemp(prefix="sfx-resolve-")
         try:
-            found = _tier1_local_foley(clean, max_duration)
+            found = local_variant or _tier1_local_foley(clean, max_duration, variant_idx=variant_num)
             if not found:
                 found = _tier2_openverse(clean, max_duration, tmp_dir)
             if not found:
                 found = _tier3_earshot(clean, tmp_dir)
+            if not found:
+                found = _tier4_builtin_synth(clean, tmp_dir)
             if not found or not found.get("path") or not os.path.isfile(found["path"]):
                 return None
-            _normalize_to_wav(found["path"], cache_wav, max_duration=max(max_duration, found.get("duration_sec") or 0))
+            if found.get("tier") == "builtin_synth":
+                # Tier 4 is already 48kHz stereo PCM with a clean envelope.
+                shutil.copyfile(found["path"], cache_wav)
+            else:
+                _normalize_to_wav(
+                    found["path"], cache_wav, max_duration=max(0.1, float(max_duration or 2.5))
+                )
             result = {
                 "path": cache_wav,
                 "tier": found.get("tier", "unknown"),
@@ -338,15 +463,93 @@ def resolve_sfx(intent: str, *, max_duration: float = 2.5) -> Optional[Dict[str,
         return None
 
 
+def _measure_speech_mean_db(video_path: Optional[str]) -> Optional[float]:
+    """Measure clip audio mean_volume in dB via FFmpeg volumedetect (fail-open)."""
+    if not video_path or not os.path.isfile(video_path):
+        return None
+    try:
+        proc = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-nostdin", "-i", video_path, "-af", "volumedetect", "-f", "null", os.devnull],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        stderr = getattr(proc, "stderr", "") or ""
+        match = _VOLUMEDETECT_MEAN_RE.search(stderr)
+        if not match:
+            return None
+        val = float(match.group(1))
+        return round(val, 2) if math.isfinite(val) else None
+    except Exception:
+        return None
+
+
+def resolve_adaptive_gain_db(speech_mean_db: Optional[float] = None) -> float:
+    """Resolve SFX gain: manual SFX_GAIN_DB overrides speech-adaptive gain."""
+    raw_manual = os.environ.get("SFX_GAIN_DB", "").strip()
+    if raw_manual:
+        try:
+            return float(raw_manual)
+        except ValueError:
+            pass
+    if speech_mean_db is not None and math.isfinite(speech_mean_db):
+        try:
+            offset = float(os.environ.get("SFX_SPEECH_OFFSET_DB", "4.0") or "4.0")
+        except ValueError:
+            offset = 4.0
+        return round(max(-20.0, min(-8.0, float(speech_mean_db) + offset)), 2)
+    return -12.0
+
+
+def build_sfx_events_from_cues(cues: List[Dict[str, Any]], *, default_gain_db: Optional[float] = None) -> List[Dict[str, Any]]:
+    """Build entry (and optional soft cutaway exit) SFX events from motion cues."""
+    exit_enabled = os.environ.get("SFX_EXIT_ENABLED", "0").strip().lower() in ("1", "true", "yes", "on")
+    base_gain = default_gain_db if default_gain_db is not None else resolve_adaptive_gain_db()
+    events: List[Dict[str, Any]] = []
+    for cue in cues or []:
+        if not isinstance(cue, dict):
+            continue
+        start = max(0.0, float(cue.get("start_offset", 0.0) or 0.0))
+        duration = float(cue.get("duration", 0.0) or 0.0)
+        style = str(cue.get("style") or "").strip().lower()
+        intent = str(cue.get("sfx") or STYLE_DEFAULT_SFX.get(style) or "whoosh").strip() or "whoosh"
+        entry: Dict[str, Any] = {
+            "t": round(max(0.0, start - 0.08), 3),
+            "sfx": intent,
+        }
+        if default_gain_db is not None:
+            entry["gain_db"] = base_gain
+        events.append(entry)
+        if exit_enabled and str(cue.get("mode") or "cutaway") == "cutaway" and duration >= 2.5:
+            events.append({
+                "t": round(max(0.0, start + duration - 0.12), 3),
+                "sfx": "whoosh",
+                "gain_db": round(base_gain - 6.0, 2),
+            })
+    return events
+
+
 def _render_sfx_track(clips: List[Dict[str, Any]], total_duration: float, out_wav: str) -> bool:
     os.makedirs(os.path.dirname(os.path.abspath(out_wav)), exist_ok=True)
     args = ["ffmpeg", "-y", "-f", "lavfi", "-i", f"anullsrc=r=48000:cl=stereo:d={total_duration:.3f}"]
     filters = []
+    use_jitter = _pitch_jitter_enabled()
+    seen_counts: Dict[str, int] = {}
     for idx, clip in enumerate(clips, start=1):
         args += ["-i", clip["path"]]
         ms = int(round(max(0.0, float(clip.get("t", 0.0))) * 1000))
-        gain = float(clip.get("gain_db", -18.0))
-        filters.append(f"[{idx}:a]volume={gain}dB,adelay={ms}|{ms}[s{idx}]")
+        gain = float(clip.get("gain_db", -12.0))
+        intent = str(clip.get("intent") or clip.get("sfx") or "")
+        occ = seen_counts.get(intent, 0)
+        seen_counts[intent] = occ + 1
+        pitch_prefix = ""
+        if use_jitter and intent and occ > 0:
+            factor = _PITCH_VARIANTS[occ % len(_PITCH_VARIANTS)]
+            if factor != 1.0:
+                pitch_prefix = f"asetrate={48000.0 * factor:.1f},aresample=48000,"
+        filters.append(f"[{idx}:a]{pitch_prefix}volume={gain}dB,adelay={ms}|{ms}[s{idx}]")
     mix_inputs = "[0:a]" + "".join(f"[s{i}]" for i in range(1, len(clips) + 1))
     filters.append(
         f"{mix_inputs}amix=inputs={len(clips) + 1}:duration=first:normalize=0:dropout_transition=0,"
@@ -364,10 +567,15 @@ def _render_sfx_track(clips: List[Dict[str, Any]], total_duration: float, out_wa
 
 
 def build_sfx_track(
-    events: List[Dict[str, Any]], total_duration: float, out_wav: str
+    events: List[Dict[str, Any]],
+    total_duration: float,
+    out_wav: str,
+    *,
+    speech_mean_db: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Build a de-duplicated SFX track plus a measurable report next to it."""
     requested = len(events or [])
+    default_gain = resolve_adaptive_gain_db(speech_mean_db)
     report: Dict[str, Any] = {
         "ok": False,
         "path": None,
@@ -376,6 +584,8 @@ def build_sfx_track(
         "tiers_used": {},
         "dropped_duplicates": 0,
         "lufs_target": -14,
+        "speech_mean_db": speech_mean_db,
+        "resolved_gain_db": default_gain,
         "events": [],
     }
     report_path = os.path.join(os.path.dirname(os.path.abspath(out_wav or ".")), "sfx_report.json")
@@ -393,10 +603,6 @@ def build_sfx_track(
             total_duration = max(0.1, float(total_duration or 0.1))
         except (TypeError, ValueError):
             total_duration = 20.0
-        try:
-            default_gain = float(os.environ.get("SFX_GAIN_DB", "-18") or "-18")
-        except ValueError:
-            default_gain = -18.0
 
         kept: List[Dict[str, Any]] = []
         dropped = 0
@@ -424,14 +630,28 @@ def build_sfx_track(
         clips: List[Dict[str, Any]] = []
         tiers: Dict[str, int] = {}
         placed_events: List[Dict[str, Any]] = []
+        variant_counts: Dict[str, int] = {}
         for ev in kept:
-            res = resolve_sfx(ev["sfx"])
+            occ = variant_counts.get(ev["sfx"], 0)
+            variant_counts[ev["sfx"]] = occ + 1
+            if occ > 0:
+                try:
+                    res = resolve_sfx(ev["sfx"], variant_idx=occ)
+                except TypeError:
+                    res = resolve_sfx(ev["sfx"])
+            else:
+                res = resolve_sfx(ev["sfx"])
             if not res or not res.get("path"):
                 continue
             tier = str(res.get("tier") or "unknown")
             tiers[tier] = tiers.get(tier, 0) + 1
-            clips.append({"path": res["path"], "t": ev["t"], "gain_db": ev["gain_db"]})
-            placed_events.append({"t": ev["t"], "sfx": ev["sfx"], "tier": tier})
+            clips.append({
+                "path": res["path"],
+                "t": ev["t"],
+                "gain_db": ev["gain_db"],
+                "intent": ev["sfx"],
+            })
+            placed_events.append({"t": ev["t"], "sfx": ev["sfx"], "tier": tier, "gain_db": ev["gain_db"]})
         report["events_placed"] = len(clips)
         report["tiers_used"] = tiers
         report["events"] = placed_events
@@ -468,7 +688,21 @@ def mix_sfx_into_video(
         if duration <= 0:
             return False
         sfx_wav = os.path.join(tmp_dir, "sfx_track.wav")
-        report = build_sfx_track(events, duration, sfx_wav)
+        speech_mean_db = _measure_speech_mean_db(video_path)
+        if speech_mean_db is not None:
+            report = build_sfx_track(events, duration, sfx_wav, speech_mean_db=speech_mean_db)
+        else:
+            report = build_sfx_track(events, duration, sfx_wav)
+        report_source = os.path.join(tmp_dir, "sfx_report.json")
+        persist_path = os.path.join(
+            os.path.dirname(os.path.abspath(video_path)),
+            f"sfx_report_{os.path.splitext(os.path.basename(video_path))[0]}.json",
+        )
+        try:
+            if os.path.isfile(report_source):
+                shutil.copyfile(report_source, persist_path)
+        except Exception:
+            pass
         if not report.get("ok") or not report.get("path") or not os.path.isfile(sfx_wav):
             return False
         same_target = not output_path or os.path.abspath(output_path) == os.path.abspath(video_path)

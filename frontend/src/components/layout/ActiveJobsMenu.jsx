@@ -1,12 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUpRight,
+  ArrowRight,
   ChevronDown,
   Clock,
   Film,
   Loader2,
   Square,
 } from 'lucide-react';
+import './ActiveJobsMenu.css';
+import { parseJobStage } from './jobStageUtils';
 
 function summarizeCounts(running, queued) {
   const parts = [];
@@ -15,17 +17,39 @@ function summarizeCounts(running, queued) {
   return parts.join(' · ') || 'Active jobs';
 }
 
-function cleanStagePreview(lastLog, status) {
-  if (status === 'queued') {
-    return 'Waiting in queue for active job to finish';
+function resolveTitle(job) {
+  const raw = String(job.title || '').trim();
+  if (!raw || /^Video job\s+[0-9a-f]{6,}/i.test(raw)) return 'Untitled video';
+  return raw;
+}
+
+function formatSeconds(totalSeconds) {
+  const total = Math.max(0, Math.floor(totalSeconds));
+  if (total < 60) return `${total}s`;
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function resolveElapsed(job, parsedElapsed, nowMs) {
+  if (parsedElapsed) return parsedElapsed;
+  const startedRaw = job.started_at ?? job.startedAt ?? job.created_at ?? job.createdAt;
+  if (startedRaw !== undefined && startedRaw !== null) {
+    let startedMs = null;
+    if (typeof startedRaw === 'number') {
+      startedMs = startedRaw < 1e12 ? startedRaw * 1000 : startedRaw;
+    } else {
+      const parsedDate = Date.parse(startedRaw);
+      if (Number.isFinite(parsedDate)) startedMs = parsedDate;
+    }
+    if (startedMs) {
+      return formatSeconds((nowMs - startedMs) / 1000);
+    }
   }
-  const raw = String(lastLog || '').trim();
-  if (!raw) return 'Processing video...';
-  const stripped = raw
-    .replace(/^[^\w]+/, '')
-    .replace(/(?:\/?[\w.-]+\/)+[\w.-]+/g, '')
-    .trim();
-  return stripped || 'Processing video...';
+  if (Number.isFinite(Number(job.elapsed_seconds))) {
+    return formatSeconds(Number(job.elapsed_seconds));
+  }
+  return null;
 }
 
 export default function ActiveJobsMenu({
@@ -35,21 +59,62 @@ export default function ActiveJobsMenu({
   currentJobId = null,
   onOpenJob,
   onCancelJob,
+  isOpen: controlledOpen,
+  onOpenChange,
 }) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setIsOpen = useCallback((value) => {
+    const next = typeof value === 'function' ? value(isOpen) : value;
+    if (onOpenChange) onOpenChange(next);
+    else setInternalOpen(next);
+  }, [isOpen, onOpenChange]);
+  const [confirmingId, setConfirmingId] = useState(null);
   const [stoppingId, setStoppingId] = useState(null);
+  const [stopErrors, setStopErrors] = useState({});
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const menuRef = useRef(null);
+  const triggerRef = useRef(null);
+  const confirmTimerRef = useRef(null);
+
+  const clearConfirmTimer = useCallback(() => {
+    if (confirmTimerRef.current) {
+      clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = null;
+    }
+  }, []);
+
+  const cancelConfirm = useCallback(() => {
+    clearConfirmTimer();
+    setConfirmingId(null);
+  }, [clearConfirmTimer]);
+
+  const startConfirm = useCallback((jobId) => {
+    clearConfirmTimer();
+    setConfirmingId(jobId);
+    confirmTimerRef.current = setTimeout(() => {
+      setConfirmingId(null);
+      confirmTimerRef.current = null;
+    }, 5000);
+  }, [clearConfirmTimer]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) return undefined;
     const handleClickOutside = (event) => {
       if (menuRef.current && !menuRef.current.contains(event.target)) {
+        cancelConfirm();
         setIsOpen(false);
       }
     };
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        setIsOpen(false);
+      if (event.key !== 'Escape') return;
+      if (confirmingId) {
+        cancelConfirm();
+        return;
+      }
+      setIsOpen(false);
+      if (triggerRef.current && typeof triggerRef.current.focus === 'function') {
+        triggerRef.current.focus();
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -58,109 +123,160 @@ export default function ActiveJobsMenu({
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
+  }, [isOpen, confirmingId, cancelConfirm, setIsOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
   }, [isOpen]);
 
   useEffect(() => {
     if (jobs.length === 0 && isOpen) {
       setIsOpen(false);
+      cancelConfirm();
     }
-  }, [jobs.length, isOpen]);
+  }, [jobs.length, isOpen, cancelConfirm, setIsOpen]);
+
+  useEffect(() => () => clearConfirmTimer(), [clearConfirmTimer]);
+
+  const summaryLabel = useMemo(
+    () => summarizeCounts(runningCount, queuedCount),
+    [runningCount, queuedCount]
+  );
 
   if (!jobs.length) return null;
 
   const hasRunning = runningCount > 0;
-  const summaryLabel = summarizeCounts(runningCount, queuedCount);
 
   const handleOpen = (job) => {
-    if (onOpenJob) {
-      onOpenJob(job);
-    }
+    if (onOpenJob) onOpenJob(job);
+    cancelConfirm();
     setIsOpen(false);
   };
 
-  const handleStop = async (event, jobId) => {
-    event.stopPropagation();
+  const performStop = async (jobId) => {
     if (!onCancelJob || stoppingId) return;
+    clearConfirmTimer();
+    setConfirmingId(null);
     setStoppingId(jobId);
+    setStopErrors((prev) => {
+      if (!prev[jobId]) return prev;
+      const next = { ...prev };
+      delete next[jobId];
+      return next;
+    });
     try {
       await onCancelJob(jobId);
+    } catch (err) {
+      setStopErrors((prev) => ({
+        ...prev,
+        [jobId]: err?.message || 'Could not stop job. Try again.',
+      }));
     } finally {
       setStoppingId(null);
     }
   };
 
+  const dismissError = (jobId) => {
+    setStopErrors((prev) => {
+      const next = { ...prev };
+      delete next[jobId];
+      return next;
+    });
+  };
+
   return (
-    <div className="relative" ref={menuRef}>
+    <div className="ops-root" ref={menuRef}>
       <button
         type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
+        ref={triggerRef}
+        onClick={() => {
+          cancelConfirm();
+          setIsOpen((prev) => !prev);
+        }}
         aria-expanded={isOpen}
-        aria-haspopup="true"
+        aria-haspopup="dialog"
+        aria-controls="active-operations-panel"
         aria-label={`Active operations: ${summaryLabel}`}
-        className={`h-8 px-2.5 sm:px-3 rounded-lg border text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7]/40 ${
-          hasRunning
-            ? 'bg-sky-50/90 border-sky-200/90 text-[#0369a1] hover:bg-sky-100/80 hover:border-sky-300'
-            : 'bg-amber-50/90 border-amber-200/90 text-[#92400e] hover:bg-amber-100/80 hover:border-amber-300'
-        }`}
+        className={`ops-trigger ${hasRunning ? 'is-running' : 'is-queued'}${isOpen ? ' is-open' : ''}`}
       >
-        <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-          {hasRunning && (
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#0284c7] opacity-60" />
-          )}
+        <span className="ops-trigger-dot" aria-hidden="true">
+          {hasRunning && <span className="ping" />}
           <span
-            className={`relative inline-flex rounded-full h-2 w-2 ${
-              hasRunning ? 'bg-[#0284c7]' : 'bg-[#d97706]'
-            }`}
+            className="core"
+            style={{ background: hasRunning ? 'var(--ops-status-run-fg)' : 'var(--warn, #d97706)' }}
           />
         </span>
-        <span className="tabular-nums whitespace-nowrap">{summaryLabel}</span>
+        <span className="ops-trigger-count" aria-live="polite" aria-atomic="true">
+          {summaryLabel}
+        </span>
         <ChevronDown
           size={13}
-          className={`shrink-0 transition-transform duration-150 ${isOpen ? 'rotate-180' : ''}`}
+          className={`ops-chevron ${isOpen ? 'is-open' : ''}`}
           aria-hidden="true"
         />
       </button>
 
       {isOpen && (
         <div
+          id="active-operations-panel"
           role="dialog"
           aria-label="Active operations"
-          className="absolute right-0 top-full mt-2 w-[340px] sm:w-[390px] bg-white rounded-xl border border-[#0f172a]/[0.09] shadow-[0_12px_32px_rgba(15,23,42,0.10)] z-50 overflow-hidden animate-fade"
+          className="ops-popover"
         >
-          <div className="px-4 py-3 border-b border-[#0f172a]/[0.06] bg-slate-50/70 flex items-center justify-between gap-2">
-            <h4 className="text-xs font-bold text-[#0f172a] tracking-tight">
-              Active Operations
-            </h4>
-            <span className="text-[11px] font-medium text-[#475569] tabular-nums">
+          <div className="ops-header">
+            <h4 className="ops-header-title">Active Operations</h4>
+            <span className="ops-header-count" aria-live="polite" aria-atomic="true">
               {summaryLabel}
             </span>
           </div>
 
-          <ul className="max-h-[340px] overflow-y-auto divide-y divide-[#0f172a]/[0.06]">
+          <ul className="ops-list">
             {jobs.map((job) => {
               const isRunning = job.status === 'processing';
-              const isCurrent = currentJobId && currentJobId === job.job_id;
+              const isQueued = job.status === 'queued';
+              const isCurrent = Boolean(currentJobId && currentJobId === job.job_id);
+              const isConfirming = confirmingId === job.job_id;
               const isStopping = stoppingId === job.job_id;
-              const clipProgress =
-                typeof job.total_clips === 'number' && job.total_clips > 0
-                  ? `${job.clips_ready || 0}/${job.total_clips} clips`
-                  : null;
+              const stopError = stopErrors[job.job_id];
+              const title = resolveTitle(job);
+              const shortId = String(job.job_id || '').slice(0, 8);
+              const parsedStage = parseJobStage(job.last_log, job.status);
+              const elapsed = resolveElapsed(job, parsedStage.elapsed, nowMs);
+
+              const cp = (job.clip_progress && typeof job.clip_progress === 'object') ? job.clip_progress : {};
+              const cpTotal = Number(cp.total) || 0;
+              const remotionDone = Array.isArray(cp.remotion_done) ? cp.remotion_done.length : 0;
+              const cutDone = Array.isArray(cp.cut_done) ? cp.cut_done.length : 0;
+              const logClipsReady = Number(job.clips_ready) || 0;
+              const effectiveTotal = cpTotal || Number(job.total_clips) || 0;
+              const hasClipTotal = effectiveTotal > 0;
+              let clipProgress = null;
+              let progressCount = 0;
+              if (remotionDone > 0 && hasClipTotal) {
+                clipProgress = `${remotionDone}/${effectiveTotal} clips`;
+                progressCount = remotionDone;
+              } else if (cutDone > 0 && hasClipTotal) {
+                clipProgress = `${cutDone}/${effectiveTotal} cut`;
+                progressCount = cutDone;
+              } else if (hasClipTotal) {
+                clipProgress = `${Math.min(logClipsReady, effectiveTotal)}/${effectiveTotal} clips`;
+                progressCount = Math.min(logClipsReady, effectiveTotal);
+              }
+              const hasCompletedCount = progressCount > 0;
+              const progressPercent = hasClipTotal
+                ? Math.max(0, Math.min(100, Math.round((progressCount / effectiveTotal) * 100)))
+                : 0;
+              const indeterminate = isRunning && !hasCompletedCount;
 
               return (
                 <li
                   key={job.job_id}
-                  className={`px-4 py-3 transition-colors ${
-                    isCurrent ? 'bg-sky-50/40' : 'hover:bg-slate-50/80'
-                  }`}
+                  className={`ops-row ${isCurrent ? 'is-current' : ''} ${isConfirming ? 'is-confirming' : ''} ${isStopping ? 'is-stopping' : ''}`}
                 >
-                  <div className="flex items-start gap-3">
-                    <div
-                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 border ${
-                        isRunning
-                          ? 'bg-sky-50 border-sky-200/80 text-[#0284c7]'
-                          : 'bg-amber-50 border-amber-200/80 text-[#b45309]'
-                      }`}
-                    >
+                  <div className="ops-row-main">
+                    <div className={`ops-icon-tile ${isRunning ? 'is-running' : 'is-queued'}`}>
                       {isRunning ? (
                         <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                       ) : (
@@ -168,76 +284,146 @@ export default function ActiveJobsMenu({
                       )}
                     </div>
 
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <p
-                          className="text-xs font-semibold text-[#0f172a] truncate"
-                          title={job.title}
-                        >
-                          {job.title}
+                    <div className="ops-row-body">
+                      <div className="ops-row-title-line">
+                        <p className="ops-row-title" title={title}>
+                          {title}
                         </p>
-                        {isCurrent && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-100 text-[#0369a1] shrink-0">
-                            Viewing
-                          </span>
-                        )}
+                        {isCurrent && <span className="ops-viewing-badge">Viewing</span>}
                       </div>
 
-                      <div className="flex items-center gap-2 mt-0.5 text-[11px]">
-                        <span
-                          className={`font-semibold ${
-                            isRunning ? 'text-[#0284c7]' : 'text-[#b45309]'
-                          }`}
-                        >
+                      <div className="ops-meta">
+                        <span className={`ops-status-pill ${isRunning ? 'is-running' : 'is-queued'}`}>
                           {isRunning ? 'Processing' : 'Queued'}
                         </span>
                         {clipProgress && (
+                          <span className="ops-meta-clips">
+                            <Film size={11} aria-hidden="true" />
+                            {clipProgress}
+                          </span>
+                        )}
+                        <span className="ops-meta-id">#{shortId}</span>
+                      </div>
+
+                      <div className="ops-telemetry">
+                        <div className="ops-telemetry-row">
+                          <span className="ops-stage-tag" title={parsedStage.stage}>
+                            {parsedStage.stage}
+                          </span>
+                          <span
+                            className="ops-stage-message"
+                            title={isStopping ? 'Stopping job...' : parsedStage.message}
+                            aria-live="polite"
+                            aria-atomic="true"
+                          >
+                            {isStopping ? 'Stopping job...' : parsedStage.message}
+                          </span>
+                          {elapsed && <span className="ops-stage-elapsed">{elapsed}</span>}
+                        </div>
+                        <div
+                          className={`ops-progress ${indeterminate ? 'is-indeterminate' : ''}`}
+                          role="progressbar"
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={hasCompletedCount ? progressPercent : undefined}
+                          aria-label="Job progress"
+                        >
+                          <div
+                            className="ops-progress-fill"
+                            style={hasCompletedCount ? { width: `${progressPercent}%` } : undefined}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="ops-actions">
+                        {isConfirming ? (
                           <>
-                            <span className="text-[#cbd5e1]" aria-hidden="true">·</span>
-                            <span className="text-[#475569] font-medium tabular-nums inline-flex items-center gap-1">
-                              <Film size={11} aria-hidden="true" />
-                              {clipProgress}
-                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                performStop(job.job_id);
+                              }}
+                              disabled={isStopping}
+                              className="ops-btn ops-btn-danger"
+                            >
+                              <Square size={10} aria-hidden="true" />
+                              <span>Confirm Stop</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                cancelConfirm();
+                              }}
+                              disabled={isStopping}
+                              className="ops-btn ops-btn-ghost"
+                            >
+                              Keep Running
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleOpen(job)}
+                              className={isCurrent
+                                ? 'ops-btn ops-btn-secondary'
+                                : 'ops-btn ops-btn-primary'}
+                            >
+                              <span>{isCurrent ? 'In Studio' : 'Open Studio'}</span>
+                              <ArrowRight size={12} aria-hidden="true" />
+                            </button>
+                            {onCancelJob && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  startConfirm(job.job_id);
+                                }}
+                                disabled={isStopping}
+                                className="ops-btn ops-btn-secondary"
+                              >
+                                {isStopping ? (
+                                  <Loader2 size={11} className="animate-spin" aria-hidden="true" />
+                                ) : (
+                                  <Square size={10} aria-hidden="true" />
+                                )}
+                                <span>{isStopping ? 'Stopping...' : (isQueued ? 'Cancel' : 'Stop')}</span>
+                              </button>
+                            )}
                           </>
                         )}
-                        <span className="text-[#cbd5e1]" aria-hidden="true">·</span>
-                        <span className="text-[#64748b] font-mono text-[10px]">
-                          {job.job_id.slice(0, 8)}
-                        </span>
                       </div>
 
-                      <p
-                        className="text-[11px] text-[#475569] mt-1 truncate"
-                        title={cleanStagePreview(job.last_log, job.status)}
-                      >
-                        {cleanStagePreview(job.last_log, job.status)}
-                      </p>
-
-                      <div className="flex items-center gap-2 mt-2.5">
-                        <button
-                          type="button"
-                          onClick={() => handleOpen(job)}
-                          className="h-7 px-2.5 rounded-md bg-[#0284c7] hover:bg-[#0369a1] text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7]/40"
-                        >
-                          <span>Open Studio</span>
-                          <ArrowUpRight size={12} aria-hidden="true" />
-                        </button>
-                        {onCancelJob && (
-                          <button
-                            type="button"
-                            onClick={(e) => handleStop(e, job.job_id)}
-                            disabled={isStopping}
-                            className="h-7 px-2.5 rounded-md bg-white border border-[#0f172a]/[0.12] hover:border-red-300 hover:bg-red-50 hover:text-red-700 text-[#475569] text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400/40"
-                          >
-                            {isStopping ? (
-                              <Loader2 size={11} className="animate-spin" aria-hidden="true" />
-                            ) : (
-                              <Square size={10} aria-hidden="true" />
-                            )}
-                            <span>{isStopping ? 'Stopping...' : 'Stop'}</span>
-                          </button>
-                        )}
-                      </div>
+                      {stopError && (
+                        <div className="ops-error" role="alert">
+                          <span>{stopError || 'Could not stop job. Try again.'}</span>
+                          <span className="ops-error-actions">
+                            <button
+                              type="button"
+                              className="ops-error-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                performStop(job.job_id);
+                              }}
+                              disabled={isStopping}
+                            >
+                              Retry Stop
+                            </button>
+                            <button
+                              type="button"
+                              className="ops-error-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                dismissError(job.job_id);
+                              }}
+                            >
+                              Dismiss
+                            </button>
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </li>

@@ -1082,6 +1082,123 @@ def finalize_clip_passthrough(input_video, final_output_video):
     return True
 
 
+def prepare_opt18_motion_cues(clip_path, motion_cues, output_dir=None, matte_dir=None):
+    """OPT18: face-aware spatial anchors, slide skip, and windowed behind-head matting."""
+    if not motion_cues or not isinstance(motion_cues, list):
+        return motion_cues
+    try:
+        from pipeline import dynamic_captions as _dc
+    except Exception:
+        return motion_cues
+    enabled_spatial = os.environ.get("MOTION_ENABLE_SPATIAL_OVERLAY", "1").strip().lower() not in ("0", "false", "no", "off")
+    skip_on_slide = os.environ.get("MOTION_SKIP_CUTAWAY_ON_SLIDE", "1").strip().lower() not in ("0", "false", "no", "off")
+    behind_enabled = os.environ.get("MOTION_ENABLE_BEHIND_HEAD", "").strip().lower() in ("1", "true", "yes")
+
+    normalized_cues = []
+    for idx, cue in enumerate(motion_cues):
+        if not isinstance(cue, dict):
+            continue
+        copy_cue = dict(cue)
+        copy_cue["id"] = str(copy_cue.get("id") or f"opt18_cue_{idx}")
+        normalized_cues.append(copy_cue)
+
+    windows = []
+    all_windows = []
+    for cue in normalized_cues:
+        mode = str(cue.get("mode") or "cutaway")
+        cid = cue["id"]
+        start = float(cue.get("start_offset") or 0.0)
+        dur = float(cue.get("duration") or 3.0)
+        win = {"id": cid, "start": start, "end": start + dur}
+        all_windows.append(win)
+        if mode in ("overlay_card", "behind_head"):
+            windows.append(win)
+
+    pockets = {}
+    try:
+        if all_windows:
+            pockets = _dc.compute_speaker_safe_pockets(clip_path, all_windows) or {}
+    except Exception as exc:
+        print(f"   ⚠️ [opt18] speaker pocket detection skipped: {exc}", flush=True)
+        pockets = {}
+
+    matte_info = {}
+    if behind_enabled:
+        behind_windows = [w for w in windows if any(
+            c["id"] == w["id"] and str(c.get("mode") or "") == "behind_head"
+            for c in normalized_cues
+        )]
+        if behind_windows:
+            try:
+                from services import person_matting
+                target_matte_dir = matte_dir or os.path.join(
+                    output_dir or os.path.dirname(clip_path) or ".",
+                    "_motion_matting",
+                )
+                matte_info = person_matting.run_windowed_matting(clip_path, behind_windows, target_matte_dir) or {}
+            except Exception as exc:
+                print(f"   ⚠️ [opt18] person matting skipped: {exc}", flush=True)
+                matte_info = {}
+
+    resolved = []
+    for cue in normalized_cues:
+        cid = cue["id"]
+        mode = str(cue.get("mode") or "cutaway")
+        pocket = pockets.get(cid) or {}
+        if mode == "cutaway" and skip_on_slide and pocket and pocket.get("speaker_visible") is False:
+            print(f"   ⚠️ [opt18] cutaway {cid or '?'} skipped: source frame looks like slide/B-roll", flush=True)
+            continue
+        if mode == "behind_head":
+            if not behind_enabled:
+                cue["mode"] = "overlay_card"
+                mode = "overlay_card"
+            else:
+                info = matte_info.get(cid)
+                if info and info.get("matte_path"):
+                    cue["matte_path"] = info["matte_path"]
+                    head_box = dict(pocket.get("head_box") or info.get("head_box") or {})
+                else:
+                    cue["mode"] = "overlay_card"
+                    mode = "overlay_card"
+                    head_box = dict(pocket.get("head_box") or {})
+                if mode == "behind_head" and head_box:
+                    hx = float(head_box.get("center_x") or 540)
+                    hw = 620.0
+                    cue["resolved_anchor"] = {
+                        "x": round(max(0.0, hx - hw / 2), 2),
+                        "y": round(float(head_box.get("top") or 420), 2),
+                        "width": hw,
+                        "height": round(float(head_box.get("height") or 420), 2),
+                    }
+        if mode == "overlay_card" and enabled_spatial and pocket:
+            active_behind = None
+            try:
+                cs = float(cue.get("start_offset") or 0.0)
+                ce = cs + float(cue.get("duration") or 3.0)
+                for other in normalized_cues:
+                    if str(other.get("mode") or "") != "behind_head":
+                        continue
+                    os_ = float(other.get("start_offset") or 0.0)
+                    oe_ = os_ + float(other.get("duration") or 3.0)
+                    if cs < oe_ and os_ < ce:
+                        hb = (pockets.get(other["id"]) or {}).get("head_box") or {}
+                        active_behind = {"bottom": float(hb.get("bottom") or 0.44 * 1920)}
+                        break
+            except Exception:
+                active_behind = None
+            anchor = _dc.solve_spatial_overlay(
+                face_box=pocket.get("face_box"),
+                head_box=pocket.get("head_box"),
+                behind_head=active_behind,
+                face_center_x=pocket.get("face_center_x"),
+            )
+            if anchor:
+                cue["resolved_anchor"] = anchor
+                cue["spatial_anchor"] = anchor.get("side")
+        resolved.append(cue)
+    return resolved
+
+
 def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=None,
                       side_punch_ranges=None, hook_config=None, motion_cues=None):
     """Burn the default caption style onto a finished clip.
@@ -1108,6 +1225,7 @@ def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=
         return None
     if not transcript or not transcript.get('segments'):
         return None  # silent video: nothing to caption
+    clip_matte_dir = None
     try:
         import engine.subtitles as _subs
         style = _subs.get_caption_style(os.environ.get("CAPTION_PRESET"))
@@ -1146,8 +1264,13 @@ def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=
             split_ranges = _layouts.split_ranges(recorded)
             if side_punch_ranges is None:
                 side_punch_ranges = _layouts.side_punch_zones(recorded)
-        is_multi_style = (style.get("effect") in ("multi_style", "cinematic_split", "beveled_cutout", "slime_drip", "neon_scribble"))
+        is_multi_style = (style.get("effect") in ("multi_style", "cinematic_split", "beveled_cutout", "slime_drip", "neon_scribble", "split_contrast", "kinetic_pop"))
         remotion_out = out_path if is_multi_style else None
+        if motion_cues:
+            clip_matte_dir = os.path.join(output_dir, f"_motion_matting_{generation_id}_{uuid.uuid4().hex[:8]}")
+            motion_cues = prepare_opt18_motion_cues(
+                clip_path, motion_cues, output_dir=output_dir, matte_dir=clip_matte_dir
+            )
         success = _subs.generate_ass(
                 transcript, clip_start, clip_end, ass_path,
                 split_ranges=split_ranges, side_punch_ranges=side_punch_ranges,
@@ -1183,6 +1306,9 @@ def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=
         print(f"   ⚠️ Auto-captions failed ({type(e).__name__}: {e}) — "
               f"delivering the clip without them.")
         return None
+    finally:
+        if clip_matte_dir and os.path.isdir(clip_matte_dir):
+            shutil.rmtree(clip_matte_dir, ignore_errors=True)
 
 
 def auto_hook_clip(clip_path, clip):
@@ -1869,7 +1995,35 @@ def score_batch_size():
     return 15 if llm_backend.active() else 8
 
 
-def get_viral_clips(transcript_result, video_duration, output_dir="."):
+def _load_source_video_meta(output_dir):
+    """yt-dlp metadata for the agent hook: source_metadata.json or *.info.json.
+
+    Best effort — the agent hook only loses the extra grounding context when
+    none of these files exist.
+    """
+    candidates = [os.path.join(output_dir, "source_metadata.json")]
+    try:
+        candidates += sorted(
+            os.path.join(output_dir, name)
+            for name in os.listdir(output_dir)
+            if name.endswith(".info.json")
+        )
+    except OSError:
+        pass
+    for path in candidates:
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            continue
+    return None
+
+
+def get_viral_clips(transcript_result, video_duration, output_dir=".", input_video=None):
     """Two-pass clip selection: score transcript windows, then detail the best.
 
     Windowing gives even coverage on long videos (a single call over the whole
@@ -1903,7 +2057,17 @@ def get_viral_clips(transcript_result, video_duration, output_dir="."):
         if has_hypit_blueprint:
             print("✨ [HYPIT ACTIVE] Hypit blueprint detected. Running AI-Native processing.", flush=True)
 
-        agent_hook.publish_transcript_hook(output_dir, transcript_result, video_duration, video_title_src)
+        # The source video lets the hook extract speaker keyframes and audio
+        # peaks; yt-dlp metadata grounds names, terms and chapters.
+        try:
+            source_video_meta = _load_source_video_meta(output_dir)
+        except Exception:
+            source_video_meta = None
+
+        agent_hook.publish_transcript_hook(
+            output_dir, transcript_result, video_duration, video_title_src,
+            video_path=input_video, video_meta=source_video_meta,
+        )
 
         wait_secs = int(os.environ.get("AGENT_WAIT_SECONDS", "60"))
         if wait_secs > 0:
@@ -2499,7 +2663,7 @@ if __name__ == '__main__':
                         except OSError:
                             pass
             if transcript is not None:
-                clips_data = get_viral_clips(transcript, duration, output_dir)
+                clips_data = get_viral_clips(transcript, duration, output_dir, input_video=input_video)
             else:
                 clips_data = get_visual_clips(input_video, duration)
 
@@ -2701,7 +2865,8 @@ if __name__ == '__main__':
                 is_remotion_preset = (
                     os.environ.get("AUTO_CAPTIONS", "1").strip() != "0"
                     and caption_style.get("effect") in (
-                        "multi_style", "cinematic_split", "beveled_cutout", "slime_drip", "neon_scribble"
+                        "multi_style", "cinematic_split", "beveled_cutout", "slime_drip",
+                        "neon_scribble", "split_contrast", "kinetic_pop",
                     )
                 )
 
@@ -2757,15 +2922,17 @@ if __name__ == '__main__':
                     try:
                         from services import sfx_engine
                         if sfx_engine.smart_sfx_enabled():
-                            sfx_events = [
-                                {
-                                    "t": max(0.0, float(c.get("start_offset", 0.0) or 0.0) - 0.08),
-                                    "sfx": c.get("sfx") or "whoosh",
-                                }
-                                for c in synced_cues if isinstance(c, dict)
-                            ]
-                            if sfx_events and sfx_engine.mix_sfx_into_video(sfx_target, sfx_events):
-                                print(f"   🔊 Smart SFX mixed into clip {i+1} ({len(sfx_events)} cue)")
+                            sfx_events = sfx_engine.build_sfx_events_from_cues(synced_cues)
+                            if sfx_events:
+                                sfx_mixed = sfx_engine.mix_sfx_into_video(sfx_target, sfx_events)
+                                if sfx_mixed:
+                                    print(f"   🔊 Smart SFX mixed into clip {i+1} ({len(sfx_events)} cue)")
+                                else:
+                                    print(
+                                        f"   ⚠️ Smart SFX mix returned False for clip {i+1} "
+                                        "(check sfx_report_*.json / ffmpeg)",
+                                        flush=True,
+                                    )
                     except Exception as _sfx_err:
                         print(f"   ⚠️ Smart SFX skipped for clip {i+1}: {_sfx_err}", flush=True)
                 print(f"   ✅ Clip {i+1} ready: {clip_final_path}")

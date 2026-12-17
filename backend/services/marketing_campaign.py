@@ -204,8 +204,9 @@ MOTION_CUE_PROMPT = (
     '   - "exit": "pull_back", "fade" or "slide_out"\n'
     '   - "start_offset": seconds from the START of the clip, read from the timeline below\n'
     '   - "duration": 3.0 to 5.0 seconds\n'
-    '   - "anchor_phrase": 3-7 words copied VERBATIM from the transcript at that moment '
-    "(this is what locks the cue to the exact spoken second)\n"
+    '   - "anchor_phrase": 3-5 consecutive words copied VERBATIM from the sentence that actually '
+    "describes the cue's visual topic (never a transition word or the previous topic; wrong: "
+    "'Black Swan'; right: 'MSCI bikin kejutan')\n"
     '   - "icon", "emoji", "icons": optional. One "icon" id, one "emoji" character, or '
     'up to 6 "icons". Ids: money, chart_up, chart_down, warning, check, cross, brain, clock, '
     "person, people, target, bulb, lock, rocket, fire, heart, question, star, arrow_right, "

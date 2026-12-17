@@ -1,63 +1,40 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
-  Check,
   CheckCheck,
-  Video,
+  ChevronRight,
+  Clock,
   Share2,
   Sparkles,
-  Bot,
-  Zap,
-  ExternalLink,
   Trash2,
-  ChevronRight,
-  Clock
+  Video,
+  Zap,
 } from 'lucide-react';
+import './TopbarUtility.css';
 
-const INITIAL_NOTIFICATIONS = [
-  {
-    id: 'notif-1',
-    category: 'renders',
-    type: 'success',
-    title: 'Clip Generation Ready',
-    message: 'Short #1 "Cara Fokus 3 Jam: Mulai 20 Menit" has finished rendering with 9:16 kinetic subtitles.',
-    timestamp: Date.now() - 1000 * 60 * 4, // 4 mins ago
-    read: false,
-    action: { label: 'View in Studio', tab: 'studio' },
-  },
-  {
-    id: 'notif-2',
-    category: 'social',
-    type: 'info',
-    title: 'Multi-Tier LLM Copywriting',
-    message: 'Generated viral titles & descriptions using Groq (openai/gpt-oss-120b) with Qwen fallback.',
-    timestamp: Date.now() - 1000 * 60 * 18, // 18 mins ago
-    read: false,
-    action: { label: 'Check Captions', tab: 'studio' },
-  },
-  {
-    id: 'notif-3',
-    category: 'renders',
-    type: 'success',
-    title: 'Hypit Blueprint Active',
-    message: 'Problem & Solution UGC blueprint successfully mapped to 29s payoff window.',
-    timestamp: Date.now() - 1000 * 60 * 45, // 45 mins ago
-    read: false,
-    action: { label: 'View Blueprint', tab: 'studio' },
-  },
-  {
-    id: 'notif-4',
-    category: 'system',
-    type: 'info',
-    title: 'Engine Status Online',
-    message: 'Groq Whisper API and NVENC/x264 rendering pipeline are operating at full speed.',
-    timestamp: Date.now() - 1000 * 60 * 120, // 2 hours ago
-    read: true,
-  },
+const STORAGE_KEY = 'shortscraft_notifications_v2';
+
+const FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'renders', label: 'Renders' },
+  { id: 'social', label: 'Social' },
+  { id: 'system', label: 'System' },
 ];
 
+function loadStoredNotifications() {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (!stored) return [];
+    const parsed = JSON.parse(stored);
+    return Array.isArray(parsed) ? parsed.filter((n) => n && typeof n === 'object' && n.id) : [];
+  } catch {
+    return [];
+  }
+}
+
 function formatTimeAgo(timestamp) {
-  const diffSec = Math.floor((Date.now() - timestamp) / 1000);
+  if (!Number.isFinite(Number(timestamp))) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - Number(timestamp)) / 1000));
   if (diffSec < 60) return 'Just now';
   const diffMin = Math.floor(diffSec / 60);
   if (diffMin < 60) return `${diffMin}m ago`;
@@ -67,47 +44,69 @@ function formatTimeAgo(timestamp) {
   return `${diffDays}d ago`;
 }
 
-export default function NotificationMenu({ onNavigateTab }) {
-  const [isOpen, setIsOpen] = useState(false);
+export default function NotificationMenu({
+  onNavigateTab,
+  items = null,
+  loading = false,
+  error = null,
+  onRetry,
+  isOpen: controlledOpen,
+  onOpenChange,
+}) {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setIsOpen = useCallback((value) => {
+    const next = typeof value === 'function' ? value(isOpen) : value;
+    if (onOpenChange) onOpenChange(next);
+    else setInternalOpen(next);
+  }, [isOpen, onOpenChange]);
+
+  const [internalNotifications, setInternalNotifications] = useState(loadStoredNotifications);
+  const notifications = Array.isArray(items) ? items : internalNotifications;
+  const setNotifications = useCallback((value) => {
+    if (Array.isArray(items)) return;
+    setInternalNotifications((prev) => (typeof value === 'function' ? value(prev) : value));
+  }, [items]);
+
   const [activeFilter, setActiveFilter] = useState('all');
-  const [notifications, setNotifications] = useState(() => {
-    try {
-      const stored = localStorage.getItem('shortscraft_notifications_v1');
-      if (stored) {
-        return JSON.parse(stored);
-      }
-    } catch {
-      // ignore
-    }
-    return INITIAL_NOTIFICATIONS;
-  });
-
   const menuRef = useRef(null);
+  const triggerRef = useRef(null);
 
-  // Sync to localStorage
   useEffect(() => {
+    if (Array.isArray(items)) return;
     try {
-      localStorage.setItem('shortscraft_notifications_v1', JSON.stringify(notifications));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(internalNotifications));
     } catch {
-      // ignore
+      // ignore storage failures
     }
-  }, [notifications]);
+  }, [internalNotifications, items]);
 
-  // Outside click listener
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) return undefined;
     const handleClickOutside = (e) => {
       if (menuRef.current && !menuRef.current.contains(e.target)) {
         setIsOpen(false);
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      setIsOpen(false);
+      if (triggerRef.current && typeof triggerRef.current.focus === 'function') {
+        triggerRef.current.focus();
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isOpen]);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, setIsOpen]);
 
-  const unreadCount = useMemo(() => {
-    return notifications.filter((n) => !n.read).length;
-  }, [notifications]);
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications]
+  );
 
   const filteredNotifications = useMemo(() => {
     if (activeFilter === 'all') return notifications;
@@ -119,9 +118,7 @@ export default function NotificationMenu({ onNavigateTab }) {
   };
 
   const handleItemClick = (item) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
-    );
+    setNotifications((prev) => prev.map((n) => (n.id === item.id ? { ...n, read: true } : n)));
     if (item.action?.tab && onNavigateTab) {
       onNavigateTab(item.action.tab);
       setIsOpen(false);
@@ -135,155 +132,167 @@ export default function NotificationMenu({ onNavigateTab }) {
   const getCategoryIcon = (category) => {
     switch (category) {
       case 'renders':
-        return <Video size={14} className="text-[#0284c7]" />;
+        return <Video size={14} style={{ color: 'var(--topbar-accent)' }} aria-hidden="true" />;
       case 'social':
-        return <Share2 size={14} className="text-[#8b5cf6]" />;
+        return <Share2 size={14} style={{ color: '#6d28d9' }} aria-hidden="true" />;
       case 'system':
-        return <Zap size={14} className="text-[#10b981]" />;
+        return <Zap size={14} style={{ color: 'var(--topbar-ok-fg)' }} aria-hidden="true" />;
       default:
-        return <Sparkles size={14} className="text-[#d97706]" />;
+        return <Sparkles size={14} style={{ color: 'var(--topbar-warn-fg)' }} aria-hidden="true" />;
     }
   };
 
+  const activeFilterLabel = FILTERS.find((f) => f.id === activeFilter)?.label || 'All';
+  const hasNotifications = notifications.length > 0;
+
   return (
     <div className="relative" ref={menuRef}>
-      {/* Bell Trigger Button */}
       <button
         type="button"
+        ref={triggerRef}
         onClick={() => setIsOpen((prev) => !prev)}
-        className="w-8 h-8 rounded-lg bg-white border border-[#0f172a]/[0.08] hover:border-[#0284c7]/40 flex items-center justify-center text-[#0f172a] relative transition-colors cursor-pointer"
-        aria-label="Notifications"
+        className={`topbar-trigger topbar-icon-trigger${isOpen ? ' is-open' : ''}`}
+        aria-expanded={isOpen}
+        aria-haspopup="dialog"
+        aria-controls="notification-panel"
+        aria-label={unreadCount > 0 ? `Notifications: ${unreadCount} unread` : 'Notifications'}
         title="Notifications"
       >
-        <Bell size={15} />
-        {unreadCount > 0 && (
-          <span className="w-2 h-2 rounded-full bg-[#d97706] absolute top-1 right-1 ring-2 ring-white animate-pulse" />
-        )}
+        <Bell size={16} strokeWidth={1.85} aria-hidden="true" />
+        {unreadCount > 0 && <span className="topbar-bell-dot" aria-hidden="true" />}
       </button>
 
-      {/* Popover Dropdown */}
       {isOpen && (
-        <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-white rounded-xl shadow-xl border border-[#0f172a]/[0.08] z-50 overflow-hidden animate-fade">
-          {/* Header */}
-          <div className="px-4 py-3 border-b border-[#0f172a]/[0.06] flex items-center justify-between bg-slate-50/70">
+        <div
+          id="notification-panel"
+          role="dialog"
+          aria-label="Notifications"
+          className="topbar-popover"
+        >
+          <div className="topbar-popover-head">
             <div className="flex items-center gap-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-[#0f172a]">
-                Notifications
-              </h4>
+              <h4 className="topbar-popover-title">Notifications</h4>
               {unreadCount > 0 && (
-                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#d97706]/10 text-[#d97706]">
+                <span className="topbar-unread-badge" aria-live="polite" aria-atomic="true">
                   {unreadCount} new
                 </span>
               )}
             </div>
             {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={handleMarkAllAsRead}
-                className="text-[11px] text-[#0284c7] hover:text-[#0369a1] font-medium flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <CheckCheck size={13} />
+              <button type="button" onClick={handleMarkAllAsRead} className="topbar-link">
+                <CheckCheck size={13} aria-hidden="true" />
                 Mark all read
               </button>
             )}
           </div>
 
-          {/* Filter Tabs */}
-          <div className="px-3 pt-2 pb-1.5 flex items-center gap-1 border-b border-[#0f172a]/[0.04] bg-white">
-            {[
-              { id: 'all', label: 'All' },
-              { id: 'renders', label: 'Renders' },
-              { id: 'social', label: 'Social' },
-              { id: 'system', label: 'System' },
-            ].map((tab) => (
+          <div className="topbar-tabs" role="tablist" aria-label="Notification filters">
+            {FILTERS.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                id={`notification-tab-${tab.id}`}
+                aria-selected={activeFilter === tab.id}
+                aria-controls="notification-list"
                 onClick={() => setActiveFilter(tab.id)}
-                className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer ${
-                  activeFilter === tab.id
-                    ? 'bg-[#0f172a] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                }`}
+                className="topbar-tab"
               >
                 {tab.label}
               </button>
             ))}
           </div>
 
-          {/* Notifications List */}
-          <div className="max-h-[320px] overflow-y-auto divide-y divide-[#0f172a]/[0.04]">
-            {filteredNotifications.length === 0 ? (
-              <div className="py-8 text-center px-4">
-                <div className="w-8 h-8 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-2">
-                  <Check size={16} />
-                </div>
-                <p className="text-xs font-semibold text-slate-700">All caught up!</p>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  No active notifications in this category.
-                </p>
-              </div>
-            ) : (
-              filteredNotifications.map((item) => (
-                <div
-                  key={item.id}
-                  onClick={() => handleItemClick(item)}
-                  className={`px-4 py-3 hover:bg-slate-50/80 transition-colors cursor-pointer flex items-start gap-3 relative ${
-                    !item.read ? 'bg-sky-50/30' : ''
-                  }`}
-                >
-                  {/* Category icon avatar */}
-                  <div className="w-7 h-7 rounded-lg bg-slate-100 border border-[#0f172a]/[0.06] flex items-center justify-center shrink-0 mt-0.5">
-                    {getCategoryIcon(item.category)}
-                  </div>
+          {error && (
+            <div className="topbar-error" role="alert">
+              <span>Could not load notifications.</span>
+              {onRetry && (
+                <button type="button" className="topbar-error-btn" onClick={onRetry}>
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
 
-                  {/* Body */}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-1">
-                      <p
-                        className={`text-xs leading-snug truncate ${
-                          !item.read ? 'font-bold text-slate-900' : 'font-medium text-slate-700'
-                        }`}
-                      >
-                        {item.title}
-                      </p>
-                      <span className="text-[10px] text-slate-400 shrink-0 flex items-center gap-0.5">
-                        <Clock size={10} />
-                        {formatTimeAgo(item.timestamp)}
-                      </span>
+          {loading ? (
+            <div aria-busy="true" aria-live="polite">
+              <p className="topbar-empty-text" style={{ padding: '10px 16px 0', margin: 0 }}>
+                Loading notifications...
+              </p>
+              <ul className="topbar-list">
+                {[0, 1, 2].map((i) => (
+                  <li key={i} className="px-4 py-3 flex items-start gap-3">
+                    <div className="topbar-item-icon" aria-hidden="true" />
+                    <div className="flex-1 space-y-1.5">
+                      <div className="h-2.5 w-2/3 rounded bg-slate-100" />
+                      <div className="h-2 w-full rounded bg-slate-100" />
                     </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : filteredNotifications.length === 0 ? (
+            <div className="topbar-empty">
+              <div className="topbar-empty-icon" aria-hidden="true">
+                <Bell size={16} />
+              </div>
+              <p className="topbar-empty-title">
+                {hasNotifications ? `No ${activeFilterLabel.toLowerCase()} notifications` : 'No notifications yet'}
+              </p>
+              <p className="topbar-empty-text">
+                {hasNotifications
+                  ? 'Try another filter to see the rest of your activity.'
+                  : 'Completed renders and pipeline alerts will appear here.'}
+              </p>
+              {hasNotifications && activeFilter !== 'all' && (
+                <button
+                  type="button"
+                  className="topbar-link"
+                  style={{ marginTop: 8 }}
+                  onClick={() => setActiveFilter('all')}
+                >
+                  Reset filter
+                </button>
+              )}
+            </div>
+          ) : (
+            <ul id="notification-list" className="topbar-list" role="tabpanel" aria-labelledby={`notification-tab-${activeFilter}`}>
+              {filteredNotifications.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleItemClick(item)}
+                    className={`topbar-item${!item.read ? ' is-unread' : ''}`}
+                  >
+                    <span className="topbar-item-icon">{getCategoryIcon(item.category)}</span>
+                    <span className="topbar-item-body">
+                      <span className="topbar-item-top">
+                        <span className="topbar-item-title" title={item.title}>{item.title}</span>
+                        <span className="topbar-item-time">
+                          <Clock size={10} aria-hidden="true" />
+                          {formatTimeAgo(item.timestamp)}
+                        </span>
+                      </span>
+                      <span className="topbar-item-message">{item.message}</span>
+                      {item.action && (
+                        <span className="topbar-item-action">
+                          <span>{item.action.label || 'Open'}</span>
+                          <ChevronRight size={12} aria-hidden="true" />
+                        </span>
+                      )}
+                    </span>
+                    {!item.read && <span className="topbar-item-unread-dot" aria-hidden="true" />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
 
-                    <p className="text-[11px] text-slate-500 leading-relaxed line-clamp-2 mt-0.5">
-                      {item.message}
-                    </p>
-
-                    {item.action && (
-                      <div className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold text-[#0284c7] hover:underline">
-                        <span>{item.action.label}</span>
-                        <ChevronRight size={12} />
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Unread indicator */}
-                  {!item.read && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#0284c7] shrink-0 mt-1.5" />
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-
-          {/* Footer */}
-          {notifications.length > 0 && (
-            <div className="px-4 py-2 border-t border-[#0f172a]/[0.06] bg-slate-50/60 flex items-center justify-between text-[11px]">
-              <span className="text-slate-400 font-medium">Pipeline active</span>
-              <button
-                type="button"
-                onClick={handleClearAll}
-                className="text-slate-400 hover:text-rose-600 flex items-center gap-1 font-medium transition-colors cursor-pointer"
-              >
-                <Trash2 size={12} />
+          {hasNotifications && (
+            <div className="topbar-footer">
+              <span>Showing {filteredNotifications.length} events</span>
+              <button type="button" onClick={handleClearAll} className="topbar-footer-btn">
+                <Trash2 size={12} aria-hidden="true" />
                 Clear all
               </button>
             </div>
@@ -293,4 +302,3 @@ export default function NotificationMenu({ onNavigateTab }) {
     </div>
   );
 }
-

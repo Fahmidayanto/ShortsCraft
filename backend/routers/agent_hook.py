@@ -5,6 +5,7 @@ import secrets
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from core.config import AUTH_ENABLED, OUTPUT_DIR
@@ -13,6 +14,9 @@ from hooks import agent_hook
 router = APIRouter(prefix="/api/agent-hook", tags=["Agent Hook"])
 
 _JOB_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+_KEYFRAME_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+_KEYFRAME_EXTENSIONS = (".jpg", ".jpeg")
+_KEYFRAME_DIRNAME = "keyframes"
 
 
 def _output_root() -> str:
@@ -58,6 +62,36 @@ def _has_active_override(job_dir: str) -> bool:
         return bool(data and isinstance(data.get("shorts"), list) and len(data["shorts"]) > 0)
     except (OSError, json.JSONDecodeError):
         return False
+
+
+def _resolve_keyframe_path(job_dir: str, filename: str) -> str:
+    """Absolute path of a keyframe inside ``<job_dir>/keyframes``.
+
+    Only a bare JPEG basename is accepted: no directory part, no traversal, no
+    symlink that leaves the job folder.
+    """
+    raw = filename or ""
+    safe_name = os.path.basename(raw)
+    if not safe_name or safe_name != raw or safe_name in (".", ".."):
+        raise HTTPException(status_code=400, detail="Invalid keyframe filename")
+    if ".." in safe_name or not _KEYFRAME_NAME_RE.match(safe_name):
+        raise HTTPException(status_code=400, detail="Invalid keyframe filename")
+    if not safe_name.lower().endswith(_KEYFRAME_EXTENSIONS):
+        raise HTTPException(status_code=400, detail="Unsupported keyframe extension")
+
+    job_root = os.path.realpath(job_dir)
+    keyframe_dir = os.path.realpath(os.path.join(job_root, _KEYFRAME_DIRNAME))
+    candidate = os.path.realpath(os.path.join(keyframe_dir, safe_name))
+    try:
+        if os.path.commonpath([job_root, keyframe_dir]) != job_root or keyframe_dir == job_root:
+            raise HTTPException(status_code=400, detail="Keyframe directory escapes the job folder")
+        if os.path.commonpath([keyframe_dir, candidate]) != keyframe_dir:
+            raise HTTPException(status_code=400, detail="Keyframe path escapes the keyframe directory")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid keyframe path") from exc
+    if not os.path.isfile(candidate):
+        raise HTTPException(status_code=404, detail=f"Keyframe '{safe_name}' not found")
+    return candidate
 
 
 class ClaimReviewRequest(BaseModel):
@@ -136,11 +170,24 @@ async def get_latest_hook() -> Dict[str, Any]:
         "topic_focus": info.get("topic_focus", ""),
         "curation_focus": info.get("curation_focus", ""),
         "language": info.get("language", "id"),
+        "detected_language": _detected_language_of(info, transcript_data),
         "timestamp": info.get("timestamp", 0.0),
         "claimed": claimed,
         "override_exists": override_exists,
         "transcript_data": transcript_data,
     }
+
+
+def _detected_language_of(info: Dict[str, Any], transcript_data: Any) -> str:
+    """The real Whisper language, falling back to the configured one."""
+    if isinstance(transcript_data, dict):
+        detected = transcript_data.get("detected_language")
+        if isinstance(detected, str) and detected.strip():
+            return detected.strip()
+    detected = info.get("detected_language")
+    if isinstance(detected, str) and detected.strip():
+        return detected.strip()
+    return str(info.get("language") or "id")
 
 
 @router.get("/jobs/{job_id}", dependencies=[Depends(_verify_hook_token)])
@@ -161,6 +208,14 @@ async def get_job_hook(job_id: str) -> Dict[str, Any]:
         "override_exists": _has_active_override(job_dir),
         "transcript_data": transcript_data,
     }
+
+
+@router.get("/keyframe/{job_id}/{filename}", dependencies=[Depends(_verify_hook_token)])
+async def get_job_keyframe(job_id: str, filename: str) -> FileResponse:
+    """Serve one small speaker keyframe JPEG so a remote watcher can mirror it."""
+    job_dir = _resolve_job_dir(job_id)
+    path = _resolve_keyframe_path(job_dir, filename)
+    return FileResponse(path, media_type="image/jpeg", filename=os.path.basename(path))
 
 
 @router.post("/claim/{job_id}", dependencies=[Depends(_verify_hook_token)])

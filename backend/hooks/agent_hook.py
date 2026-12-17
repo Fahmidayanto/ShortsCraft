@@ -3,10 +3,12 @@ Agent Hook & Intercept Module for ShortsCraft.
 Supports both local filesystem curation and remote Colab HTTPS bridge with auto-switch.
 """
 
+import html as html_lib
 import json
 import math
 import os
 import re
+import subprocess
 import sys
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -54,15 +56,17 @@ MOTION_TEMPLATES = (
     "reaction_burst",
     "lower_third",
 )
-MOTION_MODES = ("cutaway", "overlay_card")
+MOTION_MODES = ("cutaway", "overlay_card", "behind_head")
+MOTION_MODE_MIN_START = {"cutaway": 3.5, "overlay_card": 1.5, "behind_head": 0.5}
 # Editorial surfaces: one flat accent per surface, never a light source.
 MOTION_THEMES = ("warm_light", "clean_dark", "light_grid", "dark_grid")
 MOTION_DEFAULT_THEME = "clean_dark"
-MOTION_STYLES = ("ink_motion", "clay_motion", "origami")
+MOTION_STYLES = ("ink_motion", "clay_motion", "origami", "three_3d")
 MOTION_STYLE_DEFAULT_SFX = {
     "clay_motion": "clay_pop",
     "ink_motion": "ink_scratch",
     "origami": "paper_fold",
+    "three_3d": "whoosh",
 }
 
 # How a cue moves in and out, and how hard it lands.
@@ -189,6 +193,25 @@ def illustration_only_enabled() -> bool:
     return os.environ.get("MOTION_ILLUSTRATION_ONLY", "").strip().lower() in ("1", "true", "yes")
 
 
+def threejs_enabled() -> bool:
+    """Offline deterministic Three.js style is opt-in."""
+    return os.environ.get("MOTION_ENABLE_THREEJS", "").strip().lower() in ("1", "true", "yes")
+
+
+def behind_head_enabled() -> bool:
+    return os.environ.get("MOTION_ENABLE_BEHIND_HEAD", "").strip().lower() in ("1", "true", "yes")
+
+
+def spatial_overlay_enabled() -> bool:
+    raw = os.environ.get("MOTION_ENABLE_SPATIAL_OVERLAY", "1").strip().lower()
+    return raw not in ("0", "false", "no", "off")
+
+
+def skip_cutaway_on_slide_enabled() -> bool:
+    raw = os.environ.get("MOTION_SKIP_CUTAWAY_ON_SLIDE", "1").strip().lower()
+    return raw not in ("0", "false", "no", "off")
+
+
 def _motion_cue_cap(clip_duration: Optional[float]) -> Optional[int]:
     """How many cues a clip may carry.
 
@@ -210,11 +233,18 @@ def _motion_cue_cap(clip_duration: Optional[float]) -> Optional[int]:
     return cap if cap > 0 else None
 
 
+def _cues_can_overlap(mode_a: str, mode_b: str) -> bool:
+    """Combo mode: behind_head (Zone A) and spatial overlay_card (Zone B) occupy disjoint vertical bands."""
+    return (mode_a == "behind_head" and mode_b == "overlay_card") or (
+        mode_a == "overlay_card" and mode_b == "behind_head"
+    )
+
+
 def _motion_gap(mode_a: str, mode_b: str) -> float:
     """A full-screen cutaway needs the longer breath before the next cue."""
     return max(
-        MOTION_CUE_MIN_GAP_OVERLAY if mode_a == "overlay_card" else MOTION_CUE_MIN_GAP,
-        MOTION_CUE_MIN_GAP_OVERLAY if mode_b == "overlay_card" else MOTION_CUE_MIN_GAP,
+        MOTION_CUE_MIN_GAP_OVERLAY if mode_a in ("overlay_card", "behind_head") else MOTION_CUE_MIN_GAP,
+        MOTION_CUE_MIN_GAP_OVERLAY if mode_b in ("overlay_card", "behind_head") else MOTION_CUE_MIN_GAP,
     )
 
 
@@ -448,9 +478,33 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
                 hint = " (found template_id; use 'template')"
             dropped.append(f"{cue_id}:invalid_template{hint}")
             continue
+        raw_mode_hint = str(raw.get("mode") or "cutaway").strip().lower()
+        is_behind_head_hint = raw_mode_hint == "behind_head" and behind_head_enabled()
         if illustration_only_enabled() and template != "custom_html":
-            dropped.append(f"{cue_id}:illustration_only_non_custom")
+            if not (is_behind_head_hint and template in ("kinetic_punch", "big_number")):
+                dropped.append(f"{cue_id}:illustration_only_non_custom")
+                continue
+        if (
+            template == "custom_html"
+            and str(raw.get("style") or "").strip().lower() == "three_3d"
+            and not threejs_enabled()
+        ):
+            dropped.append(f"{cue_id}:threejs_disabled")
             continue
+
+        mode = str(raw.get("mode") or "cutaway").strip().lower()
+        if mode not in MOTION_MODES:
+            mode = "cutaway"
+        if template in ("speaker_strap", "lower_third"):
+            # A name strap or a lower third is a panel over the video, never a
+            # takeover. The renderer resolves the same rule, so both sides read
+            # the same gap and drop the same cues.
+            mode = "overlay_card"
+        if mode == "behind_head" and not behind_head_enabled():
+            mode = "overlay_card"
+        if mode == "cutaway" and len(accepted) >= 2 and accepted[-1].get("mode") == "cutaway" and accepted[-2].get("mode") == "cutaway":
+            # Pacing/adaptive budget: never three cutaways in a row.
+            mode = "overlay_card"
 
         try:
             duration = float(raw.get("duration"))
@@ -463,16 +517,8 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
             continue
 
         duration = min(MOTION_CUE_MAX_DURATION, max(MOTION_CUE_MIN_DURATION, duration))
-        start = max(MOTION_CUE_MIN_START, start)
-
-        mode = str(raw.get("mode") or "cutaway")
-        if mode not in MOTION_MODES:
-            mode = "cutaway"
-        if template in ("speaker_strap", "lower_third"):
-            # A name strap or a lower third is a panel over the video, never a
-            # takeover. The renderer resolves the same rule, so both sides read
-            # the same gap and drop the same cues.
-            mode = "overlay_card"
+        mode_min_start = MOTION_MODE_MIN_START.get(mode, MOTION_CUE_MIN_START)
+        start = max(mode_min_start, start)
 
         theme = str(raw.get("theme") or "").strip().lower()
         if theme not in MOTION_THEMES:
@@ -486,13 +532,14 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
 
         if clip_duration and math.isfinite(clip_duration):
             latest = clip_duration - MOTION_CUE_TAIL_GUARD - duration
-            if latest < MOTION_CUE_MIN_START:
+            if latest < mode_min_start:
                 dropped.append(f"{cue_id}:exceeds_clip_tail")
                 continue
             start = min(start, latest)
 
         overlaps = any(
-            start < cue["start_offset"] + cue["duration"] + _motion_gap(mode, cue["mode"])
+            not _cues_can_overlap(mode, cue["mode"])
+            and start < cue["start_offset"] + cue["duration"] + _motion_gap(mode, cue["mode"])
             and cue["start_offset"] < start + duration + _motion_gap(mode, cue["mode"])
             for cue in accepted
         )
@@ -517,6 +564,33 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
         if template == "custom_html" and not sfx:
             sfx = MOTION_STYLE_DEFAULT_SFX.get(style, "")
 
+        spatial_raw = raw.get("spatial_anchor")
+        spatial_anchor = None
+        if isinstance(spatial_raw, str) and spatial_raw.strip().lower() in ("left", "right"):
+            spatial_anchor = spatial_raw.strip().lower()
+        elif isinstance(spatial_raw, dict):
+            spatial_anchor = {}
+            for key in ("x", "y", "width", "height", "top", "bottom"):
+                try:
+                    if spatial_raw.get(key) is not None:
+                        spatial_anchor[key] = round(float(spatial_raw[key]), 2)
+                except (TypeError, ValueError):
+                    pass
+            side_val = str(spatial_raw.get("side") or "").strip().lower()
+            if side_val in ("left", "right"):
+                spatial_anchor["side"] = side_val
+        resolved_raw = raw.get("resolved_anchor") or raw.get("resolved_box")
+        resolved_anchor = None
+        if isinstance(resolved_raw, dict):
+            resolved_anchor = {}
+            for key in ("x", "y", "width", "height", "top", "bottom", "side", "zone"):
+                if resolved_raw.get(key) is not None:
+                    val = resolved_raw[key]
+                    try:
+                        resolved_anchor[key] = round(float(val), 2) if key not in ("side", "zone") else str(val)[:40]
+                    except (TypeError, ValueError):
+                        pass
+
         cue = {
             "id": str(raw.get("id") or f"cue_{len(accepted) + 1}"),
             "template": template,
@@ -534,6 +608,14 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
             cue["style"] = style
         if sfx:
             cue["sfx"] = sfx
+        if spatial_anchor:
+            cue["spatial_anchor"] = spatial_anchor
+        if resolved_anchor:
+            cue["resolved_anchor"] = resolved_anchor
+        if raw.get("hide_bottom_caption") in (True, 1, "1", "true", "yes"):
+            cue["hide_bottom_caption"] = True
+        if raw.get("matte_path"):
+            cue["matte_path"] = str(raw.get("matte_path"))[:500]
         anchor = str(raw.get("anchor_phrase") or "").strip()[:80]
         if anchor:
             cue["anchor_phrase"] = anchor
@@ -547,6 +629,25 @@ def sanitize_motion_cues(cues: Any, clip_duration: Optional[float] = None) -> Li
             f"⚠️ [motion-sanitize] Dropped {len(dropped)}/{len(candidates)} cue(s): {', '.join(dropped[:5])}",
             flush=True,
         )
+
+    # Style diversity guard: flag >2 consecutive custom_html cues with the same style.
+    run_style, run_len = "", 0
+    for cue in accepted:
+        if cue.get("template") != "custom_html":
+            run_style, run_len = "", 0
+            continue
+        style_name = str(cue.get("style") or "")
+        if style_name and style_name == run_style:
+            run_len += 1
+        else:
+            run_style, run_len = style_name, 1
+        if run_len == 3:
+            print(
+                f"⚠️ [motion-sanitize] Style diversity: 3 consecutive custom_html cues use '{style_name}'; "
+                "rotate ink_motion / clay_motion / origami / three_3d.",
+                flush=True,
+            )
+            break
 
     return diversify_motion_cues(accepted)
 
@@ -631,49 +732,196 @@ def _subsequence_match(window: List[str], needle: List[str]) -> Tuple[int, int]:
     return matched, first_index
 
 
+_VISUAL_STOPWORDS = {
+    "dan", "yang", "di", "ke", "dari", "ini", "itu", "the", "and", "of", "to", "in",
+    "a", "an", "for", "on", "with", "vs", "at", "by", "is", "are", "was", "were", "be",
+    "as", "it", "its", "atau", "juga", "kita", "kami", "mereka", "dia", "akan", "ada",
+    "tidak", "bukan", "dengan", "untuk", "pada", "dalam", "oleh", "sebagai", "jadi",
+}
+
+
+def _visual_tokens_from_text(raw: Any) -> List[str]:
+    text = html_lib.unescape(str(raw or ""))
+    text = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", text, flags=re.IGNORECASE | re.DOTALL)
+    text = re.sub(r"<[^>]+>", " ", text)
+    tokens: List[str] = []
+    for word in re.findall(r"[A-Za-z0-9]+", text):
+        token = _normalize_word(word)
+        if len(token) < 3 or token.isdigit() or token in _VISUAL_STOPWORDS:
+            continue
+        if token not in tokens:
+            tokens.append(token)
+    return tokens
+
+
+def _extract_cue_visual_tokens(cue: Any) -> List[str]:
+    """Keywords from the cue's visible copy, used to sanity-check anchor timing."""
+    if not isinstance(cue, dict):
+        return []
+    data = cue.get("data")
+    if not isinstance(data, dict):
+        return []
+    template = str(cue.get("template") or "")
+    if template == "custom_html":
+        return _visual_tokens_from_text(data.get("html") or "")
+    chunks: List[str] = []
+    for key in (
+        "title", "headline", "kicker", "subline", "stamp", "footnote",
+        "left_label", "right_label",
+    ):
+        value = data.get(key)
+        if isinstance(value, str):
+            chunks.append(value)
+        elif isinstance(value, (int, float)) and not isinstance(value, bool):
+            chunks.append(str(value))
+    return _visual_tokens_from_text(" ".join(chunks))
+
+
+def _window_visual_overlap(
+    tokens: List[str],
+    anchor_index: int,
+    needle_len: int,
+    visual_tokens: List[str],
+    back: int = 4,
+    forward: int = 16,
+) -> Tuple[int, List[str]]:
+    if not visual_tokens:
+        return 0, []
+    lo = max(0, anchor_index - back)
+    hi = min(len(tokens), anchor_index + needle_len + forward)
+    window = set(tokens[lo:hi])
+    matched = [token for token in visual_tokens if token in window]
+    return len(matched), matched
+
+
+def _find_strong_visual_match(
+    tokens: List[str],
+    haystack: List[Tuple[str, float]],
+    visual_tokens: List[str],
+    clip_start: float,
+    original_offset: float,
+    window: int = 12,
+) -> Optional[Tuple[float, List[str]]]:
+    """First token of the tightest transcript window carrying >= 2 visual keywords."""
+    if len(visual_tokens) < 2:
+        return None
+    visual_set = set(visual_tokens)
+    best: Optional[Tuple[int, float, int, float, List[str]]] = None
+    for start in range(0, max(0, len(tokens) - 1)):
+        chunk = tokens[start:start + window]
+        matched: List[str] = []
+        first_offset: Optional[int] = None
+        for offset, token in enumerate(chunk):
+            if token in visual_set:
+                if first_offset is None:
+                    first_offset = offset
+                if token not in matched:
+                    matched.append(token)
+        if len(matched) < 2 or first_offset is None:
+            continue
+        first_index = start + first_offset
+        candidate_time = haystack[first_index][1]
+        distance = abs((candidate_time - clip_start) - original_offset)
+        key = (-len(matched), distance, first_index, candidate_time, matched)
+        if best is None or key[:3] < best[:3]:
+            best = key
+    if best is None:
+        return None
+    return best[3], best[4]
+
+
+def _find_anchor_match(
+    tokens: List[str],
+    haystack: List[Tuple[str, float]],
+    needle: List[str],
+    original_offset: float,
+    clip_start: float,
+    visual_tokens: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    visual = list(visual_tokens or [])
+
+    def _reanchor_or_none(anchor_candidate: Optional[float] = None) -> Optional[Dict[str, Any]]:
+        strong = _find_strong_visual_match(
+            tokens, haystack, visual, clip_start, original_offset
+        )
+        if strong is None:
+            return None
+        return {"start": strong[0], "reanchored": True, "matched": strong[1]}
+
+    exact_positions = [
+        index for index in range(0, len(tokens) - len(needle) + 1)
+        if tokens[index:index + len(needle)] == needle
+    ]
+    if exact_positions:
+        scored = []
+        for index in exact_positions:
+            overlap, matched = _window_visual_overlap(tokens, index, len(needle), visual)
+            candidate = haystack[index][1]
+            distance = abs((candidate - clip_start) - original_offset)
+            scored.append((overlap, -distance, candidate, matched))
+        scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        best = scored[0]
+        if visual:
+            ambiguous = len(exact_positions) > 1
+            should_reanchor = best[0] == 0
+            if ambiguous and not should_reanchor:
+                strong = _find_strong_visual_match(
+                    tokens, haystack, visual, clip_start, original_offset
+                )
+                if strong is not None and len(strong[1]) > best[0]:
+                    return {"start": strong[0], "reanchored": True, "matched": strong[1]}
+            if should_reanchor:
+                reanchor = _reanchor_or_none(best[2])
+                if reanchor:
+                    return reanchor
+        return {"start": best[2], "reanchored": False, "matched": best[3]}
+
+    if len(needle) < 2:
+        reanchor = _reanchor_or_none() if visual else None
+        if reanchor:
+            return reanchor
+        return {"start": None, "reanchored": False, "matched": []}
+
+    window_size = len(needle) + 2
+    best_fuzzy: Optional[Tuple[float, int, float, float, List[str]]] = None
+    for index in range(0, max(1, len(tokens) - len(needle) + 1)):
+        matched_count, first_index = _subsequence_match(tokens[index:index + window_size], needle)
+        if matched_count < 2 or first_index < 0:
+            continue
+        score = matched_count / len(needle)
+        if score < 0.6:
+            continue
+        cand_index = index + first_index
+        candidate = haystack[cand_index][1]
+        distance = abs((candidate - clip_start) - original_offset)
+        overlap, visual_matched = _window_visual_overlap(tokens, cand_index, len(needle), visual)
+        key = (score, overlap, -distance)
+        if best_fuzzy is None or key > (best_fuzzy[0], best_fuzzy[1], best_fuzzy[2]):
+            best_fuzzy = (score, overlap, -distance, candidate, visual_matched)
+    if best_fuzzy is None:
+        reanchor = _reanchor_or_none() if visual else None
+        if reanchor:
+            return reanchor
+        return {"start": None, "reanchored": False, "matched": []}
+    if visual and best_fuzzy[1] == 0:
+        reanchor = _reanchor_or_none(best_fuzzy[3])
+        if reanchor:
+            return reanchor
+    return {"start": best_fuzzy[3], "reanchored": False, "matched": best_fuzzy[4]}
+
+
 def _find_anchor_start(
     tokens: List[str],
     haystack: List[Tuple[str, float]],
     needle: List[str],
     original_offset: float,
     clip_start: float,
+    visual_tokens: Optional[List[str]] = None,
 ) -> Optional[float]:
     """Exact contiguous match first, then a fuzzy window match."""
-    best_exact: Optional[Tuple[float, float]] = None
-    for index in range(0, len(tokens) - len(needle) + 1):
-        if tokens[index:index + len(needle)] == needle:
-            candidate = haystack[index][1]
-            distance = abs((candidate - clip_start) - original_offset)
-            if best_exact is None or distance < best_exact[0]:
-                best_exact = (distance, candidate)
-    if best_exact is not None:
-        return best_exact[1]
-
-    if len(needle) < 2:
-        return None
-
-    window_size = len(needle) + 2
-    best_fuzzy: Optional[Tuple[float, float, float]] = None
-    # The window may run past the end of the clip, so a phrase in the last
-    # words still gets scanned.
-    for index in range(0, max(1, len(tokens) - len(needle) + 1)):
-        matched, first_index = _subsequence_match(tokens[index:index + window_size], needle)
-        if matched < 2 or first_index < 0:
-            continue
-        score = matched / len(needle)
-        if score < 0.6:
-            continue
-        candidate = haystack[index + first_index][1]
-        distance = abs((candidate - clip_start) - original_offset)
-        if (
-            best_fuzzy is None
-            or score > best_fuzzy[0]
-            or (score == best_fuzzy[0] and distance < best_fuzzy[1])
-        ):
-            best_fuzzy = (score, distance, candidate)
-    if best_fuzzy is None:
-        return None
-    return best_fuzzy[2]
+    return _find_anchor_match(
+        tokens, haystack, needle, original_offset, clip_start, visual_tokens
+    ).get("start")
 
 
 def snap_motion_cues_to_transcript(
@@ -718,7 +966,11 @@ def snap_motion_cues_to_transcript(
             continue
 
         old_offset = float(cue.get("start_offset") or 0.0)
-        match_start = _find_anchor_start(tokens, haystack, needle, old_offset, clip_start)
+        visual_tokens = _extract_cue_visual_tokens(cue)
+        match = _find_anchor_match(
+            tokens, haystack, needle, old_offset, clip_start, visual_tokens=visual_tokens
+        )
+        match_start = match.get("start")
         if match_start is None:
             updated.append(cue)
             continue
@@ -727,11 +979,18 @@ def snap_motion_cues_to_transcript(
         if cue_lead_in is None:
             cue_lead_in = lead_in
         new_offset = round(max(MOTION_CUE_MIN_START, match_start - clip_start - cue_lead_in), 3)
-        print(
-            f"🎯 [motion-sync] {cue.get('id')} snapped {old_offset}s -> {new_offset}s "
-            f"(anchor={anchor!r})",
-            flush=True,
-        )
+        if match.get("reanchored"):
+            print(
+                f"[motion-sync] {cue.get('id')} re-anchored {old_offset}s -> {new_offset}s "
+                f"(anchor={anchor!r} mismatched visual; matched visual tokens={match.get('matched')})",
+                flush=True,
+            )
+        else:
+            print(
+                f"🎯 [motion-sync] {cue.get('id')} snapped {old_offset}s -> {new_offset}s "
+                f"(anchor={anchor!r})",
+                flush=True,
+            )
         snapped = dict(cue)
         snapped["start_offset"] = new_offset
         updated.append(snapped)
@@ -1034,6 +1293,556 @@ def _resolve_remote_for_job(output_dir: str, mode: Optional[str]) -> Optional[Di
     return None
 
 
+# ---------------------------------------------------------------------------
+# Context enrichment for agent_transcript_ready.json (v2 payload).
+#
+# Every helper below is fail-open: a missing keyframe, an unreadable audio
+# track or a broken blueprint must never break the pipeline, so each one
+# returns an empty/neutral value instead of raising.
+# ---------------------------------------------------------------------------
+
+_TRUTHY_ENV = ("1", "true", "yes")
+# Where the three lightweight speaker frames land inside the source video.
+KEYFRAME_POSITIONS = (10, 35, 65)
+KEYFRAME_WIDTH = 480
+KEYFRAME_TIMEOUT = 10.0
+# A compact word index is capped per segment so a 3 hour podcast cannot blow
+# the payload up.
+MAX_WORDS_PER_SEGMENT = 240
+AUDIO_PEAK_LIMIT = 15
+AUDIO_PEAK_MIN_GAP = 3.0
+AUDIO_PEAK_SAMPLE_RATE = 8000
+AUDIO_PEAKS_DEFAULT_TIMEOUT = 20.0
+CHAPTER_OUTLINE_MIN_DURATION = 3600.0
+CHAPTER_BLOCK_SECONDS = 720.0
+MAX_CHAPTERS = 40
+MAX_BLUEPRINT_CHARS = 32 * 1024
+# Added on top of the v1 payload; dropped again if a value cannot be serialized.
+_ENRICHMENT_KEYS = (
+    "detected_language",
+    "video_meta",
+    "job_settings",
+    "runtime_capabilities",
+    "hypit_blueprint",
+    "speaker_keyframes",
+    "audio_peaks",
+    "chapter_outline",
+    "speaker_turns",
+)
+
+_QUESTION_RE = re.compile(
+    r"\b(apa|apakah|kenapa|mengapa|bagaimana|gimana|siapa|kapan|dimana|di mana|"
+    r"berapa|what|why|how|who|when|where|which)\b",
+    re.IGNORECASE,
+)
+
+
+def _env_flag(name: str, default: bool = False) -> bool:
+    """True when the env var carries one of the accepted truthy spellings."""
+    raw = os.environ.get(name)
+    if raw is None or not str(raw).strip():
+        return default
+    return str(raw).strip().lower() in _TRUTHY_ENV
+
+
+def _motion_graphics_enabled() -> bool:
+    """Motion graphics are on unless the render path was told to skip them."""
+    raw = (os.environ.get("MOTION_GRAPHICS", "1") or "1").strip().lower()
+    return raw not in ("0", "false", "no")
+
+
+def _read_json_file(path: str) -> Optional[Any]:
+    """Read a JSON document, returning None for anything unreadable."""
+    if not path or not os.path.isfile(path):
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError, ValueError):
+        return None
+
+
+def _first_float(source: Dict[str, Any], keys: Tuple[str, ...]) -> Optional[float]:
+    for key in keys:
+        value = source.get(key)
+        if isinstance(value, bool):
+            continue
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(number):
+            return number
+    return None
+
+
+def _collect_job_settings() -> Dict[str, Any]:
+    """The settings this job actually runs with, read from the active env."""
+    try:
+        preset = (os.environ.get("CAPTION_PRESET", "kinetic") or "kinetic").strip().lower()
+        hook_style = (os.environ.get("AUTO_HOOK_STYLE", "classic") or "classic").strip()
+        output_format = (os.environ.get("OUTPUT_FORMAT", "auto") or "auto").strip().lower()
+        return {
+            "caption_preset": preset or "kinetic",
+            "motion_graphics": _motion_graphics_enabled(),
+            "illustration_only": illustration_only_enabled(),
+            "auto_hook": _env_flag("AUTO_HOOK"),
+            "auto_hook_style": hook_style or "classic",
+            "side_punch": _env_flag("SIDE_PUNCH"),
+            "output_format": output_format or "auto",
+            "threejs_enabled": threejs_enabled(),
+        }
+    except Exception:
+        return {
+            "caption_preset": "kinetic",
+            "motion_graphics": True,
+            "illustration_only": False,
+            "auto_hook": False,
+            "auto_hook_style": "classic",
+            "side_punch": False,
+            "output_format": "auto",
+            "threejs_enabled": False,
+        }
+
+
+def _collect_runtime_capabilities() -> Dict[str, Any]:
+    """What the renderer can actually do, so the agent never has to guess."""
+    try:
+        styles = [style for style in MOTION_STYLES if style != "three_3d"]
+        if threejs_enabled():
+            styles.append("three_3d")
+
+        raw_cap = (os.environ.get("BANG_MOTION_MAX_CUES", "") or "").strip().lower()
+        cap: Optional[Any] = None
+        if raw_cap == "auto":
+            cap = "auto"
+        elif raw_cap:
+            try:
+                value = int(raw_cap)
+            except ValueError:
+                value = 0
+            cap = value if value > 0 else None
+
+        return {
+            "motion_styles": styles,
+            "smart_sfx_enabled": _env_flag("ENABLE_SMART_SFX"),
+            "max_cues_per_clip": cap,
+        }
+    except Exception:
+        return {"motion_styles": list(MOTION_STYLES), "smart_sfx_enabled": False, "max_cues_per_clip": None}
+
+
+def _extract_speaker_keyframes(video_path: Optional[str], output_dir: str, duration: Any) -> List[str]:
+    """Up to three small JPEG frames of the speaker, at 10% / 35% / 65%.
+
+    Fail-open by design: no video, no ffmpeg, a timeout or a broken frame
+    simply yields a shorter list (possibly empty) and never raises.
+    """
+    frames: List[str] = []
+    if not video_path or not output_dir:
+        return frames
+    try:
+        total = float(duration)
+    except (TypeError, ValueError):
+        return frames
+    if not math.isfinite(total) or total <= 0:
+        return frames
+    if not os.path.isfile(video_path):
+        return frames
+
+    keyframe_dir = os.path.join(output_dir, "keyframes")
+    try:
+        os.makedirs(keyframe_dir, exist_ok=True)
+    except OSError:
+        return frames
+
+    for pct in KEYFRAME_POSITIONS:
+        name = f"frame_{pct}pct.jpg"
+        target = os.path.join(keyframe_dir, name)
+        seek = max(0.0, min(total - 0.1, total * pct / 100.0))
+        cmd = [
+            "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
+            "-ss", f"{seek:.2f}", "-i", video_path,
+            "-frames:v", "1",
+            "-vf", f"scale={KEYFRAME_WIDTH}:-2",
+            "-q:v", "5",
+            "-f", "image2", target,
+        ]
+        try:
+            subprocess.run(
+                cmd,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=KEYFRAME_TIMEOUT,
+                check=False,
+            )
+        except Exception:
+            continue
+        try:
+            if os.path.isfile(target) and os.path.getsize(target) > 0:
+                frames.append(f"keyframes/{name}")
+        except OSError:
+            continue
+    return frames
+
+
+def _load_hypit_blueprint(output_dir: str) -> Optional[Dict[str, Any]]:
+    """Hypit Clone blueprint from the env (JSON or path) or the job folder."""
+    try:
+        raw = (os.environ.get("HYPIT_BLUEPRINT") or "").strip()
+        data: Optional[Any] = None
+        if raw.startswith("{"):
+            try:
+                data = json.loads(raw)
+            except json.JSONDecodeError:
+                data = None
+        elif raw:
+            data = _read_json_file(raw)
+        if data is None and output_dir:
+            data = _read_json_file(os.path.join(output_dir, "hypit_blueprint.json"))
+        if not isinstance(data, dict):
+            return None
+        try:
+            serialized = json.dumps(data, ensure_ascii=False)
+        except (TypeError, ValueError):
+            return None
+        if len(serialized) > MAX_BLUEPRINT_CHARS:
+            keep = ("meta", "archetype", "payoff_window_sec", "structure", "title")
+            trimmed = {key: data[key] for key in keep if key in data}
+            trimmed["truncated"] = True
+            return trimmed
+        return data
+    except Exception:
+        return None
+
+
+def _normalize_video_meta(video_meta: Optional[Dict[str, Any]], output_dir: str = "") -> Dict[str, Any]:
+    """Channel, description snippet and chapters, from yt-dlp style metadata."""
+    try:
+        raw = video_meta if isinstance(video_meta, dict) else None
+        if raw is None and output_dir:
+            raw = _read_json_file(os.path.join(output_dir, "source_metadata.json"))
+            if raw is None:
+                try:
+                    names = sorted(os.listdir(output_dir))
+                except OSError:
+                    names = []
+                for name in names:
+                    if name.endswith(".info.json"):
+                        candidate = _read_json_file(os.path.join(output_dir, name))
+                        if isinstance(candidate, dict):
+                            raw = candidate
+                            break
+        if not isinstance(raw, dict):
+            return {}
+
+        meta: Dict[str, Any] = {}
+        channel = raw.get("channel") or raw.get("uploader") or raw.get("uploader_id")
+        if isinstance(channel, str) and channel.strip():
+            meta["channel"] = channel.strip()[:120]
+        title = raw.get("title")
+        if isinstance(title, str) and title.strip():
+            meta["title"] = title.strip()[:200]
+
+        description = raw.get("description_snippet")
+        if not isinstance(description, str):
+            description = raw.get("description") or ""
+        description = " ".join(str(description).split())
+        if description:
+            meta["description_snippet"] = description[:500]
+
+        chapters: List[Dict[str, Any]] = []
+        for chapter in raw.get("chapters") or []:
+            if not isinstance(chapter, dict):
+                continue
+            start = _first_float(chapter, ("start", "start_time"))
+            if start is None:
+                continue
+            end = _first_float(chapter, ("end", "end_time"))
+            entry: Dict[str, Any] = {
+                "start": round(start, 2),
+                "end": round(end, 2) if end is not None else None,
+                "title": str(chapter.get("title") or "").strip()[:120],
+            }
+            chapters.append(entry)
+        if chapters:
+            meta["chapters"] = chapters[:MAX_CHAPTERS]
+        return meta
+    except Exception:
+        return {}
+
+
+def _compact_words(raw_words: Any, limit: int = MAX_WORDS_PER_SEGMENT) -> List[List[Any]]:
+    """``[[word, start], ...]`` — the word index at ~35% of the full dict size."""
+    words: List[List[Any]] = []
+    if not isinstance(raw_words, list):
+        return words
+    for item in raw_words:
+        if len(words) >= limit:
+            break
+        if not isinstance(item, dict):
+            continue
+        token = item.get("word")
+        if not isinstance(token, str) or not token.strip():
+            token = item.get("text")
+        if not isinstance(token, str):
+            continue
+        token = token.strip()
+        if not token:
+            continue
+        start = _first_float(item, ("start",))
+        if start is None:
+            continue
+        words.append([token[:40], round(start, 2)])
+    return words
+
+
+def _assign_speaker_labels(segments: List[Dict[str, Any]]) -> List[str]:
+    """Deterministic SPEAKER_0 / SPEAKER_1 turns from pauses and questions.
+
+    A real diarization pass is not available here, so this is deliberately a
+    cheap heuristic: an explicit label always wins, otherwise the speaker flips
+    on a question or on a short line after a real pause.
+    """
+    labels: List[str] = []
+    current = 0
+    previous_end: Optional[float] = None
+    for index, segment in enumerate(segments):
+        if not isinstance(segment, dict):
+            labels.append("SPEAKER_0")
+            continue
+        explicit = segment.get("speaker")
+        if isinstance(explicit, str) and explicit.strip():
+            label = explicit.strip()[:32]
+            labels.append(label)
+            explicit_end = _first_float(segment, ("end",))
+            if explicit_end is not None:
+                previous_end = explicit_end
+            continue
+
+        text = str(segment.get("text") or "").strip()
+        start = _first_float(segment, ("start",)) or 0.0
+        end = _first_float(segment, ("end",))
+        gap = (start - previous_end) if previous_end is not None else 0.0
+        is_turn = index > 0 and (
+            text.endswith("?")
+            or bool(_QUESTION_RE.search(text))
+            or (gap >= 1.2 and len(text.split()) <= 12)
+        )
+        if is_turn:
+            current = 1 - current
+        labels.append(f"SPEAKER_{current}")
+        previous_end = end if end is not None else start
+    return labels
+
+
+def _count_speaker_turns(labels: List[str]) -> int:
+    turns = 0
+    for index in range(1, len(labels)):
+        if labels[index] != labels[index - 1]:
+            turns += 1
+    return turns
+
+
+def _build_chapter_outline(
+    segments: List[Dict[str, Any]],
+    duration: Any,
+    video_meta: Optional[Dict[str, Any]] = None,
+    block_seconds: float = CHAPTER_BLOCK_SECONDS,
+) -> List[Dict[str, Any]]:
+    """Chapter map for videos longer than an hour, so the middle gets read."""
+    try:
+        total = float(duration)
+    except (TypeError, ValueError):
+        return []
+    if not math.isfinite(total) or total <= CHAPTER_OUTLINE_MIN_DURATION:
+        return []
+    if not block_seconds or block_seconds <= 0:
+        block_seconds = CHAPTER_BLOCK_SECONDS
+
+    chapters = (video_meta or {}).get("chapters") or []
+    outline: List[Dict[str, Any]] = []
+    for chapter in chapters:
+        if not isinstance(chapter, dict):
+            continue
+        start = _first_float(chapter, ("start", "start_time"))
+        if start is None:
+            continue
+        end = _first_float(chapter, ("end", "end_time"))
+        title = str(chapter.get("title") or "").strip()
+        outline.append({
+            "start": round(start, 2),
+            "end": round(end, 2) if end is not None else round(min(total, start + block_seconds), 2),
+            "summary": title or f"Chapter at {start:.0f}s",
+        })
+    if outline:
+        return outline[:MAX_CHAPTERS]
+
+    blocks: Dict[int, List[str]] = {}
+    for segment in segments:
+        if not isinstance(segment, dict):
+            continue
+        start = _first_float(segment, ("start",))
+        if start is None:
+            continue
+        text = str(segment.get("text") or "").strip()
+        if not text:
+            continue
+        blocks.setdefault(int(start // block_seconds), []).append(text)
+
+    for index in sorted(blocks):
+        start = index * block_seconds
+        summary = " ".join(" ".join(blocks[index]).split())[:240]
+        outline.append({
+            "start": round(start, 2),
+            "end": round(min(total, start + block_seconds), 2),
+            "summary": summary,
+        })
+    return outline[:MAX_CHAPTERS]
+
+
+def _ffmpeg_rms_levels(media_path: str, window_seconds: float, timeout: float) -> List[Tuple[float, float]]:
+    """Per-window RMS level in dB, measured by ffmpeg astats (no heavy deps)."""
+    samples = max(1, int(AUDIO_PEAK_SAMPLE_RATE * window_seconds))
+    cmd = [
+        "ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error",
+        "-i", media_path, "-vn", "-ac", "1", "-ar", str(AUDIO_PEAK_SAMPLE_RATE),
+        "-af",
+        (
+            f"asetnsamples=n={samples}:p=0,"
+            "astats=metadata=1:reset=1,"
+            "ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-"
+        ),
+        "-f", "null", "-",
+    ]
+    try:
+        proc = subprocess.run(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=timeout, check=False
+        )
+    except Exception:
+        return []
+
+    levels: List[Tuple[float, float]] = []
+    current_time: Optional[float] = None
+    try:
+        text = (proc.stdout or b"").decode("utf-8", "ignore")
+    except Exception:
+        return []
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("frame:"):
+            marker = line.find("pts_time:")
+            current_time = None
+            if marker >= 0:
+                try:
+                    current_time = float(line[marker + len("pts_time:"):].split()[0])
+                except (ValueError, IndexError):
+                    current_time = None
+        elif line.startswith("lavfi.astats.Overall.RMS_level="):
+            try:
+                level = float(line.split("=", 1)[1])
+            except ValueError:
+                continue
+            if not math.isfinite(level):
+                continue
+            at = current_time if current_time is not None else len(levels) * window_seconds
+            levels.append((at, level))
+    return levels
+
+
+def _wave_rms_levels(media_path: str, window_seconds: float) -> List[Tuple[float, float]]:
+    """Fallback for plain WAV sources, using only the standard library."""
+    try:
+        import array
+        import wave
+
+        with wave.open(media_path, "rb") as handle:
+            channels = handle.getnchannels() or 1
+            width = handle.getsampwidth()
+            rate = handle.getframerate() or 0
+            if width != 2 or rate <= 0:
+                return []
+            frames_per_window = max(1, int(rate * window_seconds))
+            levels: List[Tuple[float, float]] = []
+            while True:
+                chunk = handle.readframes(frames_per_window)
+                if not chunk or len(chunk) < 2:
+                    break
+                samples = array.array("h")
+                samples.frombytes(chunk[: len(chunk) - (len(chunk) % 2)])
+                if not samples:
+                    break
+                squares = 0
+                counted = 0
+                for index in range(0, len(samples), channels):
+                    value = samples[index]
+                    squares += value * value
+                    counted += 1
+                if not counted:
+                    break
+                rms = math.sqrt(squares / counted)
+                level = 20.0 * math.log10(rms / 32768.0) if rms > 0 else float("-inf")
+                if math.isfinite(level):
+                    levels.append((len(levels) * window_seconds, level))
+            return levels
+    except Exception:
+        return []
+
+
+def _extract_audio_peaks(
+    media_path: Optional[str],
+    max_peaks: int = AUDIO_PEAK_LIMIT,
+    window_seconds: float = 1.0,
+) -> List[Dict[str, Any]]:
+    """Top RMS energy spikes, so the agent sees emphasis the text hides.
+
+    Fail-open and time-boxed: an unreadable track, a missing ffmpeg or a
+    timeout yields an empty list.
+    """
+    if not media_path or not os.path.isfile(media_path):
+        return []
+    if str(os.environ.get("AGENT_HOOK_AUDIO_PEAKS", "1")).strip().lower() in ("0", "false", "no"):
+        return []
+    try:
+        timeout = float(os.environ.get("AGENT_HOOK_AUDIO_PEAKS_TIMEOUT", AUDIO_PEAKS_DEFAULT_TIMEOUT))
+    except (TypeError, ValueError):
+        timeout = AUDIO_PEAKS_DEFAULT_TIMEOUT
+
+    levels = _ffmpeg_rms_levels(media_path, window_seconds, timeout)
+    if not levels:
+        levels = _wave_rms_levels(media_path, window_seconds)
+    if not levels:
+        return []
+
+    ordered = sorted(level for _, level in levels)
+    baseline = ordered[len(ordered) // 2]
+
+    chosen: List[Tuple[float, float]] = []
+    for at, level in sorted(levels, key=lambda item: item[1], reverse=True):
+        if len(chosen) >= max_peaks:
+            break
+        delta = level - baseline
+        if delta < 1.0:
+            break
+        if any(abs(at - seen) < AUDIO_PEAK_MIN_GAP for seen, _ in chosen):
+            continue
+        chosen.append((at, level))
+
+    strongest = max((level for _, level in chosen), default=None)
+    peaks: List[Dict[str, Any]] = []
+    for at, level in chosen:
+        delta = round(level - baseline, 2)
+        if level == strongest or delta >= 12.0:
+            kind = "climax_peak"
+        elif delta >= 6.0:
+            kind = "emphasis_spike"
+        else:
+            kind = "loud_moment"
+        peaks.append({"t": round(at, 2), "db_delta": delta, "kind": kind})
+    peaks.sort(key=lambda peak: peak["t"])
+    return peaks
+
+
 def publish_transcript_hook(
     output_dir: str,
     transcript: Dict[str, Any],
@@ -1045,6 +1854,8 @@ def publish_transcript_hook(
     topic_focus: Optional[str] = None,
     curation_focus: Optional[str] = None,
     language: Optional[str] = None,
+    video_path: Optional[str] = None,
+    video_meta: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Save transcript metadata for local AI agent or Colab HTTPS bridge inspection."""
     os.makedirs(output_dir, exist_ok=True)
@@ -1086,13 +1897,68 @@ def publish_transcript_hook(
     else:
         language = str(language).strip()
 
+    # Whisper already knows the real language; the env value is only a fallback.
+    transcript_language = ""
+    if isinstance(transcript, dict):
+        raw_language = transcript.get("language")
+        if isinstance(raw_language, str) and raw_language.strip():
+            transcript_language = raw_language.strip()
+    detected_language = transcript_language or language
+
+    raw_segments = transcript.get("segments") if isinstance(transcript, dict) else None
+    if not isinstance(raw_segments, list):
+        raw_segments = []
+    clean_segments = [seg for seg in raw_segments if isinstance(seg, dict)]
+    speaker_labels = _assign_speaker_labels(clean_segments)
+    include_words = str(os.environ.get("AGENT_HOOK_INCLUDE_WORDS", "1")).strip().lower() not in (
+        "0", "false", "no",
+    )
+
     summary_segments = []
-    for seg in transcript.get("segments", []):
-        summary_segments.append({
-            "start": round(seg.get("start", 0.0), 2),
-            "end": round(seg.get("end", 0.0), 2),
+    for index, seg in enumerate(clean_segments):
+        start = _first_float(seg, ("start",))
+        end = _first_float(seg, ("end",))
+        entry = {
+            "start": round(start if start is not None else 0.0, 2),
+            "end": round(end if end is not None else 0.0, 2),
             "text": (seg.get("text") or "").strip(),
-        })
+            "speaker": speaker_labels[index] if index < len(speaker_labels) else "SPEAKER_0",
+        }
+        if include_words and seg.get("words"):
+            compact = _compact_words(seg.get("words"))
+            if compact:
+                entry["w"] = compact
+        summary_segments.append(entry)
+
+    # Everything below is additive context; a failure only costs the context.
+    try:
+        normalized_meta = _normalize_video_meta(video_meta, output_dir)
+    except Exception:
+        normalized_meta = {}
+    try:
+        keyframes = _extract_speaker_keyframes(video_path, output_dir, duration)
+    except Exception:
+        keyframes = []
+    try:
+        audio_peaks = _extract_audio_peaks(video_path)
+    except Exception:
+        audio_peaks = []
+    try:
+        hypit_blueprint = _load_hypit_blueprint(output_dir)
+    except Exception:
+        hypit_blueprint = None
+    try:
+        chapter_outline = _build_chapter_outline(clean_segments, duration, normalized_meta)
+    except Exception:
+        chapter_outline = []
+    try:
+        job_settings = _collect_job_settings()
+    except Exception:
+        job_settings = {}
+    try:
+        runtime_capabilities = _collect_runtime_capabilities()
+    except Exception:
+        runtime_capabilities = {}
 
     payload = {
         "job_id": job_id,
@@ -1110,10 +1976,32 @@ def publish_transcript_hook(
         "output_dir": os.path.abspath(output_dir),
         "override_file": os.path.abspath(os.path.join(output_dir, "agent_clips_override.json")),
         "segments": summary_segments,
+        # --- v2 context enrichment (additive, never breaks the old schema) ---
+        "detected_language": detected_language,
+        "video_meta": normalized_meta,
+        "job_settings": job_settings,
+        "runtime_capabilities": runtime_capabilities,
+        "hypit_blueprint": hypit_blueprint,
+        "speaker_keyframes": keyframes,
+        "audio_peaks": audio_peaks,
+        "chapter_outline": chapter_outline,
+        "speaker_turns": _count_speaker_turns(speaker_labels),
     }
 
-    with open(target_path, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2, ensure_ascii=False)
+    try:
+        with open(target_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+    except (TypeError, ValueError) as exc:
+        # A context value that cannot be serialized must never cost the
+        # transcript: fall back to the legacy shape instead of failing the job.
+        print(f"⚠️ [AGENT HOOK] Context enrichment not serializable ({exc}); writing the legacy payload.")
+        for key in _ENRICHMENT_KEYS:
+            payload.pop(key, None)
+        for segment in payload.get("segments", []):
+            segment.pop("w", None)
+            segment.pop("speaker", None)
+        with open(target_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
 
     pointer = {
         "job_id": job_id,
@@ -1124,6 +2012,8 @@ def publish_transcript_hook(
         "topic_focus": topic_focus,
         "curation_focus": curation_focus,
         "language": language,
+        "detected_language": detected_language,
+        "speaker_keyframes": keyframes,
         "output_dir": os.path.abspath(output_dir),
         "transcript_file": os.path.abspath(target_path),
         "override_file": os.path.abspath(os.path.join(output_dir, "agent_clips_override.json")),
@@ -1136,7 +2026,25 @@ def publish_transcript_hook(
         print(f"⚠️ [AGENT HOOK] Could not write pointer: {e}")
 
     print(f"📡 [AGENT HOOK] Transcript ready for Agent review! Saved to: {target_path}", flush=True)
+    if keyframes or audio_peaks or hypit_blueprint or chapter_outline:
+        print(
+            "🧭 [AGENT HOOK] Context: "
+            f"lang={detected_language} keyframes={len(keyframes)} "
+            f"audio_peaks={len(audio_peaks)} chapters={len(chapter_outline)} "
+            f"hypit={'yes' if hypit_blueprint else 'no'}",
+            flush=True,
+        )
     return target_path
+
+
+def write_transcript_ready(*args: Any, **kwargs: Any) -> str:
+    """Plan-facing name for the transcript payload builder.
+
+    ``publish_transcript_hook`` is the historical name every caller uses; this
+    alias keeps the enrichment plan's ``write_transcript_ready(...)`` wording
+    working against the same implementation.
+    """
+    return publish_transcript_hook(*args, **kwargs)
 
 
 def claim_agent_review(

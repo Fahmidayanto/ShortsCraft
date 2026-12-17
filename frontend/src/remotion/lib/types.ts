@@ -44,6 +44,7 @@ export interface DynamicCaptionWord {
   shadowColor?: string;
   font?: string;
   styleVariant?: string;
+  lineIndex?: number;
 }
 
 export interface DynamicCaptionPlan {
@@ -55,7 +56,9 @@ export interface DynamicCaptionPlan {
   background: string;
   backgroundOpacity: number;
   styleMode?: string;
-  phrases: { startMs: number; endMs: number; variant: string; captionSide?: string | null; words: DynamicCaptionWord[] }[];
+  highlightColor?: string;
+  fontColor?: string;
+  phrases: { startMs: number; endMs: number; variant: string; captionSide?: string | null; lineIndex?: number; verticalSlot?: string; words: DynamicCaptionWord[] }[];
 }
 
 export interface SubtitleConfig {
@@ -143,6 +146,8 @@ export const dynamicCaptionPlanSchema = z.object({
   background: z.string(),
   backgroundOpacity: z.number().min(0).max(1),
   styleMode: z.string().optional(),
+  highlightColor: z.string().optional(),
+  fontColor: z.string().optional(),
   phrases: z.array(z.object({
     startMs: z.number().min(0),
     endMs: z.number().positive(),

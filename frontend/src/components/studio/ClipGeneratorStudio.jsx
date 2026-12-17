@@ -44,6 +44,7 @@ import HypitCloneModal from './HypitCloneModal';
 import {
   normalizeBaseLayout,
   resolveEffectiveLayout,
+  isSidePunchSupported,
 } from '../../lib/clip-generator-settings';
 
 const OUTPUT_FORMAT_OPTIONS = [
@@ -210,7 +211,6 @@ export default function ClipGeneratorStudio({
   const [thumbnailLoading, setThumbnailLoading] = useState(false);
   const [isHypitOpen, setIsHypitOpen] = useState(false);
   const [activeHypitBlueprint, setActiveHypitBlueprint] = useState(() => savedDraft?.activeHypitBlueprint || null);
-  const isKineticOn = captionPreset === 'kinetic' || captionPreset === 'multi_style';
 
   // Live karaoke preview ticker for subtitle presets (synchronized with dynamic caption rhythm)
   const [previewTick, setPreviewTick] = useState(0);
@@ -850,7 +850,7 @@ export default function ClipGeneratorStudio({
                     onClick={() => {
                       const next = !isSidePunchOn;
                       setIsSidePunchOn(next);
-                      if (next && captionPreset !== 'kinetic' && captionPreset !== 'multi_style') {
+                      if (next && !isSidePunchSupported(captionPreset)) {
                         setCaptionPreset('kinetic');
                       }
                     }}
@@ -1105,13 +1105,13 @@ export default function ClipGeneratorStudio({
                 },
                 {
                   id: 'minimalist',
-                  title: 'Nordic Minimalist',
-                  category: 'Clean & Modern'
+                  title: 'Kinetic Pop',
+                  category: 'Nordic Kinetic'
                 },
                 {
                   id: 'impact',
-                  title: 'Glow Cyan Wave',
-                  category: 'Futuristic'
+                  title: 'Split Contrast',
+                  category: 'Editorial Futuristic'
                 },
                 {
                   id: 'cinematic_split',
@@ -1303,22 +1303,22 @@ export default function ClipGeneratorStudio({
                         )}
 
                         {opt.id === 'minimalist' && (
-                          ['Start', 'With', '20', 'Minutes', 'Daily'].map((w, idx) => {
+                          ['START', 'WITH', '20', 'MINUTES', 'DAILY'].map((w, idx) => {
                             const isActive = idx === curWordIdx;
-                            if (isActive) {
-                              return (
-                                <span
-                                  key={idx}
-                                  className="ass-stroke-slate-2 text-white font-bold border-b border-[#38BDF8] pb-0.5 text-xs sm:text-[13px] tracking-wide inline-block"
-                                >
-                                  {w}
-                                </span>
-                              );
-                            }
+                            const isNumber = /\d/.test(w);
                             return (
                               <span
                                 key={idx}
-                                className="ass-stroke-slate-2 text-white/50 text-xs sm:text-[13px] tracking-wide inline-block"
+                                className={`inline-block font-bold uppercase text-[11px] sm:text-xs tracking-wide transition-transform ${
+                                  isActive ? 'scale-110' : ''
+                                }`}
+                                style={{
+                                  fontFamily: "'Space Grotesk', system-ui, sans-serif",
+                                  color: isActive ? (isNumber ? '#FACC15' : '#38BDF8') : '#FFFFFF',
+                                  opacity: isActive ? 1 : 0.55,
+                                  transform: isActive ? 'translateY(-3px) scale(1.16)' : 'scale(0.94)',
+                                  textShadow: '0 1px 4px rgba(0,0,0,0.75)',
+                                }}
                               >
                                 {w}
                               </span>
@@ -1327,22 +1327,25 @@ export default function ClipGeneratorStudio({
                         )}
 
                         {opt.id === 'impact' && (
-                          ['START', 'WITH', '20', 'MINUTES', 'DAILY'].map((w, idx) => {
+                          ['Grow', 'your', 'audience', 'daily'].map((w, idx) => {
                             const isActive = idx === curWordIdx;
-                            if (isActive) {
-                              return (
-                                <span
-                                  key={idx}
-                                  className="ass-stroke-cyan-5 font-impact text-[#06B6D4] text-xs sm:text-[13px] tracking-wider scale-110 inline-block"
-                                >
-                                  {w}
-                                </span>
-                              );
-                            }
+                            const isAccent = idx === 2;
                             return (
                               <span
                                 key={idx}
-                                className="ass-stroke-cyan-5 font-impact text-[#E0F2FE]/70 text-xs sm:text-[13px] tracking-wider inline-block"
+                                className={`inline-block text-[12px] sm:text-[13px] ${
+                                  isAccent ? 'italic' : 'font-bold'
+                                } ${isActive ? '-translate-y-0.5' : ''}`}
+                                style={{
+                                  fontFamily: isAccent
+                                    ? "'Instrument Serif', Georgia, serif"
+                                    : "'Space Grotesk', system-ui, sans-serif",
+                                  fontSize: isAccent ? 17 : 12,
+                                  color: isAccent ? '#38BDF8' : '#FFFFFF',
+                                  opacity: isActive ? 1 : 0.45,
+                                  textShadow: '0 2px 5px rgba(0,0,0,0.65)',
+                                  transform: isActive ? 'scale(1.06)' : 'none',
+                                }}
                               >
                                 {w}
                               </span>
@@ -1656,11 +1659,11 @@ export default function ClipGeneratorStudio({
                     <div className="mt-2.5 px-1 flex items-center justify-between w-full">
                       <div className="truncate">
                         <span className={`text-xs font-bold block truncate transition-colors ${
-                          isSelected ? 'text-[#0284c7]' : 'text-slate-800 dark:text-slate-200'
+                          isSelected ? 'text-[#0284c7]' : 'text-[#0f172a]'
                         }`}>
                           {opt.title}
                         </span>
-                        <span className="text-[10px] text-[#64748b] block truncate font-medium">
+                        <span className="text-[10px] text-[#475569] block truncate font-medium">
                           {opt.category}
                         </span>
                       </div>

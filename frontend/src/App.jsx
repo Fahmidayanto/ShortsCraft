@@ -222,13 +222,13 @@ function App() {
   // the ephemeral local /videos/ files have been cleaned up (e.g. after a reload).
   const [durableClips, setDurableClips] = useState({});
   const [activeJobsState, setActiveJobsState] = useState({ jobs: [], running: 0, queued: 0 });
+  const [topbarMenu, setTopbarMenu] = useState(null);
   const uploadAbortRef = useRef(null);
   const activeUploadIdRef = useRef(null);
 
   const userName = user?.name || (user?.email ? user.email.split('@')[0] : (localStorage.getItem('os_user_name') || 'Creator'));
   const workspaceName = localStorage.getItem('os_workspace_name') || (user?.email ? `${userName}'s Studio` : 'Personal Studio');
   const workspaceInitials = workspaceName.split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'PS';
-  const userInitial = userName.charAt(0).toUpperCase() || 'C';
 
   const [apiKey, setApiKey] = useState(localStorage.getItem('gemini_key') || '');
   const [llmProvider, setLlmProvider] = useState(() => localStorage.getItem('llm_provider') || 'gemini');
@@ -2024,30 +2024,35 @@ function App() {
                 </CustomSelect>
               </div>
             )}
-            {/* Active Operations Pill + Dropdown */}
-            <ActiveJobsMenu
-              jobs={activeJobsState.jobs}
-              runningCount={activeJobsState.running}
-              queuedCount={activeJobsState.queued}
-              currentJobId={activeTab === 'clip' && clipSubView === 'studio' ? jobId : null}
-              onOpenJob={handleOpenActiveJob}
-              onCancelJob={handleCancelActiveJob}
-            />
+            {/* Topbar utility cluster: one popover open at a time */}
+            <div className="flex items-center gap-2" role="group" aria-label="Studio utilities">
+              <ActiveJobsMenu
+                jobs={activeJobsState.jobs}
+                runningCount={activeJobsState.running}
+                queuedCount={activeJobsState.queued}
+                currentJobId={activeTab === 'clip' && clipSubView === 'studio' ? jobId : null}
+                onOpenJob={handleOpenActiveJob}
+                onCancelJob={handleCancelActiveJob}
+                isOpen={topbarMenu === 'jobs'}
+                onOpenChange={(open) => setTopbarMenu(open ? 'jobs' : null)}
+              />
 
-            {/* Notification Menu Popover */}
-            <NotificationMenu onNavigateTab={(tab) => setActiveTab(tab)} />
+              <NotificationMenu
+                onNavigateTab={(tab) => setActiveTab(tab)}
+                isOpen={topbarMenu === 'notifications'}
+                onOpenChange={(open) => setTopbarMenu(open ? 'notifications' : null)}
+              />
 
-            {/* Profile badge */}
-            {isSignedIn ? (
-              <ProfileMenu />
-            ) : (
-              <div className="flex items-center gap-2 pl-1">
-                <span className="w-7 h-7 rounded-full bg-[#0284c7]/15 text-[#0284c7] font-mono font-bold text-xs flex items-center justify-center">
-                  {userInitial}
-                </span>
-                <span className="text-xs font-semibold text-[#020617] hidden sm:inline">{userName}</span>
-              </div>
-            )}
+              <span className="topbar-divider hidden sm:block" aria-hidden="true" />
+
+              <ProfileMenu
+                onNavigateTab={(tab) => goToTab(tab)}
+                onSignIn={() => setShowLogin(true)}
+                authEnabled={authEnabled}
+                isOpen={topbarMenu === 'account'}
+                onOpenChange={(open) => setTopbarMenu(open ? 'account' : null)}
+              />
+            </div>
 
             {userProfiles.length > 0 && (
               <UserProfileSelector

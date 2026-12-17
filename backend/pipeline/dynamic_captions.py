@@ -2195,7 +2195,10 @@ def _cutaway_covers_range(cues, start_sec, end_sec):
         return False
     cutaways = [
         c for c in cues
-        if isinstance(c, dict) and str(c.get("mode") or "cutaway") == "cutaway"
+        if isinstance(c, dict) and (
+            str(c.get("mode") or "cutaway") == "cutaway"
+            or (str(c.get("mode") or "") == "behind_head" and c.get("hide_bottom_caption"))
+        )
     ]
     if not cutaways:
         return False
@@ -3091,3 +3094,463 @@ def write_dynamic_ass(plan, output_path):
     with open(output_path, "w", encoding="utf-8-sig") as handle:
         handle.write(header + "\n".join(events) + "\n")
     return True
+
+
+_EMPHASIS_STOPWORDS = {
+    "dan", "yang", "di", "ke", "dari", "ini", "itu", "the", "and", "of", "to", "in",
+    "a", "an", "for", "on", "with", "is", "are", "was", "were", "be", "as", "it",
+}
+
+
+def _pick_emphasis_index(words):
+    texts = [str(w.get("text") or "").strip() for w in words]
+    for idx, text in enumerate(texts):
+        if any(ch.isdigit() for ch in text):
+            return idx
+    best_idx, best_len = 0, -1
+    for idx, text in enumerate(texts):
+        clean = "".join(ch for ch in text.lower() if ch.isalnum())
+        if not clean or clean in _EMPHASIS_STOPWORDS:
+            continue
+        if len(clean) > best_len:
+            best_len = len(clean)
+            best_idx = idx
+    return best_idx
+
+
+def _side_direction_for_phrase(phrase, side_punch_ranges):
+    midpoint = (phrase["start"] + phrase["end"]) / 2.0
+    for zone in side_punch_ranges or []:
+        try:
+            if isinstance(zone, dict):
+                a = float(zone.get("start", 0))
+                b = float(zone.get("end", 0))
+                direction = str(zone.get("layout") or zone.get("caption_side") or "").lower()
+            elif len(zone) >= 2:
+                a, b = float(zone[0]), float(zone[1])
+                direction = str(zone[2]).lower() if len(zone) > 2 else ""
+            else:
+                continue
+            if a <= midpoint <= b:
+                if "left" in direction:
+                    return "left"
+                if "right" in direction or "side_punch" in direction:
+                    return "right"
+        except (ValueError, TypeError, IndexError):
+            continue
+    return None
+
+
+def _build_sync_word_plan(
+    transcript, clip_start, clip_end, *, effect, width=1080, height=1920,
+    alignment="bottom", fontsize=52, font_name="Space Grotesk",
+    font_color="#FFFFFF", highlight_color="#38BDF8", border_color="#000000",
+    border_width=2, uppercase=False, bg_color="#000000", bg_opacity=0.0,
+    split_ranges=None, side_punch_ranges=None, motion_cues=None, video_path=None, **kwargs,
+):
+    width, height = max(1, int(width)), max(1, int(height))
+    unit = min(width / 1080.0, height / 1920.0)
+    is_split = effect == "split_contrast"
+    max_words = 4 if is_split else 3
+    max_span = 1.8 if is_split else 1.4
+    base_fs = _clamp_number(fontsize, 20, 120, 52 if is_split else 50) * unit
+
+    plan = {
+        "width": width,
+        "height": height,
+        "fontFamily": _sanitize_font_name(font_name),
+        "borderColor": border_color,
+        "borderWidth": _clamp_number(border_width, 0, 12, 2) * unit,
+        "background": bg_color,
+        "backgroundOpacity": _clamp_number(bg_opacity, 0, 1, 0),
+        "styleMode": effect,
+        "fontColor": font_color,
+        "highlightColor": highlight_color,
+        "phrases": [],
+    }
+
+    grouped = []
+    for p in build_story_plan(transcript, clip_start, clip_end, split_ranges):
+        src = p.get("words", [])
+        if not src:
+            continue
+        if _cutaway_covers_range(motion_cues, p.get("start", 0), p.get("end", 0)):
+            continue
+        current = []
+        for word in src:
+            if current and (
+                len(current) >= max_words
+                or (word.get("end", 0) - current[0].get("start", 0)) > max_span
+            ):
+                grouped.append({
+                    "words": current,
+                    "start": current[0]["start"],
+                    "end": current[-1]["end"],
+                    "layout": p.get("layout", "standard"),
+                })
+                current = []
+            current.append(word)
+        if current:
+            grouped.append({
+                "words": current,
+                "start": current[0]["start"],
+                "end": current[-1]["end"],
+                "layout": p.get("layout", "standard"),
+            })
+
+    align_key = str(alignment or "bottom").lower()
+    base_y_ratio = 0.24 if align_key == "top" else (0.48 if align_key == "middle" else 0.76)
+    gap = 14.0 * unit
+    line_gap = base_fs * 0.26
+    head_margin = 75.0 * (width / 1080.0)
+
+    cap = None
+    if video_path and os.path.exists(video_path):
+        try:
+            import cv2
+            cap = cv2.VideoCapture(video_path)
+        except Exception:
+            cap = None
+
+    try:
+        side_phrase_count = 0
+        for phrase in grouped:
+            source = phrase["words"]
+            n_words = len(source)
+            if n_words == 0:
+                continue
+            seam = phrase.get("layout") == "seam"
+            cue_conflict = _cue_covers_range(motion_cues, phrase["start"], phrase["end"])
+            side = None if (seam or cue_conflict) else _side_direction_for_phrase(phrase, side_punch_ranges)
+            vertical_slot = "bottom"
+            dyn_cx = None
+            dyn_cy = None
+            dyn_limit = None
+
+            if not seam:
+                if side:
+                    vertical_slot = "head" if (side_phrase_count % 2 == 0) else "shoulder"
+                    side_phrase_count += 1
+                mid_sec = (phrase["start"] + phrase["end"]) / 2.0
+                dyn_res = _evaluate_body_collision(
+                    cap, mid_sec, width, height, side, alignment, False,
+                    phrase_end=phrase["end"], vertical_slot=vertical_slot,
+                )
+                if len(dyn_res) == 4:
+                    dyn_side, dyn_cx, dyn_cy, dyn_limit = dyn_res
+                else:
+                    dyn_side, dyn_cx, dyn_cy = dyn_res
+                if dyn_cx is not None and dyn_cy is not None:
+                    side = dyn_side
+                    if side is None:
+                        vertical_slot = "bottom"
+
+            if cue_conflict:
+                side = None
+                vertical_slot = "bottom"
+                dyn_cx = width * 0.50
+
+            emphasis_idx = _pick_emphasis_index(source)
+            text_list = [
+                str(w.get("text") or "").upper() if uppercase else str(w.get("text") or "")
+                for w in source
+            ]
+            sizes = [base_fs] * n_words
+            widths_est = [_glyph_width(t, font_name, base_fs) for t in text_list]
+
+            if side and n_words > 2:
+                rows = [list(range(0, 2)), list(range(2, n_words))]
+            elif side:
+                rows = [[i] for i in range(n_words)]
+            else:
+                est_total = sum(widths_est) + gap * max(0, n_words - 1)
+                if not seam and est_total > width * 0.80 and n_words >= 3:
+                    split_at = 2 if n_words == 4 else (n_words + 1) // 2
+                    rows = [list(range(0, split_at)), list(range(split_at, n_words))]
+                else:
+                    rows = [list(range(n_words))]
+
+            row_limit = width * (0.38 if side else 0.80)
+            if side and dyn_limit is not None:
+                row_limit = min(row_limit, dyn_limit)
+
+            row_data = []
+            row_heights = []
+            for row in rows:
+                row_widths = [widths_est[i] for i in row]
+                row_total = sum(row_widths) + gap * max(0, len(row) - 1)
+                fit = min(1.0, row_limit / max(1.0, row_total))
+                scaled = [w * fit for w in row_widths]
+                act_gap = gap * fit
+                total_w = sum(scaled) + act_gap * max(0, len(row) - 1)
+                row_h = max((sizes[i] * fit for i in row), default=base_fs)
+                row_data.append({"row": row, "fit": fit, "widths": scaled, "gap": act_gap, "total": total_w, "height": row_h})
+                row_heights.append(row_h)
+
+            block_h = sum(row_heights) + line_gap * max(0, len(rows) - 1)
+            max_row_w = max((rd["total"] for rd in row_data), default=0.0)
+            half_w = max_row_w / 2.0
+
+            if seam:
+                center_x = width / 2.0
+                center_y = height * 0.50
+            else:
+                if dyn_cx is not None:
+                    center_x = dyn_cx
+                elif side == "left":
+                    center_x = min(width * 0.28, width * 0.5 - head_margin - half_w)
+                elif side == "right":
+                    center_x = max(width * 0.72, width * 0.5 + head_margin + half_w)
+                else:
+                    center_x = width / 2.0
+                center_x = max(half_w + 24.0, min(width - half_w - 24.0, center_x))
+
+                if cue_conflict:
+                    fallback_y = dyn_cy if dyn_cy is not None else height * base_y_ratio
+                    center_y = _caption_band_center(fallback_y, block_h, height)
+                else:
+                    if dyn_cy is not None:
+                        center_y = dyn_cy
+                    elif side:
+                        center_y = height * (0.32 if vertical_slot == "head" else 0.52)
+                    else:
+                        center_y = height * base_y_ratio
+                    top_limit = height * 0.22 + block_h / 2.0
+                    bottom_limit = height * 0.82 - block_h / 2.0
+                    if top_limit <= bottom_limit:
+                        center_y = max(top_limit, min(bottom_limit, center_y))
+
+            words = []
+            cursor_y = center_y - block_h / 2.0
+            phrase_end_ms = round(phrase["end"] * 1000)
+            for row_idx, rd in enumerate(row_data):
+                row = rd["row"]
+                widths = rd["widths"]
+                fit = rd["fit"]
+                act_gap = rd["gap"]
+                cy = cursor_y + rd["height"] / 2.0
+                cursor_y += rd["height"] + line_gap
+                left = center_x - rd["total"] / 2.0
+                cursor_x = left
+                for col_idx, i in enumerate(row):
+                    word_w = widths[col_idx]
+                    word = source[i]
+                    is_emphasis = i == emphasis_idx
+                    w_font = "Instrument Serif" if (is_split and is_emphasis) else font_name
+                    words.append({
+                        "text": text_list[i],
+                        "startMs": round(word["start"] * 1000),
+                        "endMs": phrase_end_ms,
+                        "x": round(cursor_x + word_w / 2.0, 3),
+                        "y": round(cy, 3),
+                        "width": round(word_w, 3),
+                        "fontSize": round(sizes[i] * fit, 2),
+                        "color": highlight_color if is_emphasis else font_color,
+                        "font": w_font,
+                        "styleVariant": "script" if (is_split and is_emphasis) else ("pop" if not is_split else "regular"),
+                        "lineIndex": row_idx,
+                        "rotation": 0,
+                        "decoration": "none",
+                        "emphasis": is_emphasis,
+                    })
+                    cursor_x += word_w + act_gap
+
+            plan["phrases"].append({
+                "startMs": round(phrase["start"] * 1000),
+                "endMs": phrase_end_ms,
+                "variant": "seam" if seam else effect,
+                "captionSide": side,
+                "verticalSlot": vertical_slot,
+                "lineIndex": 0,
+                "words": words,
+            })
+    finally:
+        if cap is not None:
+            try:
+                cap.release()
+            except Exception:
+                pass
+    return _enforce_no_caption_collision(plan)
+
+
+def build_split_contrast_plan(transcript, clip_start, clip_end, **kwargs):
+    return _build_sync_word_plan(transcript, clip_start, clip_end, effect="split_contrast", **kwargs)
+
+
+def build_kinetic_pop_plan(transcript, clip_start, clip_end, **kwargs):
+    return _build_sync_word_plan(transcript, clip_start, clip_end, effect="kinetic_pop", **kwargs)
+
+
+def render_split_contrast(plan, video_path, output_path, timeout=1800, hook_config=None, motion_cues=None):
+    return render_multi_style(
+        video_path, plan, output_path, timeout=timeout, hook_config=hook_config, motion_cues=motion_cues
+    )
+
+
+def render_kinetic_pop(plan, video_path, output_path, timeout=1800, hook_config=None, motion_cues=None):
+    return render_multi_style(
+        video_path, plan, output_path, timeout=timeout, hook_config=hook_config, motion_cues=motion_cues
+    )
+
+
+def solve_spatial_overlay(face_box=None, head_box=None, behind_head=None, width=1080, height=1920,
+                          subtitle_top=None, face_center_x=None):
+    """Face-aware spatial overlay anchor with zero-overlap against behind-head and subtitles."""
+    width = float(width or 1080)
+    height = float(height or 1920)
+    if subtitle_top is None:
+        subtitle_top = height * 0.74
+    if face_box:
+        try:
+            fx, fy, fw, fh = [float(v) for v in face_box[:4]]
+        except (TypeError, ValueError):
+            fx = fy = fw = fh = 0.0
+        if face_center_x is None:
+            face_center_x = (fx + fw / 2.0) / width
+        face_left = fx
+        face_right = fx + fw
+    else:
+        face_left = face_right = None
+        if face_center_x is None:
+            face_center_x = 0.5
+    side = "right" if float(face_center_x) <= 0.5 else "left"
+    margin_edge = 32.0
+    margin_face = 24.0
+    pocket_w = width * 0.34
+    if face_box:
+        if side == "right":
+            available = width - margin_edge - (face_right + margin_face)
+        else:
+            available = (face_left - margin_face) - margin_edge
+        pocket_w = min(pocket_w, available)
+    if pocket_w < width * 0.18:
+        pocket_w = width * 0.18
+    x = margin_edge if side == "left" else width - margin_edge - pocket_w
+    if behind_head:
+        try:
+            bh_bottom = float(behind_head.get("bottom") or behind_head.get("y", 0) + behind_head.get("height", 0))
+        except (TypeError, ValueError, AttributeError):
+            bh_bottom = 0.0
+        top = max(bh_bottom + 40.0, height * 0.50)
+    else:
+        top = height * 0.26
+    available_h = (subtitle_top - 48.0) - top
+    if available_h <= 0:
+        return None
+    h = min(height * 0.30, available_h)
+    bottom = top + h
+    if bottom > subtitle_top - 48.0:
+        h = max(0.0, subtitle_top - 48.0 - top)
+        bottom = top + h
+    if h < height * 0.08:
+        return None
+    anchor_zone = ("right" if side == "right" else "left") + (
+        "_chest" if behind_head else ("_shoulder" if top < height * 0.48 else "_chest")
+    )
+    return {
+        "side": side,
+        "x": round(x, 2),
+        "y": round(top, 2),
+        "width": round(pocket_w, 2),
+        "height": round(h, 2),
+        "top": round(top, 2),
+        "bottom": round(bottom, 2),
+        "zone": anchor_zone,
+    }
+
+
+def compute_speaker_safe_pockets(video_path, windows, width=1080, height=1920):
+    """Return per-window face/head boxes, visible speaker flag, and spatial overlay anchor.
+
+    Fail-open: when video/frames cannot be inspected, default to a centered visible
+    speaker so rendering is never blocked.
+    """
+    results = {}
+    cap = None
+    try:
+        import cv2
+        if video_path and os.path.isfile(video_path):
+            cap = cv2.VideoCapture(video_path)
+    except Exception:
+        cap = None
+    try:
+        for item in windows or []:
+            if isinstance(item, dict):
+                cue_id = str(item.get("id") or item.get("cue_id") or f"window_{len(results)}")
+                start = float(item.get("start") or item.get("start_offset") or 0.0)
+                end = float(item.get("end") or (start + float(item.get("duration") or 3.0)))
+            else:
+                cue_id = str(item[0])
+                start = float(item[1])
+                end = float(item[2])
+            mid = max(0.0, (start + end) / 2.0)
+            face_box = None
+            body_box = None
+            frame_w, frame_h = width, height
+            if cap is not None:
+                try:
+                    import cv2
+                    cap.set(cv2.CAP_PROP_POS_MSEC, mid * 1000.0)
+                    ok, frame = cap.read()
+                    if ok and frame is not None:
+                        frame_h, frame_w = frame.shape[:2]
+                        try:
+                            import main as _m
+                            faces = _m.detect_face_candidates(frame)
+                            if faces:
+                                best = max(faces, key=lambda f: f.get("score", 0))
+                                bx, by, bw, bh = best["box"]
+                                sx, sy = width / float(frame_w), height / float(frame_h)
+                                face_box = [bx * sx, by * sy, bw * sx, bh * sy]
+                        except Exception:
+                            face_box = None
+                        try:
+                            import main as _m
+                            bb = _m.detect_full_person_yolo(frame)
+                            if bb:
+                                sx, sy = width / float(frame_w), height / float(frame_h)
+                                body_box = [bb[0] * sx, bb[1] * sy, bb[2] * sx, bb[3] * sy]
+                        except Exception:
+                            body_box = None
+                except Exception:
+                    pass
+            speaker_visible = bool(face_box or body_box) or cap is None
+            if face_box:
+                fx, fy, fw, fh = face_box
+                head_box = {
+                    "top": round(max(0.0, fy - fh * 0.35), 2),
+                    "bottom": round(fy + fh * 1.15, 2),
+                    "center_x": round(fx + fw / 2.0, 2),
+                    "y": round(max(0.0, fy - fh * 0.35), 2),
+                    "height": round(fh * 1.5, 2),
+                }
+                face_center_x = (fx + fw / 2.0) / width
+            else:
+                head_box = {
+                    "top": round(height * 0.22, 2),
+                    "bottom": round(height * 0.44, 2),
+                    "center_x": round(width * 0.5, 2),
+                    "y": round(height * 0.22, 2),
+                    "height": round(height * 0.22, 2),
+                }
+                face_center_x = 0.5
+            spatial = solve_spatial_overlay(
+                face_box=face_box, head_box=head_box, behind_head=None,
+                width=width, height=height, face_center_x=face_center_x,
+            )
+            results[cue_id] = {
+                "face_box": face_box,
+                "head_box": head_box,
+                "body_box": body_box,
+                "face_center_x": round(face_center_x, 4),
+                "free_side": "right" if face_center_x <= 0.5 else "left",
+                "speaker_visible": speaker_visible,
+                "spatial": spatial,
+            }
+    finally:
+        try:
+            if cap is not None:
+                cap.release()
+        except Exception:
+            pass
+    return results

@@ -89,6 +89,8 @@ async def preview_dynamic_subtitles(
         "slime_drip": dynamic_captions.build_slime_drip_plan,
         "beveled_cutout": dynamic_captions.build_beveled_cutout_plan,
         "cinematic_split": dynamic_captions.build_cinematic_plan,
+        "split_contrast": dynamic_captions.build_split_contrast_plan,
+        "kinetic_pop": dynamic_captions.build_kinetic_pop_plan,
     }
     builder = plan_builders.get(req_effect)
     if builder:
@@ -216,7 +218,7 @@ async def add_subtitles(
         bg_color=req.bg_color, bg_opacity=req.bg_opacity,
         effect=req.effect, base_opacity=req.base_opacity, uppercase=req.uppercase,
     )
-    if is_karaoke and req.effect in ("dynamic", "multi_style", "beveled_cutout", "slime_drip", "neon_scribble"):
+    if is_karaoke and req.effect in ("dynamic", "multi_style", "beveled_cutout", "slime_drip", "neon_scribble", "split_contrast", "kinetic_pop"):
         from pipeline.dynamic_captions import video_canvas
         width, height = await asyncio.to_thread(video_canvas, input_path)
         karaoke_opts.update(canvas_width=width, canvas_height=height)
@@ -242,7 +244,7 @@ async def add_subtitles(
             loop = asyncio.get_event_loop()
             success = await loop.run_in_executor(None, run_transcribe_srt)
         elif is_karaoke:
-            remotion_out = output_path if req.effect in ("multi_style", "cinematic_split", "beveled_cutout", "slime_drip", "neon_scribble") else None
+            remotion_out = output_path if req.effect in ("multi_style", "cinematic_split", "beveled_cutout", "slime_drip", "neon_scribble", "split_contrast", "kinetic_pop") else None
             clip_hook = clip_data.get('auto_hook') or clip_data.get('hook')
             is_already_hooked = filename.startswith("hooked_")
             hook_to_pass = None if is_already_hooked else clip_hook

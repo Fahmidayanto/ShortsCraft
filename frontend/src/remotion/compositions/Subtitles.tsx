@@ -12,6 +12,8 @@ import { groupCaptionsIntoBlocks, getActiveWordIndex } from "../lib/captions";
 import { getFontStack } from "../lib/fonts";
 import { DynamicSubtitles } from "./DynamicSubtitles";
 import { BeveledCutoutSubtitles } from "./BeveledCutoutSubtitles";
+import { SplitContrastSubtitles } from "./SplitContrastSubtitles";
+import { KineticPopSubtitles } from "./KineticPopSubtitles";
 
 interface SubtitlesProps {
   config: SubtitleConfig;
@@ -28,6 +30,12 @@ export const Subtitles: React.FC<SubtitlesProps> = ({ config }) => {
   if (config.dynamicPlan) {
     if (config.dynamicPlan.styleMode === "beveled_cutout") {
       return <BeveledCutoutSubtitles plan={config.dynamicPlan} />;
+    }
+    if (config.dynamicPlan.styleMode === "split_contrast") {
+      return <SplitContrastSubtitles plan={config.dynamicPlan} />;
+    }
+    if (config.dynamicPlan.styleMode === "kinetic_pop") {
+      return <KineticPopSubtitles plan={config.dynamicPlan} />;
     }
     return <DynamicSubtitles plan={config.dynamicPlan} />;
   }

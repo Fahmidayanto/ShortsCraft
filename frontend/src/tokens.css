@@ -64,4 +64,63 @@
   --radius-input: 8px;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --dur-short: 200ms;
+
+  /* Active Operations component tokens */
+  --ops-surface: var(--color-paper-2);
+  --ops-surface-subtle: var(--color-paper);
+  --ops-surface-active: #f0f9ff;
+  --ops-border: rgba(15, 23, 42, 0.09);
+  --ops-divider: rgba(15, 23, 42, 0.06);
+  --ops-ink-primary: var(--color-ink);
+  --ops-ink-secondary: #475569;
+  --ops-ink-muted: var(--color-muted);
+  --ops-action-bg: var(--color-accent-2);
+  --ops-action-hover: #075985;
+  --ops-action-ink: #ffffff;
+  --ops-status-run-fg: #0369a1;
+  --ops-status-run-bg: #e0f2fe;
+  --ops-status-queue-fg: #92400e;
+  --ops-status-queue-bg: #fef3c7;
+  --ops-status-danger-fg: #b91c1c;
+  --ops-status-danger-bg: #fef2f2;
+  --ops-status-danger-border: #fecaca;
+  --ops-status-ok-fg: #047857;
+  --ops-status-ok-bg: #ecfdf5;
+  --ops-radius-shell: 12px;
+  --ops-radius-control: 8px;
+  --ops-radius-badge: 6px;
+  --ops-shadow: 0 12px 32px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --ops-transition: 160ms cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Topbar Utility Cluster Tokens (Nordic Glacier) */
+  --topbar-control-h: 36px;
+  --topbar-control-h-touch: 44px;
+  --topbar-control-radius: 10px;
+  --topbar-popover-radius: 12px;
+  --topbar-gap: 8px;
+  --topbar-surface: var(--color-paper-2);
+  --topbar-surface-subtle: var(--color-paper);
+  --topbar-surface-hover: #f1f5f9;
+  --topbar-border: rgba(15, 23, 42, 0.10);
+  --topbar-border-hover: rgba(3, 105, 161, 0.35);
+  --topbar-divider: rgba(15, 23, 42, 0.08);
+  --topbar-ink: var(--color-ink);
+  --topbar-ink-secondary: #475569;
+  --topbar-ink-muted: var(--color-muted);
+  --topbar-accent: var(--color-accent-2);
+  --topbar-accent-hover: #075985;
+  --topbar-accent-tint: #f0f9ff;
+  --topbar-accent-border: #bae6fd;
+  --topbar-accent-pill: #e0f2fe;
+  --topbar-warn-fg: #92400e;
+  --topbar-warn-bg: #fffbeb;
+  --topbar-warn-border: #fde68a;
+  --topbar-warn-dot: #d97706;
+  --topbar-danger-fg: #b91c1c;
+  --topbar-danger-bg: #fef2f2;
+  --topbar-danger-border: #fecaca;
+  --topbar-ok-fg: #047857;
+  --topbar-ok-bg: #ecfdf5;
+  --topbar-shadow: 0 12px 32px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --topbar-transition: 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }

@@ -7,7 +7,22 @@ import { z } from "zod";
 export const motionCueSchema = z.object({
   id: z.string().optional(),
   template: z.string(),
-  mode: z.string().optional(),
+  mode: z.enum(["cutaway", "overlay_card", "behind_head"]).optional(),
+  resolved_anchor: z
+    .object({
+      x: z.number().optional(),
+      y: z.number().optional(),
+      width: z.number().optional(),
+      height: z.number().optional(),
+      top: z.number().optional(),
+      bottom: z.number().optional(),
+      side: z.string().optional(),
+      zone: z.string().optional(),
+    })
+    .optional(),
+  spatial_anchor: z.any().optional(),
+  matte_path: z.string().optional(),
+  hide_bottom_caption: z.boolean().optional(),
   start_offset: z.number(),
   duration: z.number(),
   anchor_phrase: z.string().optional(),

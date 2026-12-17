@@ -1,13 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildBehindHeadHtml,
   buildCustomMotionHtml,
   buildMotionCueHtml,
+  cuesCanOverlap,
   diversifyMotionCues,
   entranceFromState,
   entranceToState,
   escapeHtml,
   exitToState,
+  normalizeCustomMotionCss,
+  normalizeCustomMotionHtml,
   normalizeCustomMotionJs,
   motionCueModeWarnings,
   MOTION_ENTRANCES,
@@ -19,6 +23,7 @@ import {
   punchWords,
   resolveMotionTiming,
   resolveMotionTheme,
+  sanitizeCssColor,
   sanitizeMotionCues,
   splitHighlight,
   statValueFontSizePx,
@@ -27,8 +32,13 @@ import {
 } from "./motion-templates.js";
 import { MOTION_ICON_IDS, motionIconSvg, resolveMotionIcon } from "./motion-icons.js";
 import { motionCueSchema } from "./motion-cue-schema.js";
-import { buildCueInputArgs, buildOverlayFiltergraph } from "./motion-ffmpeg.js";
-import { localRemotionBrowserCandidates, resolveMotionConcurrency } from "./motion-renderer.js";
+import { buildCueInputArgs, buildMatteInputArgs, buildOverlayFiltergraph } from "./motion-ffmpeg.js";
+import {
+  computeDomShrinkScale,
+  domQcShouldSkip,
+  localRemotionBrowserCandidates,
+  resolveMotionConcurrency,
+} from "./motion-renderer.js";
 import {
   noteNvencFailure,
   resetNvencAvailability,
@@ -61,7 +71,9 @@ test("escapeHtml neutralizes markup characters", () => {
 test("generated page exposes the deterministic OPENER contract", () => {
   const html = buildMotionCueHtml(cue(), { gsapSource: GSAP_STUB });
   assert.ok(html.includes("window.OPENER"));
-  assert.ok(html.includes("ready: true"));
+  assert.ok(html.includes("ready: false"));
+  assert.ok(html.includes("window.OPENER.ready = true"));
+  assert.ok(html.includes("onSeek: function (fn)"));
   assert.ok(html.includes("seek: function (t)"));
   assert.ok(html.includes("tl.pause(0)"));
   assert.ok(html.includes("var DURATION = 4;"));
@@ -921,6 +933,42 @@ test("the style field survives the sanitizer and the wire schema", () => {
   assert.equal(parsed.style, "origami");
 });
 
+test("Syne font references in custom html and css become Space Grotesk 700", () => {
+  const css = normalizeCustomMotionCss(
+    ".sc-title{font-family:'Syne',sans-serif;font-weight:800;letter-spacing:-.02em}" +
+    '.sc-alt{font-family:"Syne",serif;font-weight:800}' +
+    ".mono{font-family:'JetBrains Mono',monospace;font-weight:500}" +
+    ".serif{font-family:'Instrument Serif',serif;font-weight:400}"
+  );
+  assert.ok(!/\bSyne\b/i.test(css));
+  assert.ok(css.includes(".sc-title{font-family:'Space Grotesk',sans-serif;font-weight:700;"));
+  assert.ok(css.includes(".sc-alt{font-family:'Space Grotesk',serif;font-weight:700}"));
+  assert.ok(css.includes(".mono{font-family:'JetBrains Mono',monospace;font-weight:500}"));
+  assert.ok(css.includes(".serif{font-family:'Instrument Serif',serif;font-weight:400}"));
+
+  const html = normalizeCustomMotionHtml(
+    '<svg><text font-family="Syne" font-weight="800">IHSG TURUN 11% SENDIRIAN</text>' +
+    '<p style="font-family:\'Syne\';font-weight:800">Title</p>' +
+    '<span style="font-family:\'JetBrains Mono\'">11%</span></svg>'
+  );
+  assert.ok(!/\bSyne\b/i.test(html));
+  assert.ok(html.includes('font-family="Space Grotesk"'));
+  assert.ok(html.includes('font-family="Space Grotesk" font-weight="700"'));
+  assert.ok(!html.includes('font-weight="800"'));
+  assert.ok(html.includes("font-family:'Space Grotesk';font-weight:700"));
+  assert.ok(html.includes("font-family:'JetBrains Mono'"));
+
+  const built = buildCustomMotionHtml(
+    customCue({
+      html: '<div class="sc-title" font-family="Syne">IHSG TURUN 11% SENDIRIAN</div>',
+      css: ".sc-title{font-family:'Syne',sans-serif;font-weight:800}",
+    }),
+    { gsapSource: GSAP_STUB }
+  );
+  assert.ok(!/\bSyne\b/i.test(built));
+  assert.ok(built.includes("font-family:'Space Grotesk'"));
+});
+
 test("a redeclared tl in custom js is folded into the host timeline", () => {
   assert.equal(
     normalizeCustomMotionJs("const tl = gsap.timeline({paused:false});\ntl.to('.x', {x:10});"),
@@ -968,6 +1016,57 @@ test("custom js runs in an isolated guarded block before OPENER.ready", () => {
   assert.ok(script.includes("} catch (err) {"));
   assert.ok(script.includes("console.error('[custom-motion-js]'"));
   assert.ok(readyFlag > html.indexOf("throw new Error('boom');"));
+});
+
+test("three_3d is opt-in and ABI-injects the offline Three.js bundle only for 3D cues", () => {
+  const prevCustom = process.env.ALLOW_CUSTOM_MOTION_HTML;
+  const prevThree = process.env.MOTION_ENABLE_THREEJS;
+  try {
+    process.env.ALLOW_CUSTOM_MOTION_HTML = "1";
+    delete process.env.MOTION_ENABLE_THREEJS;
+    const baseCue = {
+      id: "cube_1",
+      template: "custom_html",
+      mode: "cutaway",
+      start_offset: 8,
+      duration: 4,
+      style: "three_3d",
+      data: { html: '<div class="illus-stage"><canvas id="sc-3d"></canvas></div>' },
+    };
+    assert.equal(sanitizeMotionCues([baseCue], 60).length, 0);
+
+    process.env.MOTION_ENABLE_THREEJS = "1";
+    const cues = sanitizeMotionCues([baseCue], 60);
+    assert.equal(cues.length, 1);
+    assert.equal(cues[0].style, "three_3d");
+
+    const html = buildCustomMotionHtml(cues[0], {
+      gsapSource: GSAP_STUB,
+      threeSource: "/* THREE_BUNDLE_STUB */",
+    });
+    assert.ok(html.includes("/* THREE_BUNDLE_STUB */"));
+    assert.ok(html.includes("window.SC_THREE"));
+    assert.ok(html.includes("preserveDrawingBuffer: true"));
+    assert.ok(html.includes("setSize(1080, 1920, false)"));
+    assert.ok(html.includes("onSeek: function (fn)"));
+    assert.ok(html.indexOf("window.OPENER.seek(0);") > html.indexOf("window.SC_THREE"));
+    assert.ok(html.indexOf("window.OPENER.ready = true;") > html.indexOf("window.OPENER.seek(0);"));
+
+    const html2d = buildCustomMotionHtml(
+      customCue({
+        html: '<div class="illus-stage"><svg><path d="M0 0"/></svg></div>',
+      }),
+      { gsapSource: GSAP_STUB, threeSource: "/* THREE_BUNDLE_STUB */" }
+    );
+    assert.ok(!html2d.includes("/* THREE_BUNDLE_STUB */"));
+    assert.ok(!html2d.includes("window.SC_THREE"));
+    assert.equal(html2d.includes("onSeek: function (fn)"), true);
+  } finally {
+    if (prevCustom === undefined) delete process.env.ALLOW_CUSTOM_MOTION_HTML;
+    else process.env.ALLOW_CUSTOM_MOTION_HTML = prevCustom;
+    if (prevThree === undefined) delete process.env.MOTION_ENABLE_THREEJS;
+    else process.env.MOTION_ENABLE_THREEJS = prevThree;
+  }
 });
 
 test("one clip preserves multiple illustration styles across its custom_html cues", () => {
@@ -1060,6 +1159,112 @@ test("the page carries the motion language of the cue", () => {
   assert.ok(MOTION_PERSONALITIES.includes("calm"));
 });
 
+test("OPT18: behind_head schema, mode-aware start guard and builder", () => {
+  const prevBehind = process.env.MOTION_ENABLE_BEHIND_HEAD;
+  const prevCustomAllow = process.env.ALLOW_CUSTOM_MOTION_HTML;
+  try {
+    process.env.ALLOW_CUSTOM_MOTION_HTML = "1";
+    delete process.env.MOTION_ENABLE_BEHIND_HEAD;
+    const downgraded = sanitizeMotionCues([
+      { id: "bh", template: "custom_html", mode: "behind_head", start_offset: 0.8, duration: 2, style: "ink_motion", data: { html: "<div>ok</div>" } },
+    ], 30);
+    assert.equal(downgraded.length, 1);
+    assert.equal(downgraded[0].mode, "overlay_card");
+
+    process.env.MOTION_ENABLE_BEHIND_HEAD = "1";
+    const cues = sanitizeMotionCues([
+      { id: "bh", template: "custom_html", mode: "behind_head", start_offset: 0.8, duration: 2, style: "ink_motion", data: { html: "<div>ok</div>" } },
+      { id: "sp", template: "custom_html", mode: "overlay_card", start_offset: 12, duration: 2, style: "origami", data: { html: "<div>ok</div>" }, resolved_anchor: { x: 40, y: 500, width: 300, height: 300 } },
+    ], 30);
+    assert.equal(cues[0].mode, "behind_head");
+    assert.equal(cues[0].start_offset, 0.8);
+    assert.equal(cues[1].resolved_anchor?.x, 40);
+    // cutaway is clamped to >= 3.5s
+    const cutCues = sanitizeMotionCues([
+      { id: "ct", template: "custom_html", mode: "cutaway", start_offset: 1.0, duration: 3, style: "clay_motion", data: { html: "<div>ok</div>" } },
+    ], 30);
+    assert.ok(cutCues.length === 1 && cutCues[0].start_offset >= 3.5);
+
+    const parsed = motionCueSchema.parse({
+      id: "bh",
+      template: "custom_html",
+      mode: "behind_head",
+      start_offset: 0.8,
+      duration: 2,
+      resolved_anchor: { x: 1, y: 2, width: 3, height: 4 },
+      matte_path: "/tmp/matte/f%05d.png",
+      hide_bottom_caption: true,
+      data: {},
+    });
+    assert.equal(parsed.mode, "behind_head");
+    assert.equal(parsed.matte_path, "/tmp/matte/f%05d.png");
+    assert.equal(parsed.hide_bottom_caption, true);
+
+    const html = buildBehindHeadHtml({
+      id: "bh",
+      template: "kinetic_punch",
+      mode: "behind_head",
+      start_offset: 0.8,
+      duration: 2,
+      resolved_anchor: { x: 100, y: 420, width: 880, height: 420 },
+      data: { headline: "IHSG TURUN 11%" },
+    }, { gsapSource: GSAP_STUB });
+    assert.ok(html.includes("bh-title"));
+    assert.ok(html.includes("IHSG TURUN 11%"));
+    assert.ok(html.includes("left:100px"));
+    assert.ok(html.includes("Space Grotesk"));
+    assert.ok(html.includes("onSeek: function (fn)"));
+  } finally {
+    if (prevBehind === undefined) delete process.env.MOTION_ENABLE_BEHIND_HEAD;
+    else process.env.MOTION_ENABLE_BEHIND_HEAD = prevBehind;
+    if (prevCustomAllow === undefined) delete process.env.ALLOW_CUSTOM_MOTION_HTML;
+    else process.env.ALLOW_CUSTOM_MOTION_HTML = prevCustomAllow;
+  }
+});
+
+test("OPT18: DOM QC shrink helper and blank-frame guard", () => {
+  assert.equal(computeDomShrinkScale(1080, 1920, 1080, 1920), 1);
+  assert.equal(computeDomShrinkScale(1080, 1920, 2160, 1920), 0.5);
+  assert.equal(computeDomShrinkScale(1080, 1920, 1080, 3840), 0.5);
+  assert.equal(domQcShouldSkip({ visible: false }), true);
+  assert.equal(domQcShouldSkip({ visible: true }), false);
+});
+
+test("OPT18: behind_head filtergraph uses alphamerge and keeps Z ordering", () => {
+  const behindCue = {
+    framesPattern: "/tmp/a/f%05d.png",
+    startNumber: 0,
+    fps: 30,
+    startOffset: 0.8,
+    duration: 2,
+    mode: "behind_head",
+    mattePattern: "/tmp/m/f%05d.png",
+    matteStartNumber: 0,
+  };
+  const matteArgs = buildMatteInputArgs(behindCue);
+  assert.deepEqual(matteArgs, [
+    "-itsoffset",
+    "0.800",
+    "-framerate",
+    "30",
+    "-start_number",
+    "0",
+    "-i",
+    "/tmp/m/f%05d.png",
+  ]);
+
+  const graph = buildOverlayFiltergraph([
+    behindCue,
+    { framesPattern: "/tmp/b/f%05d.png", startNumber: 0, fps: 30, startOffset: 4.5, duration: 2, mode: "overlay_card" },
+  ]);
+  assert.ok(graph.includes("split="));
+  assert.ok(graph.includes("format=rgba"));
+  assert.ok(graph.includes("format=gray"));
+  assert.ok(graph.includes("alphamerge"));
+  assert.ok(graph.indexOf("alphamerge") > graph.indexOf("overlay"));
+  assert.ok(graph.endsWith("[v2][1:v]overlay=0:0:shortest=1:format=auto[v]"));
+});
+
 test("a lower third is an overlay card on both sides of the gate", () => {
   const cues = sanitizeMotionCues([
     { id: "a", template: "lower_third", mode: "cutaway", start_offset: 8, duration: 4, data: {} },
@@ -1075,4 +1280,126 @@ test("a lower third is an overlay card on both sides of the gate", () => {
   assert.equal(pair.length, 2);
   assert.equal(pair[0].mode, "overlay_card");
   assert.equal(pair[1].mode, "overlay_card");
+});
+
+test("sanitizeCssColor blocks CSS/HTML injection payloads and allows valid colors", () => {
+  const payload = "red}</style><script>alert(1)</script>";
+  assert.equal(sanitizeCssColor(payload), "#F4BC52");
+  assert.equal(sanitizeCssColor("url(https://evil.com/x)"), "#F4BC52");
+  assert.equal(sanitizeCssColor(undefined), "#F4BC52");
+  assert.equal(sanitizeCssColor("#abc"), "#abc");
+  assert.equal(sanitizeCssColor("#F4BC52"), "#F4BC52");
+  assert.equal(sanitizeCssColor("rgb(255, 128, 0)"), "rgb(255, 128, 0)");
+  assert.equal(sanitizeCssColor("rgba(10, 20, 30, 0.5)"), "rgba(10, 20, 30, 0.5)");
+
+  const html = buildBehindHeadHtml(
+    {
+      id: "bh_sec",
+      template: "kinetic_punch",
+      mode: "behind_head",
+      start_offset: 0.8,
+      duration: 3,
+      data: { headline: "SAFE", kicker: "SEC", accent: payload },
+    },
+    { gsapSource: GSAP_STUB }
+  );
+  assert.ok(!html.includes("<script>alert(1)</script>"));
+  assert.ok(html.includes("color:#F4BC52"));
+});
+
+test("behind_head custom_html omits world div and kinetic_punch behind_head passes MOTION_ILLUSTRATION_ONLY", () => {
+  const customBehindHtml = buildCustomMotionHtml(
+    {
+      id: "bh_custom",
+      template: "custom_html",
+      mode: "behind_head",
+      start_offset: 0.8,
+      duration: 3,
+      data: { html: '<div class="bh-badge">OK</div>' },
+    },
+    { gsapSource: GSAP_STUB }
+  );
+  assert.ok(!customBehindHtml.includes('<div class="world"></div>'));
+  assert.ok(customBehindHtml.includes("mode-behind_head"));
+
+  const prevIllus = process.env.MOTION_ILLUSTRATION_ONLY;
+  const prevBehind = process.env.MOTION_ENABLE_BEHIND_HEAD;
+  try {
+    process.env.MOTION_ILLUSTRATION_ONLY = "1";
+    process.env.MOTION_ENABLE_BEHIND_HEAD = "1";
+    const cues = sanitizeMotionCues(
+      [
+        {
+          id: "bh_kp",
+          template: "kinetic_punch",
+          mode: "behind_head",
+          start_offset: 0.8,
+          duration: 3,
+          data: { headline: "BEHIND HEAD" },
+        },
+        {
+          id: "cut_kp",
+          template: "kinetic_punch",
+          mode: "cutaway",
+          start_offset: 8,
+          duration: 3,
+          data: { headline: "DROPPED" },
+        },
+      ],
+      30
+    );
+    assert.equal(cues.length, 1);
+    assert.equal(cues[0].id, "bh_kp");
+    assert.equal(cues[0].mode, "behind_head");
+    assert.equal(cues[0].template, "kinetic_punch");
+  } finally {
+    if (prevIllus === undefined) delete process.env.MOTION_ILLUSTRATION_ONLY;
+    else process.env.MOTION_ILLUSTRATION_ONLY = prevIllus;
+    if (prevBehind === undefined) delete process.env.MOTION_ENABLE_BEHIND_HEAD;
+    else process.env.MOTION_ENABLE_BEHIND_HEAD = prevBehind;
+  }
+});
+
+test("combo mode allows behind_head and overlay_card cues to overlap", () => {
+  assert.equal(cuesCanOverlap("behind_head", "overlay_card"), true);
+  assert.equal(cuesCanOverlap("overlay_card", "behind_head"), true);
+  assert.equal(cuesCanOverlap("behind_head", "cutaway"), false);
+  assert.equal(cuesCanOverlap("overlay_card", "overlay_card"), false);
+
+  const prevBehind = process.env.MOTION_ENABLE_BEHIND_HEAD;
+  try {
+    process.env.MOTION_ENABLE_BEHIND_HEAD = "1";
+    const cues = sanitizeMotionCues(
+      [
+        {
+          id: "bh_1",
+          template: "kinetic_punch",
+          mode: "behind_head",
+          start_offset: 0.8,
+          duration: 3.0,
+          data: { headline: "HEADLINE" },
+        },
+        {
+          id: "ov_1",
+          template: "stat_compare",
+          mode: "overlay_card",
+          start_offset: 1.8,
+          duration: 3.0,
+          data: { left_value: "10", right_value: "20" },
+        },
+      ],
+      30
+    );
+    assert.equal(cues.length, 2);
+    assert.deepEqual(
+      cues.map((c) => [c.id, c.mode]),
+      [
+        ["bh_1", "behind_head"],
+        ["ov_1", "overlay_card"],
+      ]
+    );
+  } finally {
+    if (prevBehind === undefined) delete process.env.MOTION_ENABLE_BEHIND_HEAD;
+    else process.env.MOTION_ENABLE_BEHIND_HEAD = prevBehind;
+  }
 });

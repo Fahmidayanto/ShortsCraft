@@ -77,6 +77,8 @@ import { CinematicSubtitles } from "./compositions/CinematicSubtitles";
 import { BeveledCutoutSubtitles } from "./compositions/BeveledCutoutSubtitles";
 import { SlimeDripSubtitles } from "./compositions/SlimeDripSubtitles";
 import { NeonScribbleSubtitles } from "./compositions/NeonScribbleSubtitles";
+import { SplitContrastSubtitles } from "./compositions/SplitContrastSubtitles";
+import { KineticPopSubtitles } from "./compositions/KineticPopSubtitles";
 import type { DynamicCaptionPlan, CinematicCaptionPlan } from "./lib/types";
 
 const DEMO_DYNAMIC_PLAN: DynamicCaptionPlan = {
@@ -331,6 +333,58 @@ const DEMO_NEON_SCRIBBLE_PLAN: DynamicCaptionPlan = {
   ],
 };
 
+const DEMO_SPLIT_CONTRAST_PLAN: DynamicCaptionPlan = {
+  width: 1080,
+  height: 1920,
+  fontFamily: "Space Grotesk",
+  borderColor: "#000000",
+  borderWidth: 0,
+  background: "#000000",
+  backgroundOpacity: 0,
+  styleMode: "split_contrast",
+  highlightColor: "#38BDF8",
+  fontColor: "#FFFFFF",
+  phrases: [
+    {
+      startMs: 0,
+      endMs: 3000,
+      variant: "split_contrast",
+      captionSide: null,
+      words: [
+        { text: "Grow", startMs: 0, endMs: 3000, x: 300, y: 1400, width: 160, fontSize: 64, color: "#FFFFFF", rotation: 0, decoration: "none", emphasis: false, styleVariant: "regular", lineIndex: 0 },
+        { text: "your", startMs: 400, endMs: 3000, x: 520, y: 1400, width: 150, fontSize: 64, color: "#FFFFFF", rotation: 0, decoration: "none", emphasis: false, styleVariant: "regular", lineIndex: 0 },
+        { text: "audience", startMs: 800, endMs: 3000, x: 760, y: 1400, width: 240, fontSize: 64, color: "#38BDF8", rotation: 0, decoration: "none", emphasis: true, styleVariant: "script", lineIndex: 0 },
+      ],
+    },
+  ],
+};
+
+const DEMO_KINETIC_POP_PLAN: DynamicCaptionPlan = {
+  width: 1080,
+  height: 1920,
+  fontFamily: "Space Grotesk",
+  borderColor: "#000000",
+  borderWidth: 0,
+  background: "#000000",
+  backgroundOpacity: 0,
+  styleMode: "kinetic_pop",
+  highlightColor: "#38BDF8",
+  fontColor: "#FFFFFF",
+  phrases: [
+    {
+      startMs: 0,
+      endMs: 3000,
+      variant: "kinetic_pop",
+      captionSide: null,
+      words: [
+        { text: "20", startMs: 0, endMs: 3000, x: 340, y: 1400, width: 110, fontSize: 58, color: "#FFFFFF", rotation: 0, decoration: "none", emphasis: true, styleVariant: "pop", lineIndex: 0 },
+        { text: "MINUTES", startMs: 500, endMs: 3000, x: 580, y: 1400, width: 250, fontSize: 58, color: "#FFFFFF", rotation: 0, decoration: "none", emphasis: false, styleVariant: "pop", lineIndex: 0 },
+        { text: "DAILY", startMs: 1000, endMs: 3000, x: 820, y: 1400, width: 180, fontSize: 58, color: "#FFFFFF", rotation: 0, decoration: "none", emphasis: false, styleVariant: "pop", lineIndex: 0 },
+      ],
+    },
+  ],
+};
+
 export const RemotionRoot: React.FC = () => {
   return (
     <>
@@ -385,6 +439,22 @@ export const RemotionRoot: React.FC = () => {
       <Composition
         id="NeonScribbleSubtitlesPreview"
         component={() => <NeonScribbleSubtitles plan={DEMO_NEON_SCRIBBLE_PLAN as any} />}
+        durationInFrames={180}
+        fps={30}
+        width={1080}
+        height={1920}
+      />
+      <Composition
+        id="SplitContrastSubtitlesPreview"
+        component={() => <SplitContrastSubtitles plan={DEMO_SPLIT_CONTRAST_PLAN} />}
+        durationInFrames={180}
+        fps={30}
+        width={1080}
+        height={1920}
+      />
+      <Composition
+        id="KineticPopSubtitlesPreview"
+        component={() => <KineticPopSubtitles plan={DEMO_KINETIC_POP_PLAN} />}
         durationInFrames={180}
         fps={30}
         width={1080}
