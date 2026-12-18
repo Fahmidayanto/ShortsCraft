@@ -283,6 +283,17 @@ def video_encode_args(tier=QUALITY):
                 args[p_idx + 1] = nvenc_preset
             except (ValueError, IndexError):
                 pass
+    elif encoder_choice == "libx264":
+        x264_preset = os.environ.get("FFMPEG_X264_PRESET", "").strip().lower()
+        if x264_preset in {
+            "ultrafast", "superfast", "veryfast", "faster",
+            "fast", "medium", "slow", "slower", "veryslow",
+        }:
+            try:
+                p_idx = args.index("-preset")
+                args[p_idx + 1] = x264_preset
+            except (ValueError, IndexError):
+                pass
     return args
 
 

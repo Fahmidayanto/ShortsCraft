@@ -159,4 +159,38 @@ def test_atomic_submit_and_source_priority_guard():
         shutil.rmtree(test_dir, ignore_errors=True)
 
 
+def test_extract_audio_peaks_pcm_and_chapter_outline_30min(tmp_path):
+    import array
+    import math
+    import wave
+
+    wav_path = tmp_path / "podcast_sample.wav"
+    sr = 4000
+    # 10s quiet tone (-26 dB) with a loud 2s emphasis spike at t=5..7s (-4 dB)
+    samples = array.array("h")
+    for sec in range(10):
+        amp = 20000 if sec in (5, 6) else 1500
+        for i in range(sr):
+            val = int(amp * math.sin(2.0 * math.pi * 440.0 * i / sr))
+            samples.append(val)
+    with wave.open(str(wav_path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(samples.tobytes())
+
+    peaks = agent_hook._extract_audio_peaks(str(wav_path), max_peaks=5, window_seconds=1.0)
+    assert len(peaks) >= 1
+    assert any(4.0 <= p["t"] <= 7.0 for p in peaks)
+
+    # 45-minute podcast (2700s > 1800s threshold) must now produce chapter_outline
+    segs = [
+        {"start": 10.0, "end": 30.0, "text": "Intro investasi jangka panjang."},
+        {"start": 900.0, "end": 920.0, "text": "Bahaya janji cepat kaya dari trading."},
+        {"start": 1900.0, "end": 1920.0, "text": "Perbandingan modal 10 juta vs 1 miliar."},
+    ]
+    chapters = agent_hook._build_chapter_outline(segs, duration=2700.0)
+    assert len(chapters) >= 3
+
+
 
