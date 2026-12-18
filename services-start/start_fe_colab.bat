@@ -86,6 +86,7 @@ echo [INFO] Tip: Run services-start\start_fe.bat later to auto-switch back to Lo
 echo.
 
 set "VITE_PROXY_TARGET=%COLAB_URL%"
+set "VITE_DISABLE_HMR=1"
 call npm run dev
 
 if errorlevel 1 (

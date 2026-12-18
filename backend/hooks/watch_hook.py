@@ -73,9 +73,19 @@ def _print_illustration_skill_brief(is_explainer: bool = False) -> None:
     print(f"   Quality Rule  : {ILLUSTRATION_SKILL_REFS[-2]}", flush=True)
     print(f"   Story Instinct: {ILLUSTRATION_SKILL_REFS[-1]}", flush=True)
     print(
-        "   Char Standard : Layered SVG character (hair/brows/eyes/hands/props) + J() rig; "
-        "no plain circle+dot stickmen; Space Grotesk 700; 3-5 word topic anchor_phrase; "
-        "no CDN; Three.js only via opt-in offline style=three_3d (offline GSAP 3 tl).",
+        "   Char Standard : Story-Persona (NOT speaker face clone) with 1 Lead Persona per clip; "
+        "keep outfit/hair/accessory continuity across cues & styles; 2-segment joint rig "
+        "(charPos->charBody->arm*_sh->arm*_el->hand*) with follow-through; blink ~3.1s + pupil "
+        "eye-tracking + brow/mouth emotion; context blocking (point/recoil/STOP gesture); "
+        "textured layered hair; Space Grotesk 700; 3-5 word topic anchor_phrase; no CDN; "
+        "Three.js only via opt-in offline style=three_3d (offline GSAP 3 tl).",
+        flush=True,
+    )
+    print(
+        "   Camera Rig    : wrap cutaway stage in <g id=\"camRig\">; deterministic per beat: "
+        "hook 1.00x -> micro 1.05-1.08x -> object 1.15-1.20x (+-1.2deg) -> fast action 1.18-1.24x "
+        "whip-pan -> punchline pull-back 1.00x + pulse +0.05x + decay shake 0.35s; "
+        "pivot (540,960); cubic in-out; driven by OPENER.onSeek.",
         flush=True,
     )
     print(
@@ -985,7 +995,8 @@ def _context_summary_lines(tr_data: dict, local_job_dir: str) -> list:
     if isinstance(keyframes, list) and keyframes:
         lines.append(
             f"   Keyframes     : {os.path.join(local_job_dir, 'keyframes')}/ "
-            f"({len(keyframes)} frames: inspect speaker appearance before drawing SVG)"
+            f"({len(keyframes)} frames: read lighting/color mood + speaker face position only; "
+            "do NOT clone speaker face into story persona)"
         )
     chapters = tr_data.get("chapter_outline")
     if not isinstance(chapters, list) or not chapters:
