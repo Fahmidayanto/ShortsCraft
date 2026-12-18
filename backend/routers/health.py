@@ -81,7 +81,7 @@ async def health_ready():
 async def get_config():
     """Application capability flags for the frontend."""
     local_llm = None if BILLING_ENABLED else llm_backend.describe()
-    server_llm_configured = bool(
+    server_llm_configured = False if BILLING_ENABLED else bool(
         local_llm
         or any(
             (os.environ.get(var) or "").strip()

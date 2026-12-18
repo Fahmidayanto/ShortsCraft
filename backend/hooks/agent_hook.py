@@ -181,6 +181,8 @@ MOTION_CUE_MAX_DURATION = 5.5
 MOTION_CUE_STORY_MAX_DURATION = 18.0
 MOTION_BEAT_MAX_COUNT = 12
 MOTION_BEAT_MAX_GAP = 3.0
+MOTION_BEAT_AUTOFILL_GAP = 2.6
+MOTION_BEAT_AUTOFILL_MAX = 2
 MOTION_CUE_MIN_START = 3.5
 MOTION_CUE_MIN_GAP = 3.0
 MOTION_CUE_MIN_GAP_OVERLAY = 1.5
@@ -1508,6 +1510,93 @@ def _find_phrase_time_after(
     return best[2], best[3]
 
 
+def _autofill_beat_dead_air(
+    cue_id: str,
+    beats: List[Dict[str, Any]],
+    duration: float,
+) -> List[Dict[str, Any]]:
+    """Auto-insert up to 2 micro-beats when visual holds exceed 2.6s so dead air never occurs.
+
+    Only the first auto-inserted micro-beat carries a soft ``ui_click`` SFX; any second
+    one is visual-only (triggers host camera pulse in render-service without audio spam).
+    """
+    if not beats or duration <= MOTION_CUE_MIN_DURATION:
+        return beats
+
+    timed = sorted(
+        [b for b in beats if isinstance(b.get("offset_sec"), (int, float))],
+        key=lambda b: float(b["offset_sec"]),
+    )
+    untimed = [b for b in beats if not isinstance(b.get("offset_sec"), (int, float))]
+    if not timed:
+        return beats
+
+    existing_ids = {str(b.get("id") or "") for b in beats}
+    inserted: List[Dict[str, Any]] = []
+
+    def _add_micro(mid_t: float) -> None:
+        if len(inserted) >= MOTION_BEAT_AUTOFILL_MAX:
+            return
+        if len(timed) + len(untimed) + len(inserted) >= MOTION_BEAT_MAX_COUNT:
+            return
+        clamped = round(max(0.55, min(duration - 0.65, mid_t)), 3)
+        if any(abs(clamped - float(b["offset_sec"])) < 0.8 for b in timed + inserted):
+            return
+        idx = len(inserted) + 1
+        bid = f"auto_micro_{idx}"
+        while bid in existing_ids:
+            idx += 1
+            bid = f"auto_micro_{idx}"
+        existing_ids.add(bid)
+        micro: Dict[str, Any] = {
+            "id": bid,
+            "offset_sec": clamped,
+            "kind": "micro",
+        }
+        # Only first synthetic micro-beat gets soft ui_click to prevent audio spam
+        if len(inserted) == 0:
+            micro["sfx"] = "ui_click"
+        inserted.append(micro)
+
+    # 1. Opening hold before first beat
+    if float(timed[0]["offset_sec"]) > MOTION_BEAT_AUTOFILL_GAP:
+        _add_micro(float(timed[0]["offset_sec"]) * 0.5)
+
+    # 2. Consecutive gaps between beats (largest gaps prioritized first)
+    gap_candidates: List[Tuple[float, float]] = []
+    for i in range(1, len(timed)):
+        t_prev = float(timed[i - 1]["offset_sec"])
+        t_cur = float(timed[i]["offset_sec"])
+        gap = t_cur - t_prev
+        if gap > MOTION_BEAT_AUTOFILL_GAP:
+            gap_candidates.append((gap, (t_prev + t_cur) * 0.5))
+    gap_candidates.sort(key=lambda item: item[0], reverse=True)
+    for _, mid_t in gap_candidates:
+        _add_micro(mid_t)
+
+    # 3. Trailing hold after last beat before exit
+    last_t = float(timed[-1]["offset_sec"])
+    if (duration - 0.45) - last_t > MOTION_BEAT_AUTOFILL_GAP:
+        _add_micro((last_t + (duration - 0.45)) * 0.5)
+
+    if not inserted:
+        return beats
+
+    merged = sorted(timed + inserted, key=lambda b: float(b["offset_sec"])) + untimed
+    print(
+        f"✨ [motion-beats] {cue_id} auto-filled {len(inserted)} micro-beat(s) to prevent dead air.",
+        flush=True,
+    )
+    return merged
+
+
+def _next_word_time_after(haystack: List[Tuple[str, float]], abs_time: float) -> Optional[float]:
+    for _, t_val in haystack:
+        if t_val > abs_time + 0.05:
+            return t_val
+    return None
+
+
 def _resolve_story_beats_and_duration(
     cue: Dict[str, Any],
     start_offset: float,
@@ -1558,16 +1647,29 @@ def _resolve_story_beats_and_duration(
     target_dur = cur_duration
     is_story_cue = bool(end_anchor) or (resolved_beats is not None and len(resolved_beats) >= 2)
     if is_story_cue:
-        candidates = [cur_duration]
+        candidates = []
+        end_word_cap: Optional[float] = None
         if end_anchor:
             end_found = _find_phrase_time_after(
                 tokens, haystack, end_anchor, cue_abs_start + 0.8, max_story_end_abs
             )
             if end_found is not None:
                 _, end_last_word = end_found
-                candidates.append(round((end_last_word - cue_abs_start) + 1.15, 3))
+                tight_end = (end_last_word - cue_abs_start) + 0.45
+                nxt = _next_word_time_after(haystack, end_last_word)
+                if nxt is not None and (nxt - end_last_word) >= 0.35:
+                    # Stop cleanly inside the natural breath before the next sentence starts
+                    tight_end = min(tight_end, (nxt - cue_abs_start) - 0.05)
+                end_word_cap = round(max(MOTION_CUE_MIN_DURATION, tight_end), 3)
+                candidates.append(end_word_cap)
         if max_beat_offset is not None:
-            candidates.append(round(max_beat_offset + 1.65, 3))
+            candidates.append(round(max_beat_offset + 0.75, 3))
+        if not candidates:
+            candidates.append(cur_duration)
+
+        desired = max(candidates)
+        if end_word_cap is not None and desired > end_word_cap + 0.5:
+            desired = round(end_word_cap + 0.5, 3)
 
         available = (
             max(MOTION_CUE_MIN_DURATION, clip_duration - start_offset - MOTION_CUE_TAIL_GUARD)
@@ -1575,9 +1677,12 @@ def _resolve_story_beats_and_duration(
             else MOTION_CUE_STORY_MAX_DURATION
         )
         upper = min(MOTION_CUE_STORY_MAX_DURATION, available)
-        target_dur = round(min(upper, max(MOTION_CUE_MIN_DURATION, max(candidates))), 3)
+        target_dur = round(min(upper, max(MOTION_CUE_MIN_DURATION, desired)), 3)
 
     if resolved_beats:
+        resolved_beats = _autofill_beat_dead_air(
+            str(cue.get("id") or "cue"), resolved_beats, target_dur
+        )
         if resolved_count > 0 or abs(target_dur - cur_duration) >= 0.05:
             print(
                 f"🎬 [motion-beats] {cue.get('id')} synced {resolved_count}/{len(resolved_beats)} beat(s), "

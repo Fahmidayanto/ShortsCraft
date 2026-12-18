@@ -2173,13 +2173,30 @@ export function buildCustomMotionHtml(
   const js = normalizeCustomMotionJs(String(data.js ?? ""));
   const world = mode === "cutaway" ? '<div class="world"></div>' : "";
   const beatsMap: Record<string, number> = {};
+  const autoMicroTimes: number[] = [];
   if (Array.isArray(cue.beats)) {
     for (const beat of cue.beats) {
       if (beat && typeof beat.id === "string" && typeof beat.offset_sec === "number" && isFinite(beat.offset_sec)) {
-        beatsMap[beat.id] = Math.round(Math.max(0, Math.min(duration, beat.offset_sec)) * 1000) / 1000;
+        const clampedBeat = Math.round(Math.max(0, Math.min(duration, beat.offset_sec)) * 1000) / 1000;
+        beatsMap[beat.id] = clampedBeat;
+        if (
+          mode === "cutaway" &&
+          beat.id.startsWith("auto_micro_") &&
+          clampedBeat > 0.45 &&
+          clampedBeat < duration - 0.60
+        ) {
+          autoMicroTimes.push(clampedBeat);
+        }
       }
     }
   }
+  const autoMicroPulseJs = autoMicroTimes
+    .map(
+      (tM) =>
+        `tl.to('.rig', {scale:1.022, duration:0.27, ease:'sine.out'}, ${tM.toFixed(3)});\n` +
+        `tl.to('.rig', {scale:1.0, duration:0.28, ease:'sine.in'}, ${(tM + 0.27).toFixed(3)});`
+    )
+    .join("\n");
   const safeBeatsJson = JSON.stringify(beatsMap).replace(/</g, "\\u003c");
   const safeThreeSource = String(opts.threeSource ?? "").replace(/<\/script>/gi, "<\\/script>");
   const threeScript =
@@ -2235,6 +2252,7 @@ window.beatAt = beatAt;
 var tl = gsap.timeline({paused:true});
 window.gsap = window.gsap || gsap;
 tl.fromTo('.rig', {opacity:0, scale:1.05, filter:'blur(5px)'}, {opacity:1, scale:1, filter:'blur(0px)', duration:0.38, ease:'power3.out'}, 0);
+${autoMicroPulseJs}
 tl.to('.rig', {opacity:0, scale:0.96, duration:0.35, ease:'power2.in'}, ${Math.max(0.5, duration - 0.35)});
 var _seekHooks = [];
 window.OPENER = {
