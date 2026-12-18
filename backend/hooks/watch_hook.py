@@ -37,6 +37,8 @@ ILLUSTRATION_SKILL_REFS = (
     ".agents/skills/bang-motion/SKILL.md",
     ".agents/skills/bang-motion/references/kartun-panggung.md",
     ".agents/skills/bang-motion/assets/starter-explainer-kartun.html",
+    ".agents/skills/cinetic/SKILL.md",
+    ".agents/skills/cinetic-studio/SKILL.md",
     ".agents/skills/motion-art-direction/SKILL.md",
     ".agents/skills/agency-visual-storyteller/SKILL.md",
     ".agents/skills/gsap-timeline/SKILL.md",
@@ -60,7 +62,7 @@ def _print_illustration_skill_brief(is_explainer: bool = False) -> None:
     printed. The explainer pack is printed only for Explainer Studio jobs.
     """
     print("   Skills (READ) : bang-motion (kartun-panggung + starter-explainer-kartun),", flush=True)
-    print("                   motion-art-direction, agency-visual-storyteller", flush=True)
+    print("                   cinetic + cinetic-studio, motion-art-direction, agency-visual-storyteller", flush=True)
     print(
         "   Motion Pack   : gsap-timeline, gsap-animations, animation-principles, chart-animation",
         flush=True,
@@ -69,9 +71,20 @@ def _print_illustration_skill_brief(is_explainer: bool = False) -> None:
         explainer_names = ", ".join(
             os.path.basename(os.path.dirname(ref)) for ref in EXPLAINER_EXTRA_SKILL_REFS
         )
-        print(f"   Explainer Pack: {explainer_names}", flush=True)
+        print(f"   Explainer Pack: {explainer_names}, cinetic-studio (scene joins + visual argument)", flush=True)
     print(f"   Quality Rule  : {ILLUSTRATION_SKILL_REFS[-2]}", flush=True)
     print(f"   Story Instinct: {ILLUSTRATION_SKILL_REFS[-1]}", flush=True)
+    print(
+        "   Cinetic Craft : frame 0 already moving; exponential settle (no linear ramps / dead stops); "
+        "before->contact->response on every action; 2 parallax depth planes; 1 subject + 1 short line "
+        "(mute-legible at phone size, 8% edge margin); "
+        + (
+            "carry 1 visual anchor across scene joins + clean 1-1.5s ending hold."
+            if is_explainer
+            else "one world palette per clip; zero screen flash or redundant text plates."
+        ),
+        flush=True,
+    )
     print(
         "   Char Standard : Story-Persona (NOT speaker face clone) with 1 Lead Persona per clip; "
         "keep outfit/hair/accessory continuity across cues & styles; 2-segment joint rig "
