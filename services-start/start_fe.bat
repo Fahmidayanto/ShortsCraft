@@ -23,6 +23,7 @@ if not exist "node_modules\" (
 )
 
 echo [INFO] Starting Vite dev server...
+set "VITE_DISABLE_HMR=1"
 call npm run dev
 
 if %errorlevel% neq 0 (
