@@ -1909,11 +1909,23 @@ const TEMPLATE_TIMELINE: Record<
 export function anchorCss(cue: MotionCue): string {
   const a = cue.resolved_anchor;
   if (!a) return "";
-  const x = Number(a.x ?? 0);
-  const y = Number(a.y ?? a.top ?? 0);
-  const w = Math.max(1, Number(a.width ?? 1080));
-  const h = Math.max(1, Number(a.height ?? 1920));
-  return `.rig{position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;}`;
+  const rawW = Math.max(1, Number(a.width ?? 1080));
+  const rawH = Math.max(1, Number(a.height ?? 1920));
+  const safeMargin = cue.mode === "overlay_card" ? 24 : 0;
+  const w = cue.mode === "overlay_card" ? Math.min(rawW, 1080 - safeMargin * 2) : rawW;
+  const h = cue.mode === "overlay_card" ? Math.min(rawH, 1920 - safeMargin * 2) : rawH;
+  const rawX = Number(a.x ?? 0);
+  const rawY = Number(a.y ?? a.top ?? 0);
+  const x = cue.mode === "overlay_card"
+    ? Math.max(safeMargin, Math.min(rawX, 1080 - safeMargin - w))
+    : rawX;
+  const y = cue.mode === "overlay_card"
+    ? Math.max(safeMargin, Math.min(rawY, 1920 - safeMargin - h))
+    : rawY;
+  const overlayCustomReset = cue.mode === "overlay_card"
+    ? "\n.mode-overlay_card .custom{padding:0;display:flex;align-items:center;justify-content:center;overflow:visible;}\n.mode-overlay_card .custom > *{max-width:100%;box-sizing:border-box;}"
+    : "";
+  return `.rig{position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;}${overlayCustomReset}`;
 }
 
 export function buildBehindHeadHtml(
@@ -2252,6 +2264,24 @@ ${js}
 })(window.OPENER.tl, window.gsap, window.OPENER.DURATION);
 window.OPENER.tl.pause(0);
 window.OPENER.seek(0);
+(function fitAnchoredOverlay() {
+  if ("${mode}" !== "overlay_card") return;
+  var rig = document.querySelector('.rig');
+  var custom = document.querySelector('.custom');
+  if (!rig || !custom || !custom.firstElementChild) return;
+  var child = custom.firstElementChild;
+  var availW = rig.clientWidth || 0;
+  var availH = rig.clientHeight || 0;
+  if (availW <= 0 || availH <= 0) return;
+  var rect = child.getBoundingClientRect();
+  var scaleW = rect.width > availW ? (availW / rect.width) : 1;
+  var scaleH = rect.height > availH ? (availH / rect.height) : 1;
+  var fit = Math.min(1, scaleW, scaleH);
+  if (fit < 0.995) {
+    custom.style.transformOrigin = 'center center';
+    custom.style.transform = 'scale(' + fit.toFixed(4) + ')';
+  }
+})();
 window.OPENER.ready = true;
 ${DEBUG_JS}
 </script>
