@@ -487,7 +487,11 @@ def _measure_speech_mean_db(video_path: Optional[str]) -> Optional[float]:
 
 
 def resolve_adaptive_gain_db(speech_mean_db: Optional[float] = None) -> float:
-    """Resolve SFX gain: manual SFX_GAIN_DB overrides speech-adaptive gain."""
+    """Resolve SFX gain: manual SFX_GAIN_DB overrides speech-adaptive gain.
+
+    Defaults keep illustration SFX clearly audible above speech (+10 dB offset
+    over mean speech, capped at -1.5 dB with an output limiter preventing clipping).
+    """
     raw_manual = os.environ.get("SFX_GAIN_DB", "").strip()
     if raw_manual:
         try:
@@ -496,11 +500,11 @@ def resolve_adaptive_gain_db(speech_mean_db: Optional[float] = None) -> float:
             pass
     if speech_mean_db is not None and math.isfinite(speech_mean_db):
         try:
-            offset = float(os.environ.get("SFX_SPEECH_OFFSET_DB", "4.0") or "4.0")
+            offset = float(os.environ.get("SFX_SPEECH_OFFSET_DB", "10.0") or "10.0")
         except ValueError:
-            offset = 4.0
-        return round(max(-20.0, min(-8.0, float(speech_mean_db) + offset)), 2)
-    return -12.0
+            offset = 10.0
+        return round(max(-12.0, min(-1.5, float(speech_mean_db) + offset)), 2)
+    return -4.0
 
 
 def build_sfx_events_from_cues(cues: List[Dict[str, Any]], *, default_gain_db: Optional[float] = None) -> List[Dict[str, Any]]:
@@ -559,7 +563,10 @@ def build_sfx_events_from_cues(cues: List[Dict[str, Any]], *, default_gain_db: O
                 "sfx": beat_sfx,
             }
             if is_micro:
-                beat_ev["gain_db"] = round(base_gain - 2.5, 2)
+                if default_gain_db is not None:
+                    beat_ev["gain_db"] = round(base_gain - 2.5, 2)
+                else:
+                    beat_ev["gain_offset_db"] = -2.5
             elif default_gain_db is not None:
                 beat_ev["gain_db"] = base_gain
             events.append(beat_ev)
@@ -663,7 +670,10 @@ def build_sfx_track(
                 dropped += 1
                 continue
             try:
-                gain = float(ev.get("gain_db", default_gain))
+                if "gain_db" in ev:
+                    gain = float(ev["gain_db"])
+                else:
+                    gain = round(default_gain + float(ev.get("gain_offset_db", 0.0) or 0.0), 2)
             except (TypeError, ValueError):
                 gain = default_gain
             kept.append({"t": t, "sfx": sfx, "gain_db": gain})
@@ -753,7 +763,7 @@ def mix_sfx_into_video(
         os.makedirs(os.path.dirname(os.path.abspath(out_tmp)), exist_ok=True)
         cmd = [
             "ffmpeg", "-y", "-i", video_path, "-i", sfx_wav,
-            "-filter_complex", "[0:a][1:a]amix=inputs=2:duration=first:normalize=0[a]",
+            "-filter_complex", "[0:a][1:a]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:attack=2:release=40[a]",
             "-map", "0:v:0?", "-map", "[a]",
             "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
             "-movflags", "+faststart", out_tmp,
