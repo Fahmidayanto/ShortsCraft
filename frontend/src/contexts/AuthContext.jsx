@@ -181,6 +181,7 @@ export function AuthProvider({ children }) {
     passwordAuthEnabled: !!config.passwordAuthEnabled,
     magicLinkEnabled: config.magicLinkEnabled ?? config.billingEnabled,
     localLlm: config.localLlm || null,
+    serverLlmConfigured: !!config.serverLlmConfigured,
     googleAuthEnabled: config.googleAuthEnabled,
     jobRetentionSeconds: config.jobRetentionSeconds || null,
     loading,

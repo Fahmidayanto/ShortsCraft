@@ -1,3 +1,4 @@
+import os
 from datetime import datetime, timezone
 import services.llm_backend as llm_backend
 from fastapi import APIRouter
@@ -79,6 +80,14 @@ async def health_ready():
 @router.get("/api/config")
 async def get_config():
     """Application capability flags for the frontend."""
+    local_llm = None if BILLING_ENABLED else llm_backend.describe()
+    server_llm_configured = bool(
+        local_llm
+        or any(
+            (os.environ.get(var) or "").strip()
+            for var in ("GEMINI_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY")
+        )
+    )
     return {
         "youtubeUrlEnabled": not DISABLE_YOUTUBE_URL,
         "billingEnabled": BILLING_ENABLED,
@@ -87,5 +96,6 @@ async def get_config():
         "magicLinkEnabled": bool(AUTH_ENABLED and cloud and hasattr(cloud, "settings") and cloud.settings.smtp_configured),
         "googleAuthEnabled": bool(BILLING_ENABLED and cloud and hasattr(cloud, "settings") and cloud.settings.google_auth_enabled),
         "jobRetentionSeconds": JOB_RETENTION_SECONDS,
-        "localLlm": None if BILLING_ENABLED else llm_backend.describe(),
+        "localLlm": local_llm,
+        "serverLlmConfigured": server_llm_configured,
     }

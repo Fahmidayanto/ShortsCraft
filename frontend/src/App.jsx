@@ -211,7 +211,7 @@ const pollJob = (jobId) => apiJson(`/api/status/${jobId}`);
 
 function App() {
   // Cloud auth/billing session (inert when billing is disabled).
-  const { billingEnabled, authEnabled, isManaged, isSignedIn, me, user, plan, refreshMe, jobRetentionSeconds, localLlm } = useAuth();
+  const { billingEnabled, authEnabled, isManaged, isSignedIn, me, user, plan, refreshMe, jobRetentionSeconds, localLlm, serverLlmConfigured } = useAuth();
   const [showLogin, setShowLogin] = useState(false);
   const [showTopUp, setShowTopUp] = useState(false);
   const [showPlanChoice, setShowPlanChoice] = useState(false);
@@ -941,7 +941,8 @@ function App() {
   const effectiveGeminiKey = (apiKey || localStorage.getItem('gemini_key') || '').trim();
   const llmOk = (effectiveProvider === 'gemini' && !!effectiveGeminiKey) ||
                 (effectiveProvider !== 'gemini' && !!effectiveBaseUrl) ||
-                !!localLlm;
+                !!localLlm ||
+                !!serverLlmConfigured;
   const geminiOk = llmOk;
   const keysMissing = !billingEnabled && !geminiOk;
   const needsPlan = billingEnabled && !isManaged;   // hosted, signed-out or no active plan/trial
