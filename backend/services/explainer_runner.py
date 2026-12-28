@@ -275,6 +275,7 @@ def _find_node() -> str:
 def _remotion_chrome() -> Optional[str]:
     eng = engine_dir()
     candidates = [
+        os.path.join(REPO_ROOT, "remotion", "node_modules", ".remotion"),
         os.path.join(REPO_ROOT, "render-service", "node_modules", ".remotion"),
         os.path.join(engine_dir(), "node_modules", ".remotion"),
     ]
