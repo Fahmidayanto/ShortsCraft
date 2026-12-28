@@ -9,8 +9,9 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 
 export function findChromeExecutable() {
-  if (process.env.CHROME_PATH && fs.existsSync(process.env.CHROME_PATH)) {
-    return process.env.CHROME_PATH;
+  const envChrome = process.env.CHROME_PATH || process.env.EXPLAINER_CHROME_PATH;
+  if (envChrome && fs.existsSync(envChrome)) {
+    return envChrome;
   }
 
   const candidates = [];

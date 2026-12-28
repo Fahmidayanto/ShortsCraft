@@ -23,7 +23,7 @@ _explainer_tasks: Dict[str, asyncio.Task] = {}
 
 
 class ScriptRequest(BaseModel):
-    topic: str = Field(default="", max_length=400)
+    topic: str = Field(default="", max_length=4000)
     style_id: str = Field(default="vox-halftone", max_length=80)
     aspect: str = "9:16"
     duration_sec: int = 30
@@ -32,7 +32,7 @@ class ScriptRequest(BaseModel):
 
 
 class GenerateRequest(BaseModel):
-    topic: str = Field(default="", max_length=600)
+    topic: str = Field(default="", max_length=4000)
     script_scenes: Optional[List[Dict[str, Any]]] = None
     style_id: str = Field(default="vox-halftone", max_length=80)
     aspect: str = "9:16"
