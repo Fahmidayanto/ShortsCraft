@@ -1,5 +1,5 @@
 /**
- * ShortsCraft Explainer Engine · core/render/browser.mjs
+ * explainer-video · core/render/browser.mjs
  * Cross-platform local Chrome/Chromium discovery & Playwright-Core launcher.
  */
 
@@ -8,35 +8,9 @@ import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright-core";
 
-function remotionChromeCandidates() {
-  const platform =
-    process.platform === "win32"
-      ? "win64"
-      : process.platform === "darwin"
-        ? process.arch === "arm64"
-          ? "mac-arm64"
-          : "mac-x64"
-        : "linux64";
-  const executable = platform === "win64" ? "chrome-headless-shell.exe" : "chrome-headless-shell";
-  const roots = [
-    path.resolve(process.cwd(), "render-service/node_modules/.remotion"),
-    path.resolve(process.cwd(), "node_modules/.remotion"),
-    path.resolve(process.cwd(), "../render-service/node_modules/.remotion"),
-    path.resolve(process.cwd(), "../node_modules/.remotion"),
-  ];
-  return roots.map((root) =>
-    path.join(root, "chrome-headless-shell", platform, `chrome-headless-shell-${platform}`, executable)
-  );
-}
-
 export function findChromeExecutable() {
-  for (const envKey of ["EXPLAINER_CHROME_PATH", "PUPPETEER_EXECUTABLE_PATH", "CHROME_PATH"]) {
-    const candidate = process.env[envKey];
-    if (candidate && fs.existsSync(candidate)) return candidate;
-  }
-
-  for (const candidate of remotionChromeCandidates()) {
-    if (fs.existsSync(candidate)) return candidate;
+  if (process.env.CHROME_PATH && fs.existsSync(process.env.CHROME_PATH)) {
+    return process.env.CHROME_PATH;
   }
 
   const candidates = [];
@@ -76,35 +50,21 @@ export function findChromeExecutable() {
   return null;
 }
 
-export function resolveGlMode() {
-  const raw = String(process.env.EXPLAINER_GL || "").trim().toLowerCase();
-  if (raw === "swiftshader" || raw === "cpu" || raw === "software") return "swiftshader";
-  if (raw === "egl" || raw === "gpu") return "egl";
-  if (process.platform === "linux") return "egl";
-  return "default";
-}
-
 export async function launchHeadlessBrowser() {
   const executablePath = findChromeExecutable();
-  const glMode = resolveGlMode();
-  const args = [
-    "--no-sandbox",
-    "--disable-setuid-sandbox",
-    "--disable-dev-shm-usage",
-    "--enable-webgl",
-    "--ignore-gpu-blocklist",
-    "--font-render-hinting=none",
-    "--hide-scrollbars",
-    "--mute-audio",
-  ];
-  if (glMode === "egl") {
-    args.push("--use-gl=angle", "--use-angle=egl");
-  } else if (glMode === "swiftshader") {
-    args.push("--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader");
-  } else {
-    args.push("--use-gl=angle");
-  }
-  const launchOpts = { headless: true, args };
+  const launchOpts = {
+    headless: true,
+    args: [
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--enable-webgl",
+      "--ignore-gpu-blocklist",
+      "--use-gl=angle",
+      "--font-render-hinting=none",
+      "--hide-scrollbars",
+      "--mute-audio",
+    ],
+  };
   if (executablePath) {
     launchOpts.executablePath = executablePath;
   }

@@ -3,13 +3,14 @@
  * explainer-video · tests/run-all-tests.mjs
  * Comprehensive Automated Verification Suite:
  * 1. Core deterministic math, springs & PRNG unit tests.
- * 2. Full 132-style schema, determinism guard (zero Math.random / Date.now), and file completeness checks.
+ * 2. Full 133-style schema, determinism guard (zero Math.random / Date.now), and file completeness checks.
  * 3. MCP Server (`mcp/server.mjs`) JSON-RPC stdio protocol & SEP-1865 `ui://` resource checks.
  * 4. Plugin manifests validation (`.antigravity-plugin/plugin.json`, `plugin.json`, `.claude-plugin`, `.cursor-plugin`).
  * 5. Procedural audio SFX, offline TTS fallback, and -14 LUFS loudness mixer tests.
- * 6. Dual-aspect (`16:9` & `9:16`) headless browser Readcheck QA across all 132 styles!
+ * 6. Dual-aspect (`16:9` & `9:16`) headless browser Readcheck QA across all 133 styles!
  * 7. Gallery & README broken-link / missing-asset verification.
  * 8. Repo-to-video CLI, custom payload and launch trailer verification.
+ * 9. GLB loader normalization, deterministic mixer scrub, DRACOLoader paths & readcheck 3D obstacles.
  */
 
 import assert from "node:assert/strict";
@@ -18,12 +19,14 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import vm from "node:vm";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, spawnSync, execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { clamp, lerp, spring, createRng, noise2D, Easing } from "../runtime/motion.js";
 import { launchHeadlessBrowser } from "../render/browser.mjs";
-import { isDirectCliRun, resolvePythonBin } from "../render/server.mjs";
+import { isDirectCliRun, resolvePythonBin, startStaticServer } from "../render/server.mjs";
 import { runReadcheck } from "../render/readcheck.mjs";
+import { copyGalleryDemo } from "../scripts/build-gallery.mjs";
 import { loadAllStyles } from "../scripts/build-catalog.mjs";
 import { LOCALES, SITE_PACKS, README_PACKS } from "../scripts/i18n-packs.mjs";
 
@@ -37,7 +40,7 @@ function pass(label) {
 }
 
 async function testCoreMotion() {
-  console.log("\n[1/8] Core Motion & Determinism Unit Tests");
+  console.log("\n[1/9] Core Motion & Determinism Unit Tests");
   assert.equal(clamp(1.5, 0, 1), 1);
   assert.equal(lerp(10, 20, 0.5), 15);
   assert.ok(Math.abs(spring(4.0) - 1.0) < 0.002, "Spring should settle to 1.0");
@@ -53,10 +56,80 @@ async function testCoreMotion() {
   pass("Analytical springs, easings, Mulberry32 PRNG, and 2D gradient noise are deterministic");
 }
 
+function testTimedNarration() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "explainer-timed-test-"));
+  try {
+    // Stand-in for edge-tts: every line is 0.9 s of sound, spoken from 0.1 s to 0.8 s. A line with "Offline" fails.
+    execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "sine=d=0.9", path.join(tmp, "speech.mp3")], { stdio: "ignore" });
+    fs.writeFileSync(
+      path.join(tmp, "edge_tts.py"),
+      `import pathlib
+class Communicate:
+    def __init__(self, text, **kwargs): self.text = text
+    async def stream(self):
+        if "Offline" in self.text: raise ImportError("stand-in failure")
+        yield {"type": "audio", "data": (pathlib.Path(__file__).parent / "speech.mp3").read_bytes()}
+        yield {"type": "WordBoundary", "offset": 1000000, "duration": 7000000, "text": self.text.strip(".")}
+`
+    );
+    const env = { ...process.env, PYTHONPATH: tmp, PYTHONDONTWRITEBYTECODE: "1" };
+    const build = (name, narration) => {
+      fs.writeFileSync(
+        path.join(tmp, `${name}.html`),
+        `<!doctype html><html><body><script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+const st = new ExplainerStage({ duration: 4, narration: ${JSON.stringify(narration)} });
+st.start((t) => st.drawText("Hello", 200 + t * 100, 300));
+</script></body></html>`
+      );
+      const args = [path.join(tmp, `${name}.html`), "--skip-qa", "--fps", "5", "--bgm", "none", "--out", path.join(tmp, `${name}.mp4`)];
+      return spawnSync(process.execPath, [path.join(REPO_ROOT, "core/build-film.mjs"), ...args], { encoding: "utf-8", env });
+    };
+
+    const good = build("good", [{ at: 2.5, text: "Second." }, { at: 0.5, text: "First." }]);
+    assert.equal(good.status, 0, good.stderr);
+    const srt = fs.readFileSync(path.join(tmp, "good.srt"), "utf-8");
+    assert.match(srt, /00:00:00,600 --> 00:00:01,300\nFirst\.?\n/, "Captions must follow the start time of their line");
+    assert.match(srt, /00:00:02,600 --> 00:00:03,300\nSecond\.?\n/);
+    const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", path.join(tmp, "good.mp4"), "-ac", "1", "-ar", "1000", "-f", "s16le", "-"]);
+    const loud = (from, to) => Array.from({ length: to - from }, (_, i) => Math.abs(pcm.readInt16LE((from + i) * 2))).some((v) => v > 200);
+    assert.deepEqual(
+      [loud(0, 400), loud(600, 1300), loud(1600, 2400), loud(2600, 3300)],
+      [false, true, false, true],
+      "Each line must be heard at its own time in the film"
+    );
+
+    const tooLong = build("too-long", [{ at: 0.5, text: "First." }, { at: 1, text: "Second." }, { at: 3.5, text: "Third." }]);
+    assert.equal(tooLong.status, 1, "A line that runs into the next one must stop the build");
+    assert.ok(tooLong.stderr.includes('the line at 0.5 s ("First.") is 0.30 s too long, the next line starts at 1 s'), tooLong.stderr);
+    assert.ok(tooLong.stderr.includes('the line at 3.5 s ("Third.") is 0.30 s too long, the film ends at 4 s'), tooLong.stderr);
+
+    const mixed = build("mixed", [{ at: 0, text: "First." }, { at: 0.5, text: "Offline line." }]);
+    assert.equal(mixed.status, 1, "One offline line must not let a neural line be cut");
+
+    const offline = build("offline", [{ at: 0, text: "Offline line, longer than its place in this film." }, { at: 1, text: "Second." }]);
+    assert.equal(offline.status, 0, offline.stderr);
+    assert.ok(offline.stderr.includes("WARNING: The offline voice was cut"), offline.stderr);
+    assert.match(fs.readFileSync(path.join(tmp, "offline.srt"), "utf-8"), /--> 00:00:01,000\n[^]*\n00:00:01,100 -->/, "A cut line must not leave its caption over the next one");
+
+    for (const [narration, message] of [
+      [[{ text: "No start time." }], "Narration line 1 needs"],
+      [{ at: 0, text: "Not in a list." }, "must be a list"],
+      [[{ at: 1, text: "One." }, { at: 1, text: "Two." }], "Two narration lines start at 1 s"],
+      [[{ at: 9, text: "Late." }], "starts after the film ends at 4 s"],
+    ]) {
+      const bad = build("bad", narration);
+      assert.ok(bad.status === 1 && bad.stderr.includes(message), bad.stderr);
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 async function testStylesCatalogAndDeterminism() {
-  console.log("\n[2/8] Styles Catalog Schema & Static Determinism Audit");
+  console.log("\n[2/9] Styles Catalog Schema & Static Determinism Audit");
   const styles = loadAllStyles();
-  assert.equal(styles.length, 132, `Expected 132 styles, found ${styles.length}`);
+  assert.equal(styles.length, 133, `Expected 133 styles, found ${styles.length}`);
   const benchmarks = styles.filter((s) => s.benchmarkChannel);
   assert.equal(benchmarks.length, 100, "Expected 100 YouTube benchmarks");
 
@@ -94,7 +167,7 @@ async function testStylesCatalogAndDeterminism() {
 }
 
 async function testMcpServer() {
-  console.log("\n[3/8] Antigravity MCP Server & Studio UI Resource Handshake");
+  console.log("\n[3/9] Antigravity MCP Server & Studio UI Resource Handshake");
   const proc = spawn("node", [path.join(REPO_ROOT, "core/mcp/server.mjs")], {
     stdio: ["pipe", "pipe", "pipe"],
   });
@@ -132,7 +205,7 @@ async function testMcpServer() {
       method: "tools/call",
       params: { name: "open_explainer_studio", arguments: {} },
     });
-    assert.equal(toolCall.result.structuredContent.allStyles.length, 132);
+    assert.equal(toolCall.result.structuredContent.allStyles.length, 133);
     assert.equal(toolCall.result.structuredContent.stations.length, 8);
 
     const specCall = await sendAndRecv({
@@ -149,8 +222,37 @@ async function testMcpServer() {
   }
 }
 
+function testVoiceOffset(pyBin, tmp, soundWav) {
+  const lateWav = path.join(tmp, "late.wav");
+  const mixArgs = ["--duration", "3", "--bgm", "none", "--voice", soundWav, "--voice-offset", "1", "--out", lateWav];
+  execFileSync(pyBin, [path.join(REPO_ROOT, "core/audio/mix_master.py"), ...mixArgs], { stdio: "pipe" });
+  const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", lateWav, "-ac", "1", "-ar", "1000", "-f", "s16le", "-"]);
+  const firstSound = Array.from({ length: pcm.length / 2 }, (_, i) => Math.abs(pcm.readInt16LE(i * 2))).findIndex((v) => v > 200);
+  assert.ok(firstSound > 950 && firstSound < 1100, `--voice-offset 1 must start the voice at 1 s (got ${firstSound} ms)`);
+
+  // build-film.mjs must shift the .srt by the offset it gives the mixer. No network: this edge_tts cannot be imported.
+  fs.writeFileSync(path.join(tmp, "edge_tts.py"), "raise ImportError('not used in this test')\n");
+  fs.writeFileSync(
+    path.join(tmp, "scene.html"),
+    `<!doctype html><html><body><script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+const st = new ExplainerStage({ duration: 1, narration: "Hello." });
+st.start((t) => st.drawText("Hello", 200 + t * 100, 300));
+</script></body></html>`
+  );
+  const firstCue = (srt) => fs.readFileSync(srt, "utf-8").split("\n")[1].split(" --> ")[0];
+  const env = { ...process.env, PYTHONPATH: tmp, PYTHONDONTWRITEBYTECODE: "1" };
+  const plainSrt = path.join(tmp, "plain.srt");
+  const ttsArgs = ["--text", "Hello.", "--out-wav", path.join(tmp, "hello.wav"), "--out-srt", plainSrt];
+  execFileSync(pyBin, [path.join(REPO_ROOT, "core/audio/tts_align.py"), ...ttsArgs], { stdio: "pipe", env });
+  const filmArgs = [path.join(tmp, "scene.html"), "--skip-qa", "--fps", "5", "--bgm", "none", "--out", path.join(tmp, "film.mp4")];
+  execFileSync(process.execPath, [path.join(REPO_ROOT, "core/build-film.mjs"), ...filmArgs], { stdio: "pipe", env });
+  assert.equal(firstCue(plainSrt), "00:00:00,080");
+  assert.equal(firstCue(path.join(tmp, "film.srt")), "00:00:00,330", "The film .srt must include the 0.25 s before the voice");
+}
+
 async function testPluginManifests() {
-  console.log("\n[4/8] Antigravity, Claude Code & Cursor Plugin Manifest Checks");
+  console.log("\n[4/9] Antigravity, Claude Code & Cursor Plugin Manifest Checks");
   const allowedTopFields = new Set([
     "name",
     "description",
@@ -185,11 +287,25 @@ async function testPluginManifests() {
     skillSrc.includes("https://renoise.ai/?utm_medium=github&utm_source=explainer-video-chen-202612"),
     "SKILL.md must include full unshortened Renoise sponsor recommendation URL"
   );
+  assert.ok(
+    skillSrc.includes("https://openspeaker.ai/?r=403259&s=explainer"),
+    "SKILL.md must include full OpenSpeaker exclusive TTS partner URL"
+  );
+  const osTtsMod = await import("../audio/openspeaker-tts.mjs");
+  assert.equal(osTtsMod.OPENSPEAKER_SIGNUP_URL, "https://openspeaker.ai/?r=403259&s=explainer");
+  assert.equal(osTtsMod.normalizeOpenSpeakerVoiceId("nPczCjzI2devNBz1zQrb", "elevenlabs"), "elevenlabs_nPczCjzI2devNBz1zQrb");
+  const parsedCues = osTtsMod.parseSrtToCues("1\n00:00:00,100 --> 00:00:01,850\nPure code explainers.\n");
+  assert.equal(parsedCues.length, 1);
+  assert.equal(parsedCues[0].text, "Pure code explainers.");
+  const osHelpOut = execFileSync(process.execPath, [path.join(REPO_ROOT, "core/audio/openspeaker-tts.mjs"), "--help"], {
+    encoding: "utf-8",
+  });
+  assert.ok(osHelpOut.includes("https://openspeaker.ai/?r=403259&s=explainer"));
   pass("All plugin manifests, logo paths, and SKILL.md token budget limits passed");
 }
 
 async function testAudioPipeline() {
-  console.log("\n[5/8] Procedural Foley, Offline TTS & -14 LUFS Audio Mixer Checks");
+  console.log("\n[5/9] Procedural Foley, Offline TTS & -14 LUFS Audio Mixer Checks");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "explainer-audio-test-"));
   const pyBin = resolvePythonBin();
   try {
@@ -198,9 +314,11 @@ async function testAudioPipeline() {
       stdio: "pipe",
     });
     assert.ok(fs.statSync(sfxWav).size > 4000);
+    testVoiceOffset(pyBin, tmp, sfxWav);
+    testTimedNarration();
 
     const voWav = path.join(tmp, "vo.wav");
-    const srtPath = path.join(tmp, "vo.srt");
+    const srtPath = path.join(tmp, "new-folder", "vo.srt");
     execFileSync(
       pyBin,
       [
@@ -240,17 +358,102 @@ async function testAudioPipeline() {
       { stdio: "pipe" }
     );
     assert.ok(fs.statSync(mixWav).size > 100000);
+    testVoiceFallback();
     pass("Procedural SFX, offline TTS + SRT generation, and -14 LUFS sidechain mixer passed");
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 }
 
+function testVoiceFallback() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "explainer-voice-test-"));
+  try {
+    // Stand-in for edge-tts, so the test needs no network: drops the connection as often as `fails` says.
+    execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "sine=d=1", path.join(tmp, "speech.mp3")], { stdio: "ignore" });
+    fs.writeFileSync(
+      path.join(tmp, "edge_tts.py"),
+      `import pathlib
+here = pathlib.Path(__file__).parent
+class Communicate:
+    def __init__(self, *args, **kwargs): pass
+    async def stream(self):
+        fails = int((here / "fails").read_text())
+        if fails:
+            (here / "fails").write_text(str(fails - 1))
+            raise ConnectionError("connection dropped")
+        yield {"type": "audio", "data": (here / "speech.mp3").read_bytes()}
+        if not (here / "no-words").exists():
+            yield {"type": "WordBoundary", "offset": 1000000, "duration": 5000000, "text": "Hello"}
+`
+    );
+    fs.writeFileSync(
+      path.join(tmp, "scene.html"),
+      `<!doctype html><html><body><script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+const st = new ExplainerStage({ duration: 1, narration: "Hello." });
+st.start((t) => st.drawText("Hello", 200 + t * 100, 300));
+</script></body></html>`
+    );
+    const run = (bin, args, fails) => {
+      fs.writeFileSync(path.join(tmp, "fails"), String(fails));
+      const env = { ...process.env, PYTHONPATH: tmp, PYTHONDONTWRITEBYTECODE: "1" };
+      return spawnSync(bin, args, { encoding: "utf-8", env });
+    };
+
+    const ttsArgs = [path.join(REPO_ROOT, "core/audio/tts_align.py"), "--text", "Hello.", "--out-wav", path.join(tmp, "vo.wav")];
+    const retried = run(resolvePythonBin(), ttsArgs, 1);
+    assert.equal(JSON.parse(retried.stdout).engine, "edge-tts", "One dropped connection must be retried");
+    assert.equal(retried.stderr, "");
+
+    const fellBack = run(resolvePythonBin(), ttsArgs, 9);
+    const voice = JSON.parse(fellBack.stdout);
+    assert.equal(voice.engine, "offline-fallback");
+    assert.equal(voice.fallbackReason, "ConnectionError: connection dropped");
+    assert.ok([null, "Samantha"].includes(voice.voice), "The fallback must name the voice it really used");
+    assert.ok(fellBack.stderr.includes("WARNING: edge-tts failed"), "The fallback must print a warning");
+
+    const buildArgs = [path.join(REPO_ROOT, "core/build-film.mjs"), path.join(tmp, "scene.html"), "--skip-qa", "--fps", "5", "--bgm", "none"];
+    const film = run(process.execPath, [...buildArgs, "--out", path.join(tmp, "film.mp4")], 9);
+    assert.equal(JSON.parse(film.stdout).voiceEngine, "offline-fallback", "build-film must report the engine");
+    assert.ok(film.stderr.includes("WARNING: edge-tts failed"), "build-film must show the warning");
+
+    assert.ok(fs.readFileSync(path.join(tmp, "film.srt"), "utf-8").includes("Hello"), "build-film must write the .srt next to the MP4");
+
+    fs.writeFileSync(path.join(tmp, "no-words"), "");
+    const wordless = run(process.execPath, [...buildArgs, "--out", path.join(tmp, "wordless.mp4")], 0);
+    assert.equal(wordless.status, 0, `A voice without word times must still build: ${wordless.stderr}`);
+
+    const strict = run(process.execPath, [...buildArgs, "--require-voice", "--out", path.join(tmp, "strict.mp4")], 9);
+    assert.equal(strict.status, 1, "--require-voice must stop the build");
+    assert.ok(!fs.existsSync(path.join(tmp, "strict.mp4")) && !fs.existsSync(path.join(tmp, "strict.srt")), "A stopped build must leave no files");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 async function testAllStylesReadcheck(styles) {
-  console.log(`\n[6/8] Dual-Aspect (16:9 & 9:16) Headless Readcheck QA Across All ${styles.length} Styles`);
+  console.log(`\n[6/9] Dual-Aspect (16:9 & 9:16) Headless Readcheck QA Across All ${styles.length} Styles`);
   const browser = await launchHeadlessBrowser();
   const failures = [];
   try {
+    // build-film.mjs reads bgm and narration from EXPLAINER_META
+    const srv = await startStaticServer();
+    try {
+      const page = await browser.newPage();
+      await page.goto(`${srv.baseUrl}/core/runtime/stage.js`);
+      const meta = await page.evaluate(async () => {
+        const { ExplainerStage } = await import("/core/runtime/stage.js");
+        new ExplainerStage({ bgm: "bento_warm", narration: "Optional narration script.", lang: "pt" });
+        return window.EXPLAINER_META;
+      });
+      await page.close();
+      assert.equal(meta.bgm, "bento_warm", "ExplainerStage must keep the bgm option");
+      assert.equal(meta.narration, "Optional narration script.", "ExplainerStage must keep the narration option");
+      assert.equal(meta.lang, "pt", "ExplainerStage must keep the lang option");
+    } finally {
+      await srv.close();
+    }
+
     const batchSize = 4;
     for (let i = 0; i < styles.length; i += batchSize) {
       const batch = styles.slice(i, i + batchSize);
@@ -272,8 +475,29 @@ async function testAllStylesReadcheck(styles) {
   pass(`All ${styles.length} styles passed 16:9 & 9:16 boundary, collision, and motion QA`);
 }
 
+function testGalleryDemoAssets() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "gallery-assets-"));
+  try {
+    const src = path.join(tmp, "demo");
+    const dst = path.join(tmp, "site");
+    fs.mkdirSync(path.join(src, "renders"), { recursive: true });
+    fs.mkdirSync(path.join(src, "assets/textures"), { recursive: true });
+    const publicFiles = ["index.html", "assets/model.glb", "assets/textures/albedo.png"];
+    for (const file of [...publicFiles, "notes.txt", "renders/test-preview.txt", "assets/.draft"]) {
+      fs.writeFileSync(path.join(src, file), file);
+    }
+    copyGalleryDemo(src, dst);
+    assert.deepEqual(fs.readdirSync(dst).sort(), ["assets", "index.html"]);
+    assert.deepEqual(fs.readdirSync(path.join(dst, "assets")).sort(), ["model.glb", "textures"]);
+    for (const file of publicFiles) assert.equal(fs.readFileSync(path.join(dst, file), "utf8"), file);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 async function testDocsAndReadmes(styles) {
-  console.log("\n[7/8] 9-Language Gallery, SEO Assets & 10-File README Integrity Checks");
+  testGalleryDemoAssets();
+  console.log("\n[7/9] 9-Language Gallery, SEO Assets & 10-File README Integrity Checks");
   const styleIds = new Set(styles.map((s) => s.id));
   assert.equal(LOCALES.length, 9);
   for (const { code } of LOCALES) {
@@ -310,6 +534,14 @@ async function testDocsAndReadmes(styles) {
     "docs/trailer/launch-trailer-16x9.mp4",
     "docs/vendor/jsm/geometries/RoundedBoxGeometry.js",
     "docs/vendor/jsm/environments/RoomEnvironment.js",
+    "docs/vendor/jsm/loaders/GLTFLoader.js",
+    "docs/vendor/jsm/loaders/DRACOLoader.js",
+    "docs/vendor/jsm/utils/BufferGeometryUtils.js",
+    "docs/vendor/jsm/libs/draco/draco_decoder.js",
+    "docs/vendor/jsm/libs/draco/draco_decoder.wasm",
+    "docs/vendor/jsm/libs/draco/draco_wasm_wrapper.js",
+    "docs/runtime/glb-loader.js",
+    "docs/demos/glb-3d-showcase/assets/orbital-relay.glb",
   ];
   for (const docFile of requiredDocs) {
     const abs = path.join(REPO_ROOT, docFile);
@@ -336,10 +568,29 @@ async function testDocsAndReadmes(styles) {
     assert.ok(content.includes("npx skills add doorlessai/explainer-video"), `${readmeName} must include skills.sh install command`);
     assert.ok(!content.includes("npx github:doorlessai/explainer-video"), `${readmeName} must not display retired npx repo-to-video block`);
     assert.ok(content.includes('id="sponsor-renoise"'), `${readmeName} must include Renoise sponsor anchor`);
+    assert.ok(content.includes('id="sponsor-openspeaker"'), `${readmeName} must include OpenSpeaker sponsor anchor`);
+    assert.ok(
+      content.indexOf('id="sponsor-renoise"') < content.indexOf('id="sponsor-openspeaker"'),
+      `${readmeName} must place OpenSpeaker #2 right below Renoise #1`
+    );
+    const renoiseUrl = readmeName === "README.md"
+      ? "https://renoise.ai/mcp?utm_medium=github&amp;utm_source=explainer-video-chen-202612"
+      : "https://renoise.ai/?utm_medium=github&amp;utm_source=explainer-video-chen-202612";
+    const renoiseRow = content.split('id="sponsor-renoise"')[1].split("</tr>")[0];
+    assert.equal(content.split(renoiseUrl).length - 1, 2, `${readmeName} must have exactly two Renoise tracking URLs`);
+    assert.deepEqual(
+      Array.from(renoiseRow.matchAll(/href="([^"]+)"/g), (match) => match[1]),
+      [renoiseUrl, renoiseUrl],
+      `${readmeName} must link the Renoise logo and CTA to the correct campaign`
+    );
+    if (readmeName === "README.md") {
+      assert.ok(renoiseRow.includes(`<a href="${renoiseUrl}"><img `) && renoiseRow.includes("<br><strong>Renoise</strong></a>"), "Linked Renoise logo and name");
+      assert.ok(renoiseRow.includes("20 free credits") && renoiseRow.includes(`<a href="${renoiseUrl}"><strong>Connect Renoise MCP →</strong></a>`), "Renoise MCP offer and linked CTA");
+    }
     assert.equal(
-      (content.match(/https:\/\/renoise\.ai\/\?utm_medium=github&amp;utm_source=explainer-video-chen-202612/g) || []).length,
+      (content.match(/https:\/\/openspeaker\.ai\/\?r=403259&amp;s=explainer/g) || []).length,
       2,
-      `${readmeName} must link both Renoise logo and CTA to full explainer-video UTM URL`
+      `${readmeName} must link both OpenSpeaker logo and CTA to full explainer-video referral+source URL`
     );
     assert.ok(!content.includes("compare.renoise.ai"), `${readmeName} must keep single tracked Renoise CTA without competing compare link`);
     const zh = readmeName.endsWith("README.zh-CN.md");
@@ -391,9 +642,9 @@ async function testDocsAndReadmes(styles) {
 }
 
 async function testRepoCliAndTrailer() {
-  console.log("\n[8/8] Instant Repo-to-Video CLI & Official Sizzle Trailer Checks");
+  console.log("\n[8/9] Instant Repo-to-Video CLI & Official Sizzle Trailer Checks");
   const listOut = execFileSync(process.execPath, [path.join(REPO_ROOT, "core/cli.mjs"), "list"], { encoding: "utf-8" });
-  assert.ok(listOut.includes("132 Deterministic Templates"), "CLI list should report 132 templates");
+  assert.ok(listOut.includes("133 Deterministic Templates"), "CLI list should report 133 templates");
   assert.ok(listOut.includes("100+ YouTube 3D & animation styles"), "CLI list should include YouTube styles");
   assert.ok(isDirectCliRun(import.meta.url), "Cross-platform isDirectCliRun guard must match active script");
   const buildHelp = execFileSync(process.execPath, [path.join(REPO_ROOT, "core/build-film.mjs"), "--help"], { encoding: "utf-8" });
@@ -423,16 +674,781 @@ async function testRepoCliAndTrailer() {
   pass("npx repo-to-video CLI, custom payload QA, and 16:9 master sizzle trailer verified");
 }
 
+function rewriteRuntimeForDocs(src) {
+  return src
+    .replace(/(["'])\/node_modules\/three\/build\/three\.module\.js\1/g, "$1../vendor/three.module.js$1")
+    .replace(/(["'])\/node_modules\/three\/examples\/jsm\//g, "$1../vendor/jsm/");
+}
+
+function fileSha256(abs) {
+  if (!fs.existsSync(abs)) return null;
+  return createHash("sha256").update(fs.readFileSync(abs)).digest("hex");
+}
+
+function testDocsRuntimeAndVendorSync() {
+  const issues = [];
+  const runtimePairs = [
+    ["core/runtime/glb-loader.js", "docs/runtime/glb-loader.js"],
+    ["core/runtime/stage.js", "docs/runtime/stage.js"],
+  ];
+  for (const [coreRel, docsRel] of runtimePairs) {
+    const coreAbs = path.join(REPO_ROOT, coreRel);
+    const docsAbs = path.join(REPO_ROOT, docsRel);
+    if (!fs.existsSync(coreAbs) || !fs.existsSync(docsAbs)) {
+      issues.push(`Missing runtime sync pair: ${coreRel} / ${docsRel}`);
+      continue;
+    }
+    const expected = rewriteRuntimeForDocs(fs.readFileSync(coreAbs, "utf-8"));
+    const actual = fs.readFileSync(docsAbs, "utf-8");
+    if (expected !== actual) {
+      issues.push(
+        `${docsRel} is stale vs rewritten ${coreRel} (core sha256 ${fileSha256(coreAbs)}, docs sha256 ${fileSha256(docsAbs)})`
+      );
+    }
+  }
+
+  for (const vendorFile of ["GLTFLoader.js", "DRACOLoader.js"]) {
+    const srcAbs = path.join(REPO_ROOT, "node_modules/three/examples/jsm/loaders", vendorFile);
+    const docsAbs = path.join(REPO_ROOT, "docs/vendor/jsm/loaders", vendorFile);
+    if (!fs.existsSync(docsAbs)) {
+      issues.push(`Missing vendored file: docs/vendor/jsm/loaders/${vendorFile}`);
+    } else if (fs.existsSync(srcAbs) && !fs.readFileSync(srcAbs).equals(fs.readFileSync(docsAbs))) {
+      issues.push(
+        `docs/vendor/jsm/loaders/${vendorFile} differs from node_modules/three (expected sha256 ${fileSha256(srcAbs)}, got ${fileSha256(docsAbs)})`
+      );
+    }
+  }
+
+  const licensePairs = [
+    ["docs/vendor/LICENSE-THREE.txt", "node_modules/three/LICENSE"],
+    ["docs/vendor/jsm/libs/draco/LICENSE", "core/scripts/licenses/Apache-2.0.txt"],
+    ["docs/vendor/jsm/libs/draco/README.md", "node_modules/three/examples/jsm/libs/draco/README.md"],
+  ];
+  for (const [docsRel, srcRel] of licensePairs) {
+    const docsAbs = path.join(REPO_ROOT, docsRel);
+    const srcAbs = path.join(REPO_ROOT, srcRel);
+    if (!fs.existsSync(docsAbs)) {
+      issues.push(`Missing vendored license/notice file: ${docsRel} (pending scripts/docs regeneration)`);
+    } else if (fs.existsSync(srcAbs) && !fs.readFileSync(srcAbs).equals(fs.readFileSync(docsAbs))) {
+      issues.push(`${docsRel} differs from ${srcRel}`);
+    }
+  }
+
+  if (issues.length) {
+    assert.fail(
+      `Docs/core sync guard failed (expected pending until docs regeneration after runtime/scripts fixes):\n - ${issues.join("\n - ")}`
+    );
+  }
+}
+
+async function testGLBLoaderAndReadcheck() {
+  console.log("\n[9/9] GLB Loader, Deterministic Animation Sync & 3D Readcheck Obstacles");
+  const srv = await startStaticServer();
+  const browser = await launchHeadlessBrowser();
+  try {
+    const page = await browser.newPage();
+    const pageErrors = [];
+    page.on("pageerror", (e) => pageErrors.push(e.message));
+    await page.goto(`${srv.baseUrl}/core/tests/fixtures/glb-harness.html`, { waitUntil: "networkidle" });
+    const report = await page.evaluate(async () => {
+      const glb = await import("/core/runtime/glb-loader.js");
+      const { ExplainerStage } = await import("/core/runtime/stage.js");
+      const THREE = glb.THREE;
+      const assetUrl = "/styles/glb-3d-showcase/demo/assets/orbital-relay.glb";
+      const model = await glb.loadGLB(assetUrl, { targetSize: 4, envMapIntensity: 0.85 });
+
+      const result = {
+        clipNames: model.clipNames,
+        duration: model.getDuration(),
+        meshCount: 0,
+        skinnedCount: 0,
+        pbrOk: true,
+        envIntensities: new Set(),
+      };
+      model.content.traverse((o) => {
+        if (!o.isMesh && !o.isSkinnedMesh) return;
+        result.meshCount++;
+        if (o.isSkinnedMesh) result.skinnedCount++;
+        if (!o.castShadow || !o.receiveShadow) result.pbrOk = false;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const mat of mats) {
+          if (mat && mat.isMeshStandardMaterial) result.envIntensities.add(mat.envMapIntensity);
+        }
+      });
+      result.envIntensities = [...result.envIntensities];
+
+      const sizeArr = model.metrics.size.toArray();
+      const center = new THREE.Vector3();
+      model.metrics.box.getCenter(center);
+      result.metrics = {
+        scale: model.metrics.scale,
+        offset: model.metrics.offset.toArray(),
+        maxDim: Math.max(...sizeArr),
+        minY: model.metrics.box.min.y,
+        centerX: center.x,
+        centerZ: center.z,
+      };
+
+      // Posed world bounds across the timeline (must not rely solely on precomputed metrics).
+      result.posed = [0, 0.5, 1.25, 2, 3, 4, 5, 6, 8].map((t) => {
+        model.setTime(t);
+        model.root.updateMatrixWorld(true);
+        const b = model.getWorldBounds();
+        const s = b.getSize(new THREE.Vector3());
+        return {
+          t,
+          finite: [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z, s.x, s.y, s.z].every(Number.isFinite),
+          maxDim: Math.max(s.x, s.y, s.z),
+          minY: b.min.y,
+        };
+      });
+      result.pivot = {
+        scale: model.pivot.scale.toArray(),
+        position: model.pivot.position.toArray(),
+        parentIsRoot: model.root.children.includes(model.pivot),
+        contentChild: model.pivot.children.includes(model.content),
+      };
+
+      const pose = (t) => {
+        model.setTime(t);
+        model.root.updateMatrixWorld(true);
+        const bones = [];
+        model.content.traverse((o) => {
+          if (!o.isBone) return;
+          const p = new THREE.Vector3();
+          o.getWorldPosition(p);
+          bones.push(p.x.toFixed(5), p.y.toFixed(5), p.z.toFixed(5));
+        });
+        const b = model.getWorldBounds();
+        return {
+          bones,
+          box: [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map((v) => v.toFixed(5)),
+        };
+      };
+      const a = pose(1.25);
+      pose(0.3);
+      pose(2.4);
+      const b = pose(1.25);
+      result.deterministic = JSON.stringify(a) === JSON.stringify(b);
+      result.animated = JSON.stringify(pose(0).bones) !== JSON.stringify(pose(2).bones);
+      result.boneCount = a.bones.length / 3;
+
+      // speed/offset must map t -> t * speed + offset exactly (no double timeScale).
+      const defaultAt15 = pose(1.5);
+      model.setClip(0, { speed: 2, offset: 1 });
+      const acceleratedAt025 = pose(0.25);
+      result.speedOffsetOk = JSON.stringify(acceleratedAt025) === JSON.stringify(defaultAt15);
+      model.setClip(0);
+
+      // setClip errors must be atomic: active clips/actions, duration and pose stay unchanged.
+      const poseAtCurrentTime = () => {
+        model.root.updateMatrixWorld(true);
+        const bones = [];
+        model.content.traverse((o) => {
+          if (!o.isBone) return;
+          const p = new THREE.Vector3();
+          o.getWorldPosition(p);
+          bones.push(p.x.toFixed(5), p.y.toFixed(5), p.z.toFixed(5));
+        });
+        const b = model.getWorldBounds();
+        return JSON.stringify({
+          bones,
+          box: [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map((v) => v.toFixed(5)),
+        });
+      };
+      const captureClipState = () => ({
+        activeClips: model.sync.activeClips.length,
+        actions: model.sync.actions.length,
+        duration: model.getDuration(),
+        pose: poseAtCurrentTime(),
+      });
+      model.setTime(0.75);
+      const beforeInvalid = captureClipState();
+      const invalidAttempts = [];
+      for (const [name, selector] of [
+        ["name", "__missing_clip__"],
+        ["array", [0, "__missing_clip__"]],
+        ["index", 99],
+      ]) {
+        let errMsg = null;
+        try {
+          model.setClip(selector);
+        } catch (err) {
+          errMsg = String(err?.message || err);
+        }
+        const after = captureClipState();
+        invalidAttempts.push({
+          name,
+          error: errMsg,
+          sameActiveClips: after.activeClips === beforeInvalid.activeClips,
+          sameActions: after.actions === beforeInvalid.actions,
+          sameDuration: after.duration === beforeInvalid.duration,
+          samePose: after.pose === beforeInvalid.pose,
+          afterActiveClips: after.activeClips,
+          afterActions: after.actions,
+          afterDuration: after.duration,
+        });
+      }
+      model.setClip(0);
+      result.invalidClipError = invalidAttempts[0].error;
+      result.clipAtomicity = {
+        before: {
+          activeClips: beforeInvalid.activeClips,
+          actions: beforeInvalid.actions,
+          duration: beforeInvalid.duration,
+        },
+        attempts: invalidAttempts,
+      };
+      result.activeClipCount = model.sync.activeClips.length;
+
+      const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.1, 100);
+      camera.position.set(0, 2.3, 9.5);
+      camera.lookAt(0, 1.8, 0);
+      camera.updateMatrixWorld(true);
+      result.rawRect = glb.projectBox3ToStage(model.getWorldBounds(), camera, { W: 1920, H: 1080 });
+
+      // Empty/meshless and Points-only normalization must stay finite and project safely.
+      const emptyNorm = glb.normalizeGLBModel(new THREE.Group());
+      const emptyProjection = glb.projectBox3ToStage(emptyNorm.metrics.box, camera, { W: 1920, H: 1080 });
+      const pointsObj = new THREE.Points(
+        new THREE.BufferGeometry().setAttribute(
+          "position",
+          new THREE.Float32BufferAttribute([0, 0, 0, 1, 2, 3], 3)
+        ),
+        new THREE.PointsMaterial({ size: 1 })
+      );
+      const pointsNorm = glb.normalizeGLBModel(pointsObj, { targetSize: 2 });
+      let pointsProjectionError = null;
+      let pointsProjection = null;
+      try {
+        pointsProjection = glb.projectBox3ToStage(pointsNorm.pivot, camera, { W: 1920, H: 1080 });
+      } catch (err) {
+        pointsProjectionError = String(err?.message || err);
+      }
+      const pointsBox = pointsNorm.metrics.box;
+      result.emptyBounds = {
+        emptyPivotFinite:
+          emptyNorm.pivot.position.toArray().every(Number.isFinite) &&
+          emptyNorm.pivot.scale.toArray().every(Number.isFinite),
+        emptySizeFinite: emptyNorm.metrics.size.toArray().every(Number.isFinite),
+        emptyBoxEmpty: emptyNorm.metrics.box.isEmpty(),
+        emptyProjection,
+        pointsPivotFinite:
+          pointsNorm.pivot.position.toArray().every(Number.isFinite) &&
+          pointsNorm.pivot.scale.toArray().every(Number.isFinite),
+        pointsSizeFinite: pointsNorm.metrics.size.toArray().every(Number.isFinite),
+        pointsBoxOk:
+          pointsBox.isBox3 &&
+          (pointsBox.isEmpty() ||
+            [pointsBox.min.x, pointsBox.min.y, pointsBox.min.z, pointsBox.max.x, pointsBox.max.y, pointsBox.max.z].every(
+              Number.isFinite
+            )),
+        pointsProjectionError,
+        pointsProjectionReturned: pointsProjection !== null,
+      };
+
+      // 9:16 projection must sync the perspective camera aspect to stage W/H.
+      const stage916 = { W: 1080, H: 1920 };
+      const cam916 = new THREE.PerspectiveCamera(36, 16 / 9, 0.1, 100);
+      cam916.position.set(0, 0, 6);
+      cam916.lookAt(0, 0, 0);
+      cam916.updateMatrixWorld(true);
+      const centeredBox = new THREE.Box3(new THREE.Vector3(-0.5, -0.5, -0.5), new THREE.Vector3(0.5, 0.5, 0.5));
+      const rect916 = glb.projectBox3ToStage(centeredBox, cam916, stage916);
+      const aspectAfter916 = cam916.aspect;
+      const refCam = new THREE.PerspectiveCamera(36, 1080 / 1920, 0.1, 100);
+      refCam.position.set(0, 0, 6);
+      refCam.lookAt(0, 0, 0);
+      refCam.updateMatrixWorld(true);
+      refCam.updateProjectionMatrix();
+      let rxMin = Infinity;
+      let ryMin = Infinity;
+      let rxMax = -Infinity;
+      let ryMax = -Infinity;
+      for (const x of [-0.5, 0.5]) {
+        for (const y of [-0.5, 0.5]) {
+          for (const z of [-0.5, 0.5]) {
+            const p = new THREE.Vector3(x, y, z).project(refCam);
+            const sx = (p.x * 0.5 + 0.5) * 1080;
+            const sy = (-p.y * 0.5 + 0.5) * 1920;
+            rxMin = Math.min(rxMin, sx);
+            rxMax = Math.max(rxMax, sx);
+            ryMin = Math.min(ryMin, sy);
+            ryMax = Math.max(ryMax, sy);
+          }
+        }
+      }
+      const expected916 = {
+        x0: Math.round(rxMin),
+        y0: Math.round(ryMin),
+        x1: Math.round(rxMax),
+        y1: Math.round(ryMax),
+        width: Math.round(rxMax - rxMin),
+        height: Math.round(ryMax - ryMin),
+      };
+
+      const offscreenBox = new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(2, 1, 1));
+      const camOff = new THREE.PerspectiveCamera(36, 16 / 9, 0.1, 100);
+      camOff.position.set(0, 0, 6);
+      camOff.lookAt(0, 0, 0);
+      camOff.updateMatrixWorld(true);
+      const clamped = glb.projectBox3ToStage(offscreenBox, camOff, stage916, { clampToViewport: true });
+      const unclamped = glb.projectBox3ToStage(offscreenBox, camOff, stage916, { clampToViewport: false });
+      const behindBox = new THREE.Box3(new THREE.Vector3(-1, -1, 7), new THREE.Vector3(1, 1, 8));
+      const farRightBox = new THREE.Box3(new THREE.Vector3(10, -0.5, -0.5), new THREE.Vector3(11, 0.5, 0.5));
+      result.projection916 = {
+        rect: rect916,
+        aspectAfter: aspectAfter916,
+        aspectSynced: Math.abs(aspectAfter916 - 1080 / 1920) < 1e-9,
+        expected: expected916,
+      };
+      result.offscreen = {
+        clamped,
+        unclamped,
+        behind: glb.projectBox3ToStage(behindBox, camOff, stage916),
+        empty: glb.projectBox3ToStage(new THREE.Box3(), camOff, stage916),
+        farRightClamped: glb.projectBox3ToStage(farRightBox, camOff, stage916, { clampToViewport: true }),
+      };
+
+      // An actual ExplainerStage run registers and clears obstacles per seekTo(t).
+      const stage = new ExplainerStage({ id: "glb-unit", duration: 2, fps: 10, capture: true });
+      stage.start((t, s) => {
+        model.setTime(t);
+        model.registerBounds(s, camera, { label: "orbital-relay.glb", padding: 8 });
+      });
+      const snap1 = window.__EXPLAINER_READCHECK__(0.6);
+      const snap2 = window.__EXPLAINER_READCHECK__(0.6);
+      result.obstacles = snap1.obstacles;
+      result.repeatObstacleCount = snap2.obstacles.length;
+
+      // Visibility must follow the current frame, even after sampling a visible pose.
+      result.visibility = [[1920, 1080], [1080, 1920]].map(([W, H]) => {
+        const surface = { W, H, registerObstacleRect: (rect) => rect };
+        const cam = new THREE.PerspectiveCamera(40, W / H, 0.1, 20);
+        cam.position.set(0, 2, 9);
+        const visible = !!model.registerBounds(surface, cam);
+        model.root.visible = false;
+        const hidden = !!model.registerBounds(surface, cam);
+        const hiddenOverride = !!model.registerBounds(surface, cam, { box: model.getWorldBounds() });
+        model.root.visible = true;
+        cam.far = 2;
+        const beyondFar = !!model.registerBounds(surface, cam);
+        cam.far = 9;
+        const crossesFar = !!model.registerBounds(surface, cam);
+        cam.far = 20;
+        const parent = new THREE.Group();
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+        parent.add(mesh);
+        const project = () => glb.projectBox3ToStage(mesh, cam, surface);
+        const original = project();
+        const child = mesh.clone();
+        child.position.x = 2;
+        child.visible = false;
+        mesh.add(child);
+        const ignoresChild = project()?.width === original.width;
+        parent.visible = false;
+        const hiddenAncestor = !!project();
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+        return { visible, hidden, hiddenOverride, beyondFar, crossesFar, ignoresChild, hiddenAncestor };
+      });
+
+      // DRACOLoader decoder files must be reachable at the configured path.
+      const dracoFiles = ["draco_decoder.js", "draco_decoder.wasm", "draco_wasm_wrapper.js"];
+      result.draco = [];
+      for (const f of dracoFiles) {
+        const res = await fetch(location.origin + glb.DEFAULT_DRACO_DECODER_PATH + f);
+        const buf = await res.arrayBuffer();
+        result.draco.push({ file: f, status: res.status, bytes: buf.byteLength });
+      }
+
+      // End-to-end Draco-compressed GLB decode through DRACOLoader.
+      const dracoModel = await glb.loadGLB("/core/tests/fixtures/orbital-relay-draco.glb", { targetSize: 4 });
+      let dracoMeshes = 0;
+      let dracoSkinned = 0;
+      dracoModel.content.traverse((o) => {
+        if (!o.isMesh && !o.isSkinnedMesh) return;
+        dracoMeshes++;
+        if (o.isSkinnedMesh) dracoSkinned++;
+      });
+      result.dracoModel = {
+        meshes: dracoMeshes,
+        skinned: dracoSkinned,
+        clips: dracoModel.clipNames,
+        duration: dracoModel.getDuration(),
+        maxDim: Math.max(...dracoModel.metrics.size.toArray()),
+      };
+      dracoModel.dispose();
+
+      try {
+        await glb.loadGLB("/styles/glb-3d-showcase/demo/assets/does-not-exist.glb");
+        result.missingError = null;
+      } catch (err) {
+        result.missingError = String(err?.message || err);
+      }
+
+      // Shared DRACOLoader pair must survive a failed load and decode again afterwards.
+      const pair = glb.createGLTFLoader();
+      const dracoUrl = "/core/tests/fixtures/orbital-relay-draco.glb";
+      let sharedFirstMeshes = 0;
+      let sharedFirstError = null;
+      try {
+        const firstShared = await glb.loadGLB(dracoUrl, {
+          gltfLoader: pair.loader,
+          dracoLoader: pair.dracoLoader,
+          targetSize: 3,
+        });
+        firstShared.content.traverse((o) => {
+          if (o.isMesh || o.isSkinnedMesh) sharedFirstMeshes++;
+        });
+        firstShared.dispose();
+      } catch (err) {
+        sharedFirstError = String(err?.message || err);
+      }
+      let sharedMissingError = null;
+      try {
+        await glb.loadGLB("/styles/glb-3d-showcase/demo/assets/shared-does-not-exist.glb", {
+          gltfLoader: pair.loader,
+          dracoLoader: pair.dracoLoader,
+          targetSize: 3,
+        });
+      } catch (err) {
+        sharedMissingError = String(err?.message || err);
+      }
+      let sharedRecoveryError = null;
+      let sharedSecondMeshes = 0;
+      let sharedSecondClips = [];
+      try {
+        const secondShared = await glb.loadGLB(dracoUrl, {
+          gltfLoader: pair.loader,
+          dracoLoader: pair.dracoLoader,
+          targetSize: 3,
+        });
+        secondShared.content.traverse((o) => {
+          if (o.isMesh || o.isSkinnedMesh) sharedSecondMeshes++;
+        });
+        sharedSecondClips = secondShared.clipNames;
+        secondShared.dispose();
+      } catch (err) {
+        sharedRecoveryError = String(err?.message || err);
+      }
+      try {
+        pair.dracoLoader?.dispose?.();
+      } catch {}
+      result.sharedLoader = {
+        firstMeshes: sharedFirstMeshes,
+        firstError: sharedFirstError,
+        missingError: sharedMissingError,
+        recoveryError: sharedRecoveryError,
+        secondMeshes: sharedSecondMeshes,
+        secondClips: sharedSecondClips,
+      };
+
+      // SkinnedMesh skeletons/boneTextures must be disposed, and dispose() must be idempotent.
+      const uniqueSkeletons = new Set();
+      model.content.traverse((o) => {
+        if (o.isSkinnedMesh && o.skeleton) uniqueSkeletons.add(o.skeleton);
+      });
+      let boneTextureBefore = 0;
+      for (const sk of uniqueSkeletons) {
+        if (typeof sk.computeBoneTexture === "function") sk.computeBoneTexture();
+        if (sk.boneTexture) boneTextureBefore++;
+      }
+      let doubleDisposeOk = true;
+      model.dispose();
+      try {
+        model.dispose();
+      } catch (err) {
+        doubleDisposeOk = false;
+      }
+      const nullBoneTextures = [...uniqueSkeletons].filter((sk) => sk.boneTexture === null).length;
+      result.skeletonDisposal = {
+        skeletonCount: uniqueSkeletons.size,
+        boneTextureBefore,
+        nullBoneTextures,
+        doubleDisposeOk,
+      };
+
+      return result;
+    });
+    await page.close();
+
+    assert.equal(pageErrors.length, 0, `GLB harness page errors: ${pageErrors.join("; ")}`);
+    assert.ok(report.clipNames.includes("Orbital Relay Loop"), `Unexpected GLB clips: ${report.clipNames.join(", ")}`);
+    assert.equal(report.duration, 8);
+    assert.ok(report.meshCount >= 10, `Expected imported meshes, got ${report.meshCount}`);
+    assert.ok(report.skinnedCount >= 1, "Expected at least one skinned mesh in sample GLB");
+    assert.ok(report.boneCount >= 12, `Expected rig bones in sample GLB, got ${report.boneCount}`);
+    assert.ok(report.pbrOk, "applyStudioPBR must enable cast/receive shadows on imported meshes");
+    assert.deepEqual(report.envIntensities, [0.85], "PBR envMapIntensity option should be applied");
+    assert.ok(Math.abs(report.metrics.maxDim - 4) < 1e-3, `GLB max dimension not normalized to 4: ${report.metrics.maxDim}`);
+    assert.ok(Math.abs(report.metrics.minY) < 1e-3, `GLB bottom not grounded at y=0: ${report.metrics.minY}`);
+    assert.ok(Math.abs(report.metrics.centerX) < 1e-3 && Math.abs(report.metrics.centerZ) < 1e-3, "GLB not centered on X/Z");
+    assert.ok(report.deterministic, "Animation pose must be identical after forward/backward scrubbing to the same t");
+    assert.ok(report.animated, "Animation pose must change across time");
+    assert.ok(report.speedOffsetOk, "speed/offset scrub must map t to t * speed + offset deterministically");
+    assert.ok(/not found/.test(report.invalidClipError || ""), `Invalid clip should throw a clear error, got: ${report.invalidClipError}`);
+    assert.equal(report.activeClipCount, 1);
+    assert.ok(report.rawRect && report.rawRect.width > 80 && report.rawRect.height > 80, "Projected Box3 rect should be non-trivial");
+    assert.ok(report.rawRect.x0 >= 0 && report.rawRect.x1 <= 1920 && report.rawRect.y0 >= 0 && report.rawRect.y1 <= 1080, "Projected rect should clamp to viewport");
+    assert.equal(report.repeatObstacleCount, 1, "seekTo() must clear and re-register exactly one obstacle per frame");
+    for (const visibility of report.visibility) {
+      assert.deepEqual(visibility, {
+        visible: true, hidden: false, hiddenOverride: false, beyondFar: false,
+        crossesFar: true, ignoresChild: true, hiddenAncestor: false,
+      }, "3D obstacles must respect visibility and camera clipping");
+    }
+    assert.equal(report.obstacles.length, 1);
+    assert.equal(report.obstacles[0].label, "orbital-relay.glb");
+    assert.equal(report.obstacles[0].role, "3d-object");
+    assert.equal(report.obstacles[0].avoid, true);
+    assert.ok(report.obstacles[0].x1 > report.obstacles[0].x0 && report.obstacles[0].y1 > report.obstacles[0].y0);
+    for (const d of report.draco) {
+      assert.equal(d.status, 200, `Draco decoder missing: ${d.file}`);
+      assert.ok(d.bytes > 1000, `Draco decoder empty: ${d.file}`);
+    }
+    assert.ok(report.dracoModel.meshes >= 10, `Draco GLB should decode meshes, got ${report.dracoModel.meshes}`);
+    assert.ok(report.dracoModel.skinned >= 1, "Draco GLB should preserve skinned meshes");
+    assert.ok(report.dracoModel.clips.includes("Orbital Relay Loop"), "Draco GLB should preserve animation clips");
+    assert.equal(report.dracoModel.duration, 8);
+    assert.ok(Math.abs(report.dracoModel.maxDim - 4) < 1e-3, "Draco GLB should normalize to targetSize");
+    assert.ok(/Failed to load GLB/.test(report.missingError || ""), `Missing GLB should throw clear error, got: ${report.missingError}`);
+
+    // Pose-normalized bounds and pivot application.
+    assert.ok(report.posed.every((s) => s.finite), `Posed world bounds must be finite: ${JSON.stringify(report.posed)}`);
+    const maxPosedDim = Math.max(...report.posed.map((s) => s.maxDim));
+    assert.ok(maxPosedDim <= 4 + 0.02, `Posed max dimension ${maxPosedDim} exceeded targetSize 4 (+0.02)`);
+    assert.ok(maxPosedDim >= 3.5, `Posed max dimension ${maxPosedDim} looks unnormalized`);
+    const timelineMinY = Math.min(...report.posed.map((s) => s.minY));
+    assert.ok(Math.abs(timelineMinY) <= 0.02, `Timeline minimum y should be ~0, got ${timelineMinY}`);
+    const posedAtZero = report.posed.find((s) => s.t === 0);
+    assert.ok(Math.abs(posedAtZero.minY) <= 0.06, `GLB should not float at t=0, got minY=${posedAtZero.minY}`);
+    assert.ok(report.posed.every((s) => s.minY >= -0.05), `Posed timeline dipped below ground: ${JSON.stringify(report.posed)}`);
+    assert.ok(report.pivot.parentIsRoot && report.pivot.contentChild, "Pivot must wrap content under model.root");
+    assert.ok(report.pivot.scale.every(Number.isFinite) && report.pivot.scale[0] > 0, `Invalid pivot scale: ${report.pivot.scale}`);
+    assert.ok(
+      Math.abs(report.pivot.scale[0] - report.metrics.scale) < 1e-9 &&
+        report.pivot.scale.every((v) => Math.abs(v - report.pivot.scale[0]) < 1e-9),
+      `Pivot scale not uniformly applied: ${report.pivot.scale} vs metrics ${report.metrics.scale}`
+    );
+    assert.ok(report.pivot.position.every(Number.isFinite), `Invalid pivot position: ${report.pivot.position}`);
+    assert.deepEqual(
+      report.pivot.position.map((v) => Number(v.toFixed(6))),
+      report.metrics.offset.map((v) => Number(v.toFixed(6))),
+      "Pivot position must match computed normalization offset"
+    );
+
+    // setClip failures must be atomic.
+    assert.equal(report.clipAtomicity.before.activeClips, 1);
+    assert.equal(report.clipAtomicity.before.actions, 1);
+    for (const attempt of report.clipAtomicity.attempts) {
+      assert.ok(attempt.error, `setClip(${attempt.name}) should throw`);
+      assert.ok(attempt.sameActiveClips, `setClip atomicity failed for ${attempt.name}: activeClips changed to ${attempt.afterActiveClips}`);
+      assert.ok(attempt.sameActions, `setClip atomicity failed for ${attempt.name}: actions changed to ${attempt.afterActions}`);
+      assert.ok(attempt.sameDuration, `setClip atomicity failed for ${attempt.name}: duration changed to ${attempt.afterDuration}`);
+      assert.ok(attempt.samePose, `setClip atomicity failed for ${attempt.name}: pose changed after failed selection`);
+    }
+
+    // Empty/meshless bounds and Points-only safety.
+    assert.ok(report.emptyBounds.emptyPivotFinite, "Empty Group pivot must be finite");
+    assert.ok(report.emptyBounds.emptySizeFinite, "Empty Group metrics.size must be finite");
+    assert.ok(report.emptyBounds.emptyBoxEmpty, "Empty Group metrics.box must be an empty Box3");
+    assert.equal(report.emptyBounds.emptyProjection, null, "projectBox3ToStage on empty box must return null");
+    assert.ok(report.emptyBounds.pointsPivotFinite, "Points-only pivot must be finite");
+    assert.ok(report.emptyBounds.pointsSizeFinite, "Points-only metrics.size must be finite");
+    assert.ok(report.emptyBounds.pointsBoxOk, "Points-only bounds must be empty or finite");
+    assert.equal(report.emptyBounds.pointsProjectionError, null, `Points-only projection threw: ${report.emptyBounds.pointsProjectionError}`);
+
+    // 9:16 projection syncs perspective aspect and respects offscreen/null semantics.
+    assert.ok(report.projection916.aspectSynced, `Perspective camera.aspect was ${report.projection916.aspectAfter} instead of ${1080 / 1920}`);
+    assert.ok(report.projection916.rect, "Centered 9:16 box projection should return a rect");
+    const r916 = report.projection916.rect;
+    const e916 = report.projection916.expected;
+    assert.ok(Math.abs(r916.width - e916.width) <= 3, `9:16 projected width ${r916.width}, expected ${e916.width}`);
+    assert.ok(Math.abs(r916.x0 - e916.x0) <= 3 && Math.abs(r916.x1 - e916.x1) <= 3, `9:16 projected x bounds ${r916.x0}..${r916.x1}, expected ${e916.x0}..${e916.x1}`);
+    assert.ok(Math.abs(r916.height - e916.height) <= 3, `9:16 projected height ${r916.height}, expected ${e916.height}`);
+    assert.ok(report.offscreen.clamped && report.offscreen.unclamped, "Partially offscreen box should project with both clamp modes");
+    assert.ok(
+      report.offscreen.unclamped.x0 < 0 || report.offscreen.unclamped.x1 > 1080,
+      `clampToViewport:false should keep offscreen extent: ${JSON.stringify(report.offscreen.unclamped)}`
+    );
+    assert.ok(
+      report.offscreen.clamped.x0 >= 0 && report.offscreen.clamped.x1 <= 1080 && report.offscreen.clamped.y0 >= 0 && report.offscreen.clamped.y1 <= 1920,
+      `clampToViewport:true should clamp to stage: ${JSON.stringify(report.offscreen.clamped)}`
+    );
+    assert.equal(report.offscreen.behind, null, "Box behind camera must return null");
+    assert.equal(report.offscreen.empty, null, "Empty Box3 must return null");
+    assert.equal(report.offscreen.farRightClamped, null, "Fully offscreen clamped box must return null");
+
+    // Shared DRACOLoader recovery after a failed load.
+    assert.equal(report.sharedLoader.firstError, null, `Shared loader first decode failed: ${report.sharedLoader.firstError}`);
+    assert.ok(report.sharedLoader.firstMeshes >= 10, `Shared loader first decode meshes: ${report.sharedLoader.firstMeshes}`);
+    assert.ok(/Failed to load GLB/.test(report.sharedLoader.missingError || ""), `Shared loader missing GLB error: ${report.sharedLoader.missingError}`);
+    assert.equal(report.sharedLoader.recoveryError, null, `Shared DRACOLoader did not recover: ${report.sharedLoader.recoveryError}`);
+    assert.ok(report.sharedLoader.secondMeshes >= 10, `Shared loader recovery decode meshes: ${report.sharedLoader.secondMeshes}`);
+    assert.ok(report.sharedLoader.secondClips.includes("Orbital Relay Loop"), "Shared loader recovery lost clips");
+
+    // Skeleton disposal and idempotent dispose().
+    assert.ok(report.skeletonDisposal.skeletonCount >= 1, "Expected at least one skeleton for disposal test");
+    assert.ok(report.skeletonDisposal.boneTextureBefore >= 1, "Expected computeBoneTexture to create bone textures");
+    assert.equal(
+      report.skeletonDisposal.nullBoneTextures,
+      report.skeletonDisposal.skeletonCount,
+      "dispose() must null every SkinnedMesh skeleton.boneTexture"
+    );
+    assert.ok(report.skeletonDisposal.doubleDisposeOk, "Calling dispose() twice must not throw");
+
+    // The built docs/ bundle must resolve vendored GLTFLoader, DRACOLoader and decoder files.
+    const docsPage = await browser.newPage();
+    const docsErrors = [];
+    docsPage.on("pageerror", (e) => docsErrors.push(e.message));
+    await docsPage.goto(`${srv.baseUrl}/docs/demos/glb-3d-showcase/index.html?aspect=16:9&capture=1`, {
+      waitUntil: "networkidle",
+      timeout: 25000,
+    });
+    await docsPage.waitForFunction(() => window.READY === true, null, { timeout: 15000 });
+    const docsDraco = await docsPage.evaluate(async () => {
+      const glb = await import("/docs/runtime/glb-loader.js");
+      const model = await glb.loadGLB("/core/tests/fixtures/orbital-relay-draco.glb", { targetSize: 3 });
+      let meshes = 0;
+      model.content.traverse((o) => {
+        if (o.isMesh || o.isSkinnedMesh) meshes++;
+      });
+      const out = { meshes, clips: model.clipNames, maxDim: Math.max(...model.metrics.size.toArray()) };
+      model.dispose();
+      return out;
+    });
+    await docsPage.close();
+    assert.equal(docsErrors.length, 0, `Docs GLB demo page errors: ${docsErrors.join("; ")}`);
+    assert.ok(docsDraco.meshes >= 10, `Docs bundle should decode Draco GLB meshes, got ${docsDraco.meshes}`);
+    assert.ok(docsDraco.clips.includes("Orbital Relay Loop"));
+    assert.ok(Math.abs(docsDraco.maxDim - 3) < 1e-3, `Docs GLB max dim should be 3, got ${docsDraco.maxDim}`);
+
+    const overlapRep = await runReadcheck({
+      target: "core/tests/fixtures/readcheck-obstacle.html?overlap=1",
+      aspects: ["16:9"],
+      samples: 3,
+      browserInstance: browser,
+    });
+    assert.equal(overlapRep.passed, false, "Text fully inside a registered obstacle must fail readcheck");
+    const obstacleIssues = overlapRep.aspects["16:9"].issues.filter((m) => /Text overlaps 3D obstacle "test-cube"/.test(m));
+    assert.ok(obstacleIssues.length > 0, `Expected obstacle collision issue, got: ${JSON.stringify(overlapRep.aspects["16:9"].issues)}`);
+
+    const cleanRep = await runReadcheck({
+      target: "core/tests/fixtures/readcheck-obstacle.html?overlap=0",
+      aspects: ["16:9"],
+      samples: 3,
+      browserInstance: browser,
+    });
+    assert.ok(cleanRep.passed, `Non-overlapping obstacle fixture should pass readcheck: ${JSON.stringify(cleanRep.aspects)}`);
+
+    const runObstacleFixture = async (query, aspect = "16:9") =>
+      runReadcheck({
+        target: `core/tests/fixtures/readcheck-obstacle.html?${query}`,
+        aspects: [aspect],
+        samples: 2,
+        browserInstance: browser,
+      });
+    const assertObstacleIssue = (rep, aspect, expectedText, label) => {
+      assert.equal(rep.passed, false, `${label}: expected readcheck failure, got ${JSON.stringify(rep.aspects[aspect])}`);
+      const issues = rep.aspects[aspect].issues;
+      assert.ok(
+        issues.some((m) => /Text overlaps 3D obstacle "test-cube"/.test(m) && m.includes(expectedText)),
+        `${label}: expected obstacle issue containing "${expectedText}", got ${JSON.stringify(issues)}`
+      );
+    };
+    const assertNoObstacleIssue = (rep, aspect, label) => {
+      assert.ok(rep.passed, `${label}: expected readcheck pass, got ${JSON.stringify(rep.aspects[aspect])}`);
+      assert.ok(
+        !rep.aspects[aspect].issues.some((m) => /Text overlaps 3D obstacle/.test(m)),
+        `${label}: unexpected obstacle issue ${JSON.stringify(rep.aspects[aspect].issues)}`
+      );
+    };
+
+    assertNoObstacleIssue(await runObstacleFixture("overlap=0.2"), "16:9", "partial overlap below 0.25 threshold");
+    assertObstacleIssue(
+      await runObstacleFixture("overlap=0.3"),
+      "16:9",
+      "Readcheck obstacle sample",
+      "partial overlap above 0.25 threshold"
+    );
+    assertNoObstacleIssue(await runObstacleFixture("overlap=1&avoid=0"), "16:9", "avoid:false obstacle");
+    assertNoObstacleIssue(await runObstacleFixture("overlap=1&obAlpha=0.2"), "16:9", "low obstacle alpha (<0.25)");
+    assertNoObstacleIssue(await runObstacleFixture("overlap=1&textAlpha=0.4"), "16:9", "low text alpha (<0.55)");
+    assertObstacleIssue(
+      await runObstacleFixture("overlap=1", "9:16"),
+      "9:16",
+      "Readcheck obstacle sample",
+      "9:16 obstacle collision"
+    );
+    assertObstacleIssue(
+      await runObstacleFixture("overlap=1&dom=1", "16:9"),
+      "16:9",
+      "DOM obstacle sample",
+      "DOM text obstacle collision"
+    );
+  } finally {
+    await browser.close();
+    await srv.close();
+  }
+  testDocsRuntimeAndVendorSync();
+  pass("GLB normalization, rigged animation determinism, Draco paths, docs/vendor sync, and readcheck 3D obstacles passed");
+}
+
+function parseSuiteSelection(argv) {
+  const selected = new Set();
+  const addList = (raw) => {
+    if (!raw) throw new Error("Missing suite number after --suite");
+    for (const part of String(raw).split(",")) {
+      const id = Number(part.trim());
+      if (!Number.isInteger(id) || id < 1 || id > 9) {
+        throw new Error(`Invalid suite selector: ${part} (expected 1-9)`);
+      }
+      selected.add(id);
+    }
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--suite" || arg === "-s") {
+      addList(argv[++i]);
+    } else if (arg.startsWith("--suite=")) {
+      addList(arg.slice("--suite=".length));
+    } else if (/^\d+(,\d+)*$/.test(arg)) {
+      addList(arg);
+    } else {
+      throw new Error(`Unknown test runner argument: ${arg}\nUsage: node core/tests/run-all-tests.mjs [--suite <1-9>[,<1-9>...]]`);
+    }
+  }
+  return selected.size ? selected : null;
+}
+
 async function main() {
-  await testCoreMotion();
-  const styles = await testStylesCatalogAndDeterminism();
-  await testMcpServer();
-  await testPluginManifests();
-  await testAudioPipeline();
-  await testAllStylesReadcheck(styles);
-  await testDocsAndReadmes(styles);
-  await testRepoCliAndTrailer();
-  console.log(`\n🎉 ALL ${passedCount}/8 TEST SUITES PASSED CLEANLY!`);
+  let styles = null;
+  const suites = [
+    { id: 1, run: testCoreMotion },
+    {
+      id: 2,
+      run: async () => {
+        styles = await testStylesCatalogAndDeterminism();
+      },
+    },
+    { id: 3, run: testMcpServer },
+    { id: 4, run: testPluginManifests },
+    { id: 5, run: testAudioPipeline },
+    { id: 6, run: async () => testAllStylesReadcheck(styles || (styles = loadAllStyles())) },
+    { id: 7, run: async () => testDocsAndReadmes(styles || (styles = loadAllStyles())) },
+    { id: 8, run: testRepoCliAndTrailer },
+    { id: 9, run: testGLBLoaderAndReadcheck },
+  ];
+  const selection = parseSuiteSelection(process.argv.slice(2));
+  const toRun = selection ? suites.filter((s) => selection.has(s.id)) : suites;
+  if (selection) {
+    console.log(`Running selected suites: ${toRun.map((s) => s.id).join(", ")}`);
+  }
+  for (const suite of toRun) {
+    await suite.run();
+  }
+  console.log(`\n🎉 ALL ${passedCount}/${suites.length} TEST SUITES PASSED CLEANLY!`);
 }
 
 main().catch((err) => {

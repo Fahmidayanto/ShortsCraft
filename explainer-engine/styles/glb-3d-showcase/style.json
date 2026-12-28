@@ -1,0 +1,45 @@
+{
+  "id": "glb-3d-showcase",
+  "station": "01-product-launch",
+  "stationTitleEn": "Product & App Showcases",
+  "stationTitleZh": "产品揭幕与独立开发",
+  "order": 133,
+  "titleEn": "Showcase Your Own 3D Model",
+  "titleZh": "导入自己的 3D 模型",
+  "taglineEn": "Drop a .glb file exported from Blender into the template. Show your model in studio lighting, keep its animation and render both landscape and portrait video.",
+  "taglineZh": "把 Blender 导出的 .glb 文件放进模板，让模型在灯光下转动，保留原有动画，同一场景可输出横屏和竖屏。",
+  "palette": [
+    "#070D18",
+    "#46C2FF",
+    "#9FB7CE",
+    "#D98B4A",
+    "#EAF4FF"
+  ],
+  "bgm": "cyber_grid",
+  "bestForEn": [
+    "Custom Blender or open-source .glb product showcases",
+    "Mechanical cutaways and sci-fi hardware launches",
+    "Demos that need deterministic rigged animation capture"
+  ],
+  "bestForZh": [
+    "Blender 或开源库导出的自定义 .glb 模型展示",
+    "机械结构与科幻硬件产品发布片",
+    "需要确定性骨骼动画逐帧渲染的三维演示"
+  ],
+  "demoTitleEn": "Orbital Relay · Deterministic GLB Stage",
+  "demoTitleZh": "轨道中继站 · 确定性 GLB 三维展台",
+  "duration": 16,
+  "supports": [
+    "16:9",
+    "9:16"
+  ],
+  "tech": [
+    "GLTFLoader + DRACOLoader wrapper",
+    "Auto-normalized Box3 stage fit",
+    "THREE.AnimationMixer absolute-time scrub",
+    "Readcheck 3D obstacle projection",
+    "Physical World · noir-maquette"
+  ],
+  "featured": true,
+  "featuredRank": 13
+}

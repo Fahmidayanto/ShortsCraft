@@ -24,55 +24,6 @@ export function loadAllStyles() {
   return list;
 }
 
-const STATION_CATEGORY = {
-  "01-product-launch": "Tech & Dev",
-  "02-viral-shorts": "3D Cinema",
-  "03-ai-tech": "Tech & Dev",
-  "04-documentary": "Editorial / Vox",
-  "05-finance-maps": "Finance & Data",
-  "06-science-3d": "Science & Math",
-  "07-courses-books": "Editorial / Vox",
-  "08-creative-brand": "3D Cinema",
-};
-
-const MAP_HISTORY_RE = /(map|territor|battle|military|naval|convoy|tactic|empire|history|geopolit|frontline|border|cartograph|voyage|expedition)/i;
-const FINANCE_RE = /(finance|money|stock|market|econom|cashflow|wealth|compounding|macro|invest|bank|receipt|cost|price|tax|budget|revenue)/i;
-
-function detectEngine(styleId) {
-  try {
-    const demoPath = path.join(REPO_ROOT, "styles", styleId, "demo", "index.html");
-    const head = fs.readFileSync(demoPath, "utf-8");
-    if (/\bTHREE\s*\.|from\s+["']three["']|import\s*\*\s*as\s+THREE/i.test(head)) return "threejs";
-  } catch {}
-  return "canvas";
-}
-
-function resolveCategory(meta) {
-  const id = String(meta.id || "");
-  const blob = [id, meta.titleEn || "", ...(meta.bestForEn || []), ...(meta.tech || [])].join(" ");
-  if (meta.station === "05-finance-maps") {
-    if (MAP_HISTORY_RE.test(blob) && !FINANCE_RE.test(blob)) return "Map & History";
-    return "Finance & Data";
-  }
-  return STATION_CATEGORY[meta.station] || "Editorial / Vox";
-}
-
-export function buildCatalogEntries(styles) {
-  return styles.map((meta) => ({
-    id: meta.id,
-    name: meta.titleEn || meta.id,
-    category: resolveCategory(meta),
-    tags: Array.from(new Set([...(meta.bestForEn || []), ...(meta.tech || [])])).slice(0, 6),
-    aspect_support: meta.supports || ["16:9", "9:16"],
-    engine: detectEngine(meta.id),
-    description: meta.taglineEn || meta.demoTitleEn || "",
-    bgm: meta.bgm || "editorial_pulse",
-    palette: meta.palette || [],
-    fps: meta.fps || 30,
-    duration: meta.duration || 12,
-  }));
-}
-
 export function groupByStation(styles) {
   const map = new Map();
   for (const s of styles) {
@@ -118,14 +69,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
 
   fs.writeFileSync(path.join(REPO_ROOT, "styles/INDEX.md"), indexMd, "utf-8");
-  const catalog = {
-    engine: "shortscraft-explainer-engine",
-    version: 1,
-    total: styles.length,
-    categories: Array.from(new Set(buildCatalogEntries(styles).map((entry) => entry.category))).sort(),
-    styles: buildCatalogEntries(styles),
-  };
-  fs.writeFileSync(path.join(REPO_ROOT, "styles/catalog.json"), JSON.stringify(catalog, null, 2), "utf-8");
+  fs.mkdirSync(path.join(REPO_ROOT, "skills/explainer-video/references"), { recursive: true });
+  fs.writeFileSync(
+    path.join(REPO_ROOT, "skills/explainer-video/references/style-catalog.md"),
+    indexMd.replace(/\(\.\//g, "(../../../styles/").replace(/\]\(([a-z0-9-]+)\/STYLE\.md\)/g, "](../../../styles/$1/STYLE.md)"),
+    "utf-8"
+  );
 
-  console.log(`Generated styles/INDEX.md and styles/catalog.json (${styles.length} styles across ${stations.length} stations).`);
+  console.log(`Generated styles/INDEX.md and references/style-catalog.md (${styles.length} styles across ${stations.length} stations).`);
 }

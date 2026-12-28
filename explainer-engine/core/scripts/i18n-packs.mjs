@@ -18,7 +18,7 @@ export const SITE_PACKS = {
   en: {
     pill: "MIT Open Source · 100+ YouTube styles · $0 API cost",
     h1: "Replicate the styles of <em>100+ iconic YouTube 3D & animation channels</em> in pure code.",
-    desc: "From Vox and Kurzgesagt to Fern and 3Blue1Brown, explore 132 deterministic templates, including 32 for developer 3D launches, CLI demos and Shorts. $0 AI generation cost.",
+    desc: "From Vox and Kurzgesagt to Fern and 3Blue1Brown, explore 133 deterministic templates, including 33 for developer 3D launches, CLI demos and Shorts. $0 AI generation cost.",
     tabAgent: "AI Agent Install",
     tabCli: "skills.sh CLI",
     agentCmd: "Install https://github.com/doorlessai/explainer-video and read skills/explainer-video/SKILL.md",
@@ -33,6 +33,14 @@ export const SITE_PACKS = {
     countSuffix: "styles",
     liveBadge: "60fps Live",
     copyPrompt: "Copy prompt",
+    model: {
+      badge: "Replaceable model",
+      summary: "Turn your .glb into a product video.",
+      heading: "Use your model",
+      help: "Save the .glb in your local project. Give the prompt below to your coding agent with Explainer Video installed.",
+      prompt: "Use the Explainer Video glb-3d-showcase template to make a {aspect} product video with the .glb in this project. Keep its animation.",
+      manual: "Copy manually",
+    },
     copied: "Copied",
     inspect: "Expand",
     trailerPill: "▶ 40s Trailer",
@@ -60,7 +68,7 @@ export const SITE_PACKS = {
   "zh-CN": {
     pill: "MIT 开源 · 100+ 款 YouTube 画风 · $0 API 费用",
     h1: "用纯代码 1:1 复刻 <em>100+ 爆款 YouTube 3D 与动画频道画风</em>（$0 生图账单）。",
-    desc: "从 Vox 的新闻地图到 Kurzgesagt 的矢量科普，再到 Fern 的三维纪录片和 3Blue1Brown 的数学动画。共 132 款确定性模板，含 32 款开发者 3D 产品发布、命令行演示和 Shorts 模板。",
+    desc: "从 Vox 的新闻地图到 Kurzgesagt 的矢量科普，再到 Fern 的三维纪录片和 3Blue1Brown 的数学动画。共 133 款确定性模板，含 33 款开发者 3D 产品发布、命令行演示和 Shorts 模板。",
     tabAgent: "AI 一句话安装",
     tabCli: "CLI 一键安装 (skills.sh)",
     agentCmd: "帮我安装这个 Skill: https://github.com/doorlessai/explainer-video 安装后读取 skills/explainer-video/SKILL.md",
@@ -75,6 +83,14 @@ export const SITE_PACKS = {
     countSuffix: "款",
     liveBadge: "60fps 预览",
     copyPrompt: "复制提示词",
+    model: {
+      badge: "可替换模型",
+      summary: "用自己的 .glb 文件做一支产品展示片。",
+      heading: "换成我的模型",
+      help: "在本地项目里放入 .glb 文件，把下方指令交给装有 Explainer Video 的编程助手。",
+      prompt: "用 Explainer Video 的 glb-3d-showcase 模板，把项目里的 .glb 模型做成 {aspect} 产品展示片，保留模型原有动画。",
+      manual: "请手动复制",
+    },
     copied: "已复制",
     inspect: "全屏预览",
     trailerPill: "▶ 40s 预告大片",
@@ -102,7 +118,7 @@ export const SITE_PACKS = {
   ja: {
     pill: "MIT オープンソース · YouTube 100+ スタイル · API 費用 $0",
     h1: "人気の YouTube 3D・アニメーションチャンネル <em>100+ の映像表現</em>をコードだけで再現。",
-    desc: "Vox、Kurzgesagt、Fern、3Blue1Brown などの映像スタイルを収録。全 132 種の決定論的テンプレートのうち、32 種は開発者向けの 3D 製品発表、CLI デモ、ショート動画用です。AI による画像・動画生成費用は $0。",
+    desc: "Vox、Kurzgesagt、Fern、3Blue1Brown などの映像スタイルを収録。全 133 種の決定論的テンプレートのうち、33 種は開発者向けの 3D 製品発表、CLI デモ、ショート動画用です。AI による画像・動画生成費用は $0。",
     tabAgent: "AI 自動インストール",
     tabCli: "CLI 導入 (skills.sh)",
     agentCmd: "この Skill をインストールして skills/explainer-video/SKILL.md を読んで: https://github.com/doorlessai/explainer-video",
@@ -117,6 +133,14 @@ export const SITE_PACKS = {
     countSuffix: "件",
     liveBadge: "60fps ライブ",
     copyPrompt: "プロンプトをコピー",
+    model: {
+      badge: "モデル差し替え可",
+      summary: "手持ちの .glb で製品紹介動画を作成。",
+      heading: "自分のモデルを使う",
+      help: "ローカルのプロジェクトに .glb を置き、Explainer Video をインストールしたコーディングアシスタントに下の指示を渡してください。",
+      prompt: "Explainer Video の glb-3d-showcase テンプレートで、このプロジェクトの .glb を使った {aspect} の製品紹介動画を作成してください。元のアニメーションは保持してください。",
+      manual: "手動でコピー",
+    },
     copied: "コピー完了",
     inspect: "拡大表示",
     trailerPill: "▶ 40秒トレーラー",
@@ -144,7 +168,7 @@ export const SITE_PACKS = {
   ko: {
     pill: "MIT 오픈 소스 · YouTube 스타일 100+ · API 비용 $0",
     h1: "인기 YouTube 3D 및 애니메이션 채널 <em>100+곳의 스타일</em>을 코드만으로 재현하세요.",
-    desc: "Vox, Kurzgesagt, Fern, 3Blue1Brown의 영상 스타일을 만나 보세요. 총 132개의 결정론적 템플릿 중 32개는 개발자용 3D 제품 출시 영상, CLI 데모, 쇼츠를 위한 템플릿입니다. AI 이미지 및 동영상 생성 비용은 $0입니다.",
+    desc: "Vox, Kurzgesagt, Fern, 3Blue1Brown의 영상 스타일을 만나 보세요. 총 133개의 결정론적 템플릿 중 33개는 개발자용 3D 제품 출시 영상, CLI 데모, 쇼츠를 위한 템플릿입니다. AI 이미지 및 동영상 생성 비용은 $0입니다.",
     tabAgent: "AI 자동 설치",
     tabCli: "CLI 설치 (skills.sh)",
     agentCmd: "이 Skill을 설치하고 skills/explainer-video/SKILL.md 를 읽어줘: https://github.com/doorlessai/explainer-video",
@@ -159,6 +183,14 @@ export const SITE_PACKS = {
     countSuffix: "개",
     liveBadge: "60fps 라이브",
     copyPrompt: "프롬프트 복사",
+    model: {
+      badge: "모델 교체 가능",
+      summary: "내 .glb 파일로 제품 소개 영상을 만드세요.",
+      heading: "내 모델 사용하기",
+      help: "로컬 프로젝트에 .glb 파일을 넣고 Explainer Video가 설치된 코딩 도우미에 아래 지시문을 전달하세요.",
+      prompt: "Explainer Video의 glb-3d-showcase 템플릿으로 프로젝트의 .glb 모델을 사용해 {aspect} 제품 소개 영상을 만들어 주세요. 원래 애니메이션을 유지해 주세요.",
+      manual: "직접 복사",
+    },
     copied: "복사됨",
     inspect: "크게 보기",
     trailerPill: "▶ 40초 트레일러",
@@ -186,7 +218,7 @@ export const SITE_PACKS = {
   fr: {
     pill: "Open source MIT · 100+ styles YouTube · API à 0 $",
     h1: "Recréez le style de <em>100+ chaînes YouTube de référence</em> en 3D et en animation, tout en code.",
-    desc: "Retrouvez les styles de Vox, Kurzgesagt, Fern et 3Blue1Brown parmi 132 modèles déterministes, dont 32 pour les lancements de produits en 3D, les démos en ligne de commande et les Shorts. La génération d’images et de vidéos par IA coûte 0 $.",
+    desc: "Retrouvez les styles de Vox, Kurzgesagt, Fern et 3Blue1Brown parmi 133 modèles déterministes, dont 33 pour les lancements de produits en 3D, les démos en ligne de commande et les Shorts. La génération d’images et de vidéos par IA coûte 0 $.",
     tabAgent: "Installation Agent IA",
     tabCli: "CLI (skills.sh)",
     agentCmd: "Installe ce Skill : https://github.com/doorlessai/explainer-video puis lis skills/explainer-video/SKILL.md",
@@ -201,6 +233,14 @@ export const SITE_PACKS = {
     countSuffix: "styles",
     liveBadge: "60fps Direct",
     copyPrompt: "Copier le prompt",
+    model: {
+      badge: "Modèle remplaçable",
+      summary: "Créez une vidéo produit avec votre .glb.",
+      heading: "Utiliser mon modèle",
+      help: "Placez le fichier .glb dans votre projet local. Transmettez la consigne à votre assistant de programmation équipé d’Explainer Video.",
+      prompt: "Utilise le modèle glb-3d-showcase d’Explainer Video et le fichier .glb du projet pour créer une vidéo produit au format {aspect}. Conserve l’animation d’origine.",
+      manual: "Copier manuellement",
+    },
     copied: "Copié",
     inspect: "Agrandir",
     trailerPill: "▶ Bande-annonce 40s",
@@ -228,7 +268,7 @@ export const SITE_PACKS = {
   "pt-BR": {
     pill: "Código aberto MIT · 100+ estilos do YouTube · API a US$ 0",
     h1: "Recrie o estilo de <em>100+ canais icônicos de 3D e animação do YouTube</em> só com código.",
-    desc: "Explore os estilos de Vox, Kurzgesagt, Fern e 3Blue1Brown. São 132 modelos determinísticos, com 32 opções para lançamentos em 3D, demonstrações de CLI e Shorts para desenvolvedores. Custo de geração de imagens e vídeos por IA de US$ 0.",
+    desc: "Explore os estilos de Vox, Kurzgesagt, Fern e 3Blue1Brown. São 133 modelos determinísticos, com 33 opções para lançamentos em 3D, demonstrações de CLI e Shorts para desenvolvedores. Custo de geração de imagens e vídeos por IA de US$ 0.",
     tabAgent: "Instalar via Agente",
     tabCli: "CLI (skills.sh)",
     agentCmd: "Instale este Skill: https://github.com/doorlessai/explainer-video e leia skills/explainer-video/SKILL.md",
@@ -243,6 +283,14 @@ export const SITE_PACKS = {
     countSuffix: "estilos",
     liveBadge: "60fps Ao Vivo",
     copyPrompt: "Copiar prompt",
+    model: {
+      badge: "Modelo substituível",
+      summary: "Crie um vídeo de produto com seu .glb.",
+      heading: "Usar meu modelo",
+      help: "Coloque o arquivo .glb no projeto local e envie a instrução abaixo ao assistente de programação com o Explainer Video instalado.",
+      prompt: "Use o template glb-3d-showcase do Explainer Video e o arquivo .glb do projeto para criar um vídeo de produto em {aspect}. Mantenha a animação original.",
+      manual: "Copiar manualmente",
+    },
     copied: "Copiado",
     inspect: "Expandir",
     trailerPill: "▶ Trailer 40s",
@@ -270,7 +318,7 @@ export const SITE_PACKS = {
   tr: {
     pill: "MIT açık kaynak · 100+ YouTube stili · API maliyeti $0",
     h1: "3D ve animasyon alanında <em>100+ ikonik YouTube kanalının</em> tarzını yalnızca kodla yeniden yaratın.",
-    desc: "Vox, Kurzgesagt, Fern ve 3Blue1Brown gibi kanalların stillerini keşfedin. 132 deterministik şablonun 32’si geliştiricilere yönelik 3D ürün lansmanları, CLI demoları ve Shorts videoları içindir. Yapay zekâyla görsel ve video üretim maliyeti $0.",
+    desc: "Vox, Kurzgesagt, Fern ve 3Blue1Brown gibi kanalların stillerini keşfedin. 133 deterministik şablonun 33’ü geliştiricilere yönelik 3D ürün lansmanları, CLI demoları ve Shorts videoları içindir. Yapay zekâyla görsel ve video üretim maliyeti $0.",
     tabAgent: "AI Ajan Kurulumu",
     tabCli: "CLI Kurulumu (skills.sh)",
     agentCmd: "Bu Skill'i kur: https://github.com/doorlessai/explainer-video ve skills/explainer-video/SKILL.md dosyasını oku",
@@ -285,6 +333,14 @@ export const SITE_PACKS = {
     countSuffix: "stil",
     liveBadge: "60fps Canlı",
     copyPrompt: "İstemi kopyala",
+    model: {
+      badge: "Model değiştirilebilir",
+      summary: ".glb dosyanızla ürün videosu oluşturun.",
+      heading: "Kendi modelimi kullan",
+      help: "Yerel projenize .glb dosyasını ekleyin. Aşağıdaki komutu Explainer Video yüklü kodlama asistanınıza verin.",
+      prompt: "Explainer Video’nun glb-3d-showcase şablonunu ve projedeki .glb dosyasını kullanarak {aspect} formatında bir ürün videosu oluştur. Modelin mevcut animasyonunu koru.",
+      manual: "Elle kopyala",
+    },
     copied: "Kopyalandı",
     inspect: "Büyüt",
     trailerPill: "▶ 40sn Fragman",
@@ -312,7 +368,7 @@ export const SITE_PACKS = {
   id: {
     pill: "Sumber terbuka MIT · 100+ gaya YouTube · Biaya API $0",
     h1: "Tiru gaya <em>100+ channel YouTube ikonik di bidang 3D dan animasi</em> hanya dengan kode.",
-    desc: "Jelajahi gaya Vox, Kurzgesagt, Fern, dan 3Blue1Brown. Tersedia 132 templat deterministik, termasuk 32 untuk peluncuran produk 3D, demo CLI, dan Shorts bagi pengembang. Biaya pembuatan gambar dan video dengan AI sebesar $0.",
+    desc: "Jelajahi gaya Vox, Kurzgesagt, Fern, dan 3Blue1Brown. Tersedia 133 templat deterministik, termasuk 33 untuk peluncuran produk 3D, demo CLI, dan Shorts bagi pengembang. Biaya pembuatan gambar dan video dengan AI sebesar $0.",
     tabAgent: "Instal via Agen AI",
     tabCli: "CLI (skills.sh)",
     agentCmd: "Instal Skill ini: https://github.com/doorlessai/explainer-video lalu baca skills/explainer-video/SKILL.md",
@@ -327,6 +383,14 @@ export const SITE_PACKS = {
     countSuffix: "gaya",
     liveBadge: "60fps Langsung",
     copyPrompt: "Salin prompt",
+    model: {
+      badge: "Model bisa diganti",
+      summary: "Buat video produk dari berkas .glb Anda.",
+      heading: "Gunakan model saya",
+      help: "Masukkan berkas .glb ke proyek lokal, lalu berikan instruksi berikut ke asisten pemrograman yang sudah dilengkapi Explainer Video.",
+      prompt: "Gunakan templat glb-3d-showcase di Explainer Video dan berkas .glb dalam proyek ini untuk membuat video produk berformat {aspect}. Pertahankan animasi aslinya.",
+      manual: "Salin manual",
+    },
     copied: "Tersalin",
     inspect: "Perbesar",
     trailerPill: "▶ Trailer 40dtk",
@@ -354,7 +418,7 @@ export const SITE_PACKS = {
   es: {
     pill: "Código abierto MIT · 100+ estilos de YouTube · API por $0",
     h1: "Recrea el estilo de <em>100+ canales icónicos de 3D y animación de YouTube</em> solo con código.",
-    desc: "Explora los estilos de Vox, Kurzgesagt, Fern y 3Blue1Brown. Hay 132 plantillas deterministas, incluidas 32 para lanzamientos en 3D, demostraciones de CLI y Shorts para desarrolladores. El coste de generar imágenes y vídeos con IA es de $0.",
+    desc: "Explora los estilos de Vox, Kurzgesagt, Fern y 3Blue1Brown. Hay 133 plantillas deterministas, incluidas 33 para lanzamientos en 3D, demostraciones de CLI y Shorts para desarrolladores. El coste de generar imágenes y vídeos con IA es de $0.",
     tabAgent: "Instalar con Agente IA",
     tabCli: "CLI (skills.sh)",
     agentCmd: "Instala este Skill: https://github.com/doorlessai/explainer-video y lee skills/explainer-video/SKILL.md",
@@ -369,6 +433,14 @@ export const SITE_PACKS = {
     countSuffix: "estilos",
     liveBadge: "60fps En Vivo",
     copyPrompt: "Copiar prompt",
+    model: {
+      badge: "Modelo intercambiable",
+      summary: "Crea un vídeo de producto con tu .glb.",
+      heading: "Usar mi modelo",
+      help: "Guarda el archivo .glb en tu proyecto local y envía la instrucción a tu asistente de programación con Explainer Video instalado.",
+      prompt: "Usa la plantilla glb-3d-showcase de Explainer Video y el archivo .glb del proyecto para crear un vídeo de producto en formato {aspect}. Conserva la animación original.",
+      manual: "Copiar manualmente",
+    },
     copied: "Copiado",
     inspect: "Ampliar",
     trailerPill: "▶ Tráiler 40s",
@@ -399,9 +471,9 @@ export const README_PACKS = {
   en: {
     studioLead: "Recreate the visual styles of 100+ viral YouTube channels in pure code — $0 AI video cost.",
     workflowLine: "💬 **One prompt** → 🎨 **Pick from 100+ viral YouTube styles** → 🎬 **Finished 1080p MP4 (voice, captions & sound)**",
-    studioSub: "132 deterministic `Three.js`, `WebGL` & `Canvas` templates — **100+ inspired by top YouTube explainer channels** (Vox, Kurzgesagt, Fern, 3Blue1Brown & more) plus **32 for SaaS 3D launches, CLI demos & Shorts**. Render crisp 1080p MP4s locally with **Claude Code**, **Codex**, **Google Antigravity** or **Cursor**.",
+    studioSub: "133 deterministic `Three.js`, `WebGL` & `Canvas` templates — **100+ inspired by top YouTube explainer channels** (Vox, Kurzgesagt, Fern, 3Blue1Brown & more) plus **33 for SaaS 3D launches, CLI demos & Shorts**. Render crisp 1080p MP4s locally with **Claude Code**, **Codex**, **Google Antigravity** or **Cursor**.",
     watchWithSound: "▶ Watch with Sound & Try 100+ Styles Live ↗",
-    nav: ["Browse 100+ Styles Live ↗", "Quick Start", "132 Styles", "FAQ", "Roadmap", "Community"],
+    nav: ["Browse 100+ Styles Live ↗", "Quick Start", "133 Styles", "FAQ", "Roadmap", "Community"],
     guideNav: "X Guide",
     whyHeading: "## Why Explainer Video?",
     whyTable: `| Approach | Text & Data Accuracy | Cost per Video | Effort & Style Library |
@@ -424,7 +496,7 @@ export const README_PACKS = {
     promptLaunchLabel: "Developer Product / Open-Source 3D Launch:",
     launchCreatePrompt: `Using explainer-video, read the core highlights of my project and direct a 20-second 16:9 3D product launch film in the saas-spatial-tour or macbook-3d-showcase style, export 1080p MP4.`,
     manualDetailsSummary: "Manual CLI setup (Antigravity / Claude Code / Codex / Cursor)",
-    catalogHeading: "## Full Catalog — 132 Styles Across 8 Collections",
+    catalogHeading: "## Full Catalog — 133 Styles Across 8 Collections",
     catalogIntro: "Every template natively reframes for **`16:9`** and **`9:16`** — click any collection below to expand animated previews:",
     faqHeading: "## FAQ",
     faqs: [
@@ -434,7 +506,7 @@ export const README_PACKS = {
       ],
       [
         "How does it compare to AI video models (Sora/Runway) or Remotion/Manim?",
-        "**AI video models** garble text, hallucinate numbers, and charge per retry. **Remotion & Manim** require building scenes from scratch. **`explainer-video`** equips your coding agent with 132 art-directed 3D & editorial worlds plus automated `readcheck` overlap QA — crisp typography, accurate data, and instant re-renders."
+        "**AI video models** garble text, hallucinate numbers, and charge per retry. **Remotion & Manim** require building scenes from scratch. **`explainer-video`** equips your coding agent with 133 art-directed 3D & editorial worlds plus automated `readcheck` overlap QA — crisp typography, accurate data, and instant re-renders."
       ],
       [
         "Can I monetize rendered videos on YouTube (YPP) and TikTok?",
@@ -446,7 +518,7 @@ export const README_PACKS = {
       ],
       [
         "Does every style support both 16:9 horizontal and 9:16 vertical?",
-        "Yes. All 132 templates support `16:9` (1920×1080) and `9:16` (1080×1920). The automated `readcheck` suite checks text bounds and collisions in both formats."
+        "Yes. All 133 templates support `16:9` (1920×1080) and `9:16` (1080×1920). The automated `readcheck` suite checks text bounds and collisions in both formats."
       ]
     ],
     roadmapHeading: "## Roadmap",
@@ -471,9 +543,9 @@ export const README_PACKS = {
   "zh-CN": {
     studioLead: "用纯代码 1:1 复刻 100+ 爆款 YouTube 3D 与动画频道画风（$0 生图账单）。",
     workflowLine: "💬 **发一句话选题** → 🎨 **套用 100+ 油管爆款画风** → 🎬 **本地直出 1080p 成片（含配音 · 字幕 · 音效）**",
-    studioSub: "涵盖 Vox、Kurzgesagt、Fern、3Blue1Brown、LEMMiNO、Branch Education 等频道画风。共 **132 款确定性模板**，含 **32 款开发者 3D 产品发布、命令行演示与 Shorts 模板**。基于 `Three.js`、`WebGL` 和 `Canvas`，可用 **Claude Code**、**Codex**、**Google Antigravity** 或 **Cursor** 在本地导出 1080p 视频。",
+    studioSub: "涵盖 Vox、Kurzgesagt、Fern、3Blue1Brown、LEMMiNO、Branch Education 等频道画风。共 **133 款确定性模板**，含 **33 款开发者 3D 产品发布、命令行演示与 Shorts 模板**。基于 `Three.js`、`WebGL` 和 `Canvas`，可用 **Claude Code**、**Codex**、**Google Antigravity** 或 **Cursor** 在本地导出 1080p 视频。",
     watchWithSound: "▶ 开启声音看完整宣传片 & 在线试玩 100+ 款画风 ↗",
-    nav: ["在线预览全部画风 ↗", "快速上手", "132 款风格", "常见问题", "路线图", "社区"],
+    nav: ["在线预览全部画风 ↗", "快速上手", "133 款风格", "常见问题", "路线图", "社区"],
     guideNav: "X 教程",
     whyHeading: "## 为什么用它？",
     whyTable: `| 方案 | 画面与文字精准度 | 单条成本 | 上手门槛与画风库 |
@@ -496,8 +568,8 @@ export const README_PACKS = {
     promptLaunchLabel: "场景 B · 开发者产品 / 开源项目 3D 发布短片：",
     launchCreatePrompt: `用 explainer-video 读取我这个项目的核心亮点，选 saas-spatial-tour 或 macbook-3d-showcase 画风定制拍一条 20 秒 16:9 的 3D 产品发布短片，导出 1080p MP4。`,
     manualDetailsSummary: "手动命令行安装（Antigravity / Claude Code / Codex / Cursor）",
-    catalogHeading: "## 完整目录 — 8 大系列共 132 款纯代码风格",
-    catalogIntro: "全部 132 款模板原生适配 **`16:9` 横屏** 与 **`9:16` 竖屏**——点击下方任意分类即可展开动图预览：",
+    catalogHeading: "## 完整目录 — 8 大系列共 133 款纯代码风格",
+    catalogIntro: "全部 133 款模板原生适配 **`16:9` 横屏** 与 **`9:16` 竖屏**——点击下方任意分类即可展开动图预览：",
     faqHeading: "## 常见问题 (FAQ)",
     faqs: [
       [
@@ -506,7 +578,7 @@ export const README_PACKS = {
       ],
       [
         "它和 AI 视频大模型（Sora/可灵）或手写 Remotion/Manim 有什么区别？",
-        "**AI 视频模型**遇到价格数字、代码图表与中英排版极易乱码且抽卡昂贵；**Remotion / Manim** 需要从零手写大量脚手架。**`explainer-video`** 直接为 Agent 预置 132 座艺术指导级三维与社论动效世界，自带 `readcheck` 防遮挡质检——文字锐利精准，改词秒级重渲。"
+        "**AI 视频模型**遇到价格数字、代码图表与中英排版极易乱码且抽卡昂贵；**Remotion / Manim** 需要从零手写大量脚手架。**`explainer-video`** 直接为 Agent 预置 133 座艺术指导级三维与社论动效世界，自带 `readcheck` 防遮挡质检——文字锐利精准，改词秒级重渲。"
       ],
       [
         "生成的视频可以在 YouTube (YPP)、B站、抖音开通收益变现吗？",
@@ -518,7 +590,7 @@ export const README_PACKS = {
       ],
       [
         "横屏 16:9 和竖屏 9:16 都原生支持吗？",
-        "全部 132 款模板均支持 `16:9`（1920×1080）和 `9:16`（1080×1920）。`readcheck` 会自动检查两种画幅的文字越界和重叠问题。"
+        "全部 133 款模板均支持 `16:9`（1920×1080）和 `9:16`（1080×1920）。`readcheck` 会自动检查两种画幅的文字越界和重叠问题。"
       ]
     ],
     roadmapHeading: "## 路线图",
@@ -546,9 +618,9 @@ const EXTRA_README_LOCALES = {
   ja: {
     studioLead: "YouTube の人気 3D・アニメーションチャンネル 100+ の映像表現をコードだけで再現。AI 生成費用は $0。",
     workflowLine: "💬 **1プロンプト入力** → 🎨 **100+ の人気 YouTube スタイルを選択** → 🎬 **ローカルで 1080p 完成動画を出力（音声・字幕付き）**",
-    studioSub: "Vox、Kurzgesagt、Fern、3Blue1Brown、LEMMiNO、Branch Education などのスタイルに対応。`Three.js`・`WebGL`・`Canvas` で実装した **全 132 種の決定論的テンプレート**には、開発者向けの 3D 製品発表、CLI デモ、ショート動画用の **32 種**も含まれます。**Claude Code**・**Codex**・**Antigravity**・**Cursor** でローカルから 1080p 動画を書き出せます。",
+    studioSub: "Vox、Kurzgesagt、Fern、3Blue1Brown、LEMMiNO、Branch Education などのスタイルに対応。`Three.js`・`WebGL`・`Canvas` で実装した **全 133 種の決定論的テンプレート**には、開発者向けの 3D 製品発表、CLI デモ、ショート動画用の **33 種**も含まれます。**Claude Code**・**Codex**・**Antigravity**・**Cursor** でローカルから 1080p 動画を書き出せます。",
     watchWithSound: "▶ 音声付きで視聴 & 100+ スタイルをライブ体験 ↗",
-    nav: ["全スタイルをプレビュー ↗", "クイックスタート", "全132スタイル", "FAQ", "ロードマップ", "コミュニティ"],
+    nav: ["全スタイルをプレビュー ↗", "クイックスタート", "全133スタイル", "FAQ", "ロードマップ", "コミュニティ"],
     guideNav: "Xのガイド",
     whyHeading: "## なぜ Explainer Video なのか？",
     whyTable: `| アプローチ | 文字・数値の正確性 | 1本あたりのコスト | 制作工数・スタイル数 |
@@ -569,7 +641,7 @@ const EXTRA_README_LOCALES = {
     createPrompt: `explainer-video の wealth-scale-skyscraper スタイルで、100万ドルと10億ドルの高さを3Dで比較する25秒の 16:9 解説動画を作成し、ナレーション・字幕・効果音付き 1080p MP4 で書き出してください。`,
     promptLaunchLabel: "開発者向け製品・OSS の 3D ローンチ映像：",
     launchCreatePrompt: `explainer-video でこのプロジェクトの主な特徴を読み取り、saas-spatial-tour または macbook-3d-showcase スタイルで20秒の 16:9 3D 製品発表動画を作成して 1080p MP4 で書き出してください。`,
-    catalogHeading: "## 全132スタイル一覧（8コレクション）",
+    catalogHeading: "## 全133スタイル一覧（8コレクション）",
     catalogIntro: "すべて **`16:9`**・**`9:16`** 両対応——下のカテゴリーをクリックしてプレビューを展開：",
     faqHeading: "## よくある質問 (FAQ)",
     roadmapHeading: "## ロードマップ",
@@ -585,9 +657,9 @@ const EXTRA_README_LOCALES = {
   ko: {
     studioLead: "인기 YouTube 3D 및 애니메이션 채널 100+곳의 스타일을 코드만으로 재현하세요. AI 생성 비용은 $0입니다.",
     workflowLine: "💬 **프롬프트 1줄** → 🎨 **100+ 인기 YouTube 스타일 선택** → 🎬 **1080p 완성 영상 로컬 렌더링 (음성·자막 포함)**",
-    studioSub: "Vox, Kurzgesagt, Fern, 3Blue1Brown, LEMMiNO, Branch Education 등의 스타일을 제공합니다. `Three.js`, `WebGL`, `Canvas` 기반의 **결정론적 템플릿 132개** 중 **32개**는 개발자용 3D 제품 출시 영상, CLI 데모, 쇼츠용입니다. **Claude Code**, **Codex**, **Antigravity**, **Cursor**로 1080p 영상을 로컬에서 렌더링하세요.",
+    studioSub: "Vox, Kurzgesagt, Fern, 3Blue1Brown, LEMMiNO, Branch Education 등의 스타일을 제공합니다. `Three.js`, `WebGL`, `Canvas` 기반의 **결정론적 템플릿 133개** 중 **33개**는 개발자용 3D 제품 출시 영상, CLI 데모, 쇼츠용입니다. **Claude Code**, **Codex**, **Antigravity**, **Cursor**로 1080p 영상을 로컬에서 렌더링하세요.",
     watchWithSound: "▶ 사운드 켜고 시청 & 100+ 스타일 라이브 체험 ↗",
-    nav: ["전체 스타일 미리보기 ↗", "빠른 시작", "132가지 스타일", "FAQ", "로드맵", "커뮤니티"],
+    nav: ["전체 스타일 미리보기 ↗", "빠른 시작", "133가지 스타일", "FAQ", "로드맵", "커뮤니티"],
     guideNav: "X 가이드",
     whyHeading: "## 왜 Explainer Video 인가요?",
     whyTable: `| 방식 | 텍스트·데이터 정확도 | 영상당 비용 | 작업량 & 스타일 라이브러리 |
@@ -608,7 +680,7 @@ const EXTRA_README_LOCALES = {
     createPrompt: `explainer-video의 wealth-scale-skyscraper 스타일로 100만 달러와 10억 달러의 물리적 높이를 비교하는 25초 16:9 영상을 내레이션, 자막, 효과음과 함께 1080p MP4로 제작해 줘.`,
     promptLaunchLabel: "개발자 제품 · 오픈소스 3D 런칭 영상:",
     launchCreatePrompt: `explainer-video로 내 프로젝트의 핵심 특징을 읽고 saas-spatial-tour 또는 macbook-3d-showcase 스타일로 20초 16:9 3D 제품 출시 영상을 1080p MP4로 만들어 줘.`,
-    catalogHeading: "## 전체 카탈로그 — 8개 컬렉션 132가지 스타일",
+    catalogHeading: "## 전체 카탈로그 — 8개 컬렉션 133가지 스타일",
     catalogIntro: "모든 템플릿이 **`16:9`** · **`9:16`** 화면을 네이티브 지원합니다 — 아래 컬렉션을 클릭해 미리보기를 펼쳐 보세요:",
     faqHeading: "## 자주 묻는 질문 (FAQ)",
     roadmapHeading: "## 로드맵",
@@ -624,9 +696,9 @@ const EXTRA_README_LOCALES = {
   fr: {
     studioLead: "Recréez le style de 100+ chaînes YouTube de référence en 3D et en animation, tout en code, avec 0 $ de frais de génération par IA.",
     workflowLine: "💬 **1 prompt** → 🎨 **100+ styles YouTube viraux** → 🎬 **MP4 1080p complet (voix, sous-titres & son)**",
-    studioSub: "De Vox, Kurzgesagt et Fern à 3Blue1Brown, LEMMiNO et Branch Education, explorez **132 modèles déterministes** en `Three.js`, `WebGL` et `Canvas`. Les développeurs disposent de **32 modèles** pour les lancements en 3D, les démos en ligne de commande et les Shorts. Rendu local en 1080p avec **Claude Code**, **Codex**, **Antigravity** ou **Cursor**.",
+    studioSub: "De Vox, Kurzgesagt et Fern à 3Blue1Brown, LEMMiNO et Branch Education, explorez **133 modèles déterministes** en `Three.js`, `WebGL` et `Canvas`. Les développeurs disposent de **33 modèles** pour les lancements en 3D, les démos en ligne de commande et les Shorts. Rendu local en 1080p avec **Claude Code**, **Codex**, **Antigravity** ou **Cursor**.",
     watchWithSound: "▶ Voir avec le son & tester 100+ styles en direct ↗",
-    nav: ["Galerie des Styles ↗", "Démarrage rapide", "132 Styles", "FAQ", "Roadmap", "Communauté"],
+    nav: ["Galerie des Styles ↗", "Démarrage rapide", "133 Styles", "FAQ", "Roadmap", "Communauté"],
     guideNav: "Guide sur X",
     featuredHeading: "## Styles YouTube Viraux, Recréés en Code",
     featuredQuote: "Les signatures visuelles 3D et motion design des plus grandes chaînes d'explication YouTube — rendues 100 % en code Three.js et Canvas. Cliquez sur un aperçu pour tester en direct et copier le prompt :",
@@ -641,7 +713,7 @@ const EXTRA_README_LOCALES = {
     createPrompt: `Avec explainer-video, crée un film 16:9 de 25 secondes dans le style wealth-scale-skyscraper comparant 1 M$ et 1 Md$ en hauteur physique, avec voix off, sous-titres et export MP4 1080p.`,
     promptLaunchLabel: "Film de lancement produit / projet 3D :",
     launchCreatePrompt: `Avec explainer-video, analyse les points forts de mon projet et réalise un film de lancement 3D de 20 secondes en 16:9 dans le style saas-spatial-tour ou macbook-3d-showcase, exporté en MP4 1080p.`,
-    catalogHeading: "## Catalogue Complet — 132 Styles en 8 Collections",
+    catalogHeading: "## Catalogue Complet — 133 Styles en 8 Collections",
     catalogIntro: "Chaque modèle s'adapte nativement au **`16:9`** et au **`9:16`** — cliquez sur une collection pour déplier les aperçus :",
     faqHeading: "## FAQ",
     roadmapHeading: "## Roadmap",
@@ -657,9 +729,9 @@ const EXTRA_README_LOCALES = {
   "pt-BR": {
     studioLead: "Recrie o estilo de 100+ canais icônicos de 3D e animação do YouTube só com código, a US$ 0 de custo de geração por IA.",
     workflowLine: "💬 **1 prompt** → 🎨 **100+ estilos virais do YouTube** → 🎬 **MP4 1080p finalizado (voz, legendas e som)**",
-    studioSub: "De Vox, Kurzgesagt e Fern a 3Blue1Brown, LEMMiNO e Branch Education, explore **132 modelos determinísticos** em `Three.js`, `WebGL` e `Canvas`. Há **32 opções para desenvolvedores** criarem lançamentos em 3D, demonstrações de CLI e Shorts. Renderize em 1080p localmente com **Claude Code**, **Codex**, **Antigravity** ou **Cursor**.",
+    studioSub: "De Vox, Kurzgesagt e Fern a 3Blue1Brown, LEMMiNO e Branch Education, explore **133 modelos determinísticos** em `Three.js`, `WebGL` e `Canvas`. Há **33 opções para desenvolvedores** criarem lançamentos em 3D, demonstrações de CLI e Shorts. Renderize em 1080p localmente com **Claude Code**, **Codex**, **Antigravity** ou **Cursor**.",
     watchWithSound: "▶ Assistir com som & testar 100+ estilos ao vivo ↗",
-    nav: ["Galeria de Estilos ↗", "Início Rápido", "132 Estilos", "FAQ", "Roadmap", "Comunidade"],
+    nav: ["Galeria de Estilos ↗", "Início Rápido", "133 Estilos", "FAQ", "Roadmap", "Comunidade"],
     guideNav: "Guia no X",
     featuredHeading: "## Estilos Virais do YouTube, Recriados em Código",
     featuredQuote: "A estética 3D e motion graphics dos maiores canais explicativos do YouTube — renderizada 100% em Three.js e Canvas. Clique em qualquer prévia para testar ao vivo e copiar o prompt:",
@@ -674,7 +746,7 @@ const EXTRA_README_LOCALES = {
     createPrompt: `Usando explainer-video, crie um vídeo 16:9 de 25 segundos no estilo wealth-scale-skyscraper comparando US$ 1 milhão e US$ 1 bilhão em altura física, com narração, legendas e saída MP4 1080p.`,
     promptLaunchLabel: "Vídeo 3D de lançamento de produto / projeto:",
     launchCreatePrompt: `Usando explainer-video, leia os destaques do meu projeto e dirija um vídeo 3D de lançamento de 20 segundos em 16:9 no estilo saas-spatial-tour ou macbook-3d-showcase, exportando em MP4 1080p.`,
-    catalogHeading: "## Catálogo Completo — 132 Estilos em 8 Coleções",
+    catalogHeading: "## Catálogo Completo — 133 Estilos em 8 Coleções",
     catalogIntro: "Todos os modelos se adaptam nativamente a **`16:9`** e **`9:16`** — clique em uma coleção para expandir as prévias:",
     faqHeading: "## Perguntas Frequentes (FAQ)",
     roadmapHeading: "## Roadmap",
@@ -690,9 +762,9 @@ const EXTRA_README_LOCALES = {
   tr: {
     studioLead: "3D ve animasyon alanında 100+ ikonik YouTube kanalının tarzını yalnızca kodla yeniden yaratın. Yapay zekâyla üretim maliyeti $0.",
     workflowLine: "💬 **Tek istem** → 🎨 **100+ popüler YouTube stili seçin** → 🎬 **Ses, altyazı ve 1080p MP4 hazır**",
-    studioSub: "Vox, Kurzgesagt, Fern, 3Blue1Brown, LEMMiNO ve Branch Education gibi kanallardan ilham alan stilleri keşfedin. `Three.js`, `WebGL` ve `Canvas` tabanlı **132 deterministik şablonun 32’si** geliştiricilere yönelik 3D ürün lansmanları, CLI demoları ve Shorts videoları içindir. **Claude Code**, **Codex**, **Antigravity** veya **Cursor** ile yerel olarak 1080p video oluşturun.",
+    studioSub: "Vox, Kurzgesagt, Fern, 3Blue1Brown, LEMMiNO ve Branch Education gibi kanallardan ilham alan stilleri keşfedin. `Three.js`, `WebGL` ve `Canvas` tabanlı **133 deterministik şablonun 33’ü** geliştiricilere yönelik 3D ürün lansmanları, CLI demoları ve Shorts videoları içindir. **Claude Code**, **Codex**, **Antigravity** veya **Cursor** ile yerel olarak 1080p video oluşturun.",
     watchWithSound: "▶ Sesli izle & 100+ stili canlı dene ↗",
-    nav: ["Tüm Stilleri Önizle ↗", "Hızlı Başlangıç", "132 Stil", "SSS", "Yol Haritası", "Topluluk"],
+    nav: ["Tüm Stilleri Önizle ↗", "Hızlı Başlangıç", "133 Stil", "SSS", "Yol Haritası", "Topluluk"],
     guideNav: "X’te Rehber",
     featuredHeading: "## Kodla Yeniden Yaratılan Popüler YouTube Stilleri",
     featuredQuote: "Milyonlarca aboneli YouTube kanallarının imza 3D ve hareketli grafik estetiği — tamamen Three.js ve Canvas koduyla üretildi. Canlı önizleme ve istemi kopyalamak için herhangi bir karta tıklayın:",
@@ -707,7 +779,7 @@ const EXTRA_README_LOCALES = {
     createPrompt: `explainer-video ile wealth-scale-skyscraper stilinde 1 milyon dolar ile 1 milyar doları fiziksel yükseklikle karşılaştıran 25 saniyelik 16:9 seslendirmeli ve altyazılı 1080p MP4 video oluştur.`,
     promptLaunchLabel: "Geliştirici Ürünü / Açık Kaynak 3D Lansman:",
     launchCreatePrompt: `explainer-video ile projemin öne çıkan özelliklerini inceleyip saas-spatial-tour veya macbook-3d-showcase stilinde 20 saniyelik 16:9 3D ürün lansman videosunu 1080p MP4 olarak üret.`,
-    catalogHeading: "## Tam Katalog — 8 Koleksiyonda 132 Stil",
+    catalogHeading: "## Tam Katalog — 8 Koleksiyonda 133 Stil",
     catalogIntro: "Tüm şablonlar **`16:9`** ve **`9:16`** formatlarını doğal destekler — önizlemeleri açmak için bir koleksiyona tıklayın:",
     faqHeading: "## Sıkça Sorulan Sorular (SSS)",
     roadmapHeading: "## Yol Haritası",
@@ -723,9 +795,9 @@ const EXTRA_README_LOCALES = {
   id: {
     studioLead: "Tiru gaya 100+ channel YouTube ikonik di bidang 3D dan animasi hanya dengan kode. Biaya pembuatan gambar dan video dengan AI sebesar $0.",
     workflowLine: "💬 **1 prompt** → 🎨 **Pilih 100+ gaya YouTube viral** → 🎬 **Render lokal 1080p MP4 (suara & takarir)**",
-    studioSub: "Pilih gaya Vox, Kurzgesagt, Fern, 3Blue1Brown, LEMMiNO, Branch Education, dan lainnya. Tersedia **132 templat deterministik** berbasis `Three.js`, `WebGL`, dan `Canvas`, termasuk **32 templat untuk pengembang** yang membuat video peluncuran produk 3D, demo CLI, dan Shorts. Render video 1080p secara lokal dengan **Claude Code**, **Codex**, **Antigravity**, atau **Cursor**.",
+    studioSub: "Pilih gaya Vox, Kurzgesagt, Fern, 3Blue1Brown, LEMMiNO, Branch Education, dan lainnya. Tersedia **133 templat deterministik** berbasis `Three.js`, `WebGL`, dan `Canvas`, termasuk **33 templat untuk pengembang** yang membuat video peluncuran produk 3D, demo CLI, dan Shorts. Render video 1080p secara lokal dengan **Claude Code**, **Codex**, **Antigravity**, atau **Cursor**.",
     watchWithSound: "▶ Tonton dengan suara & coba 100+ gaya langsung ↗",
-    nav: ["Lihat Semua Gaya ↗", "Panduan Cepat", "132 Gaya", "FAQ", "Roadmap", "Komunitas"],
+    nav: ["Lihat Semua Gaya ↗", "Panduan Cepat", "133 Gaya", "FAQ", "Roadmap", "Komunitas"],
     guideNav: "Panduan di X",
     featuredHeading: "## Gaya YouTube Viral, Dibuat Ulang dengan Kode",
     featuredQuote: "Estetika visual 3D dan motion graphics khas channel explainer terbesar di YouTube — dirender 100% dengan Three.js dan Canvas. Klik kartu mana saja untuk pratinjau langsung dan menyalin prompt:",
@@ -740,7 +812,7 @@ const EXTRA_README_LOCALES = {
     createPrompt: `Gunakan explainer-video untuk membuat video 16:9 berdurasi 25 detik dengan gaya wealth-scale-skyscraper yang membandingkan tinggi fisik $1 juta vs $1 miliar lengkap dengan narasi, takarir, dan output MP4 1080p.`,
     promptLaunchLabel: "Video Peluncuran Produk / Proyek 3D:",
     launchCreatePrompt: `Gunakan explainer-video untuk membaca keunggulan utama proyek saya dan buat video peluncuran produk 3D 16:9 berdurasi 20 detik dengan gaya saas-spatial-tour atau macbook-3d-showcase dalam MP4 1080p.`,
-    catalogHeading: "## Katalog Lengkap — 132 Gaya dalam 8 Koleksi",
+    catalogHeading: "## Katalog Lengkap — 133 Gaya dalam 8 Koleksi",
     catalogIntro: "Setiap templat mendukung **`16:9`** dan **`9:16`** secara bawaan — klik koleksi di bawah untuk membuka pratinjau:",
     faqHeading: "## Pertanyaan Umum (FAQ)",
     roadmapHeading: "## Roadmap",
@@ -756,9 +828,9 @@ const EXTRA_README_LOCALES = {
   es: {
     studioLead: "Recrea el estilo de 100+ canales icónicos de 3D y animación de YouTube solo con código, con $0 de coste de generación por IA.",
     workflowLine: "💬 **1 prompt** → 🎨 **Elige entre 100+ estilos virales de YouTube** → 🎬 **MP4 1080p listo (voz, subtítulos y sonido)**",
-    studioSub: "Desde Vox, Kurzgesagt y Fern hasta 3Blue1Brown, LEMMiNO y Branch Education, explora **132 plantillas deterministas** en `Three.js`, `WebGL` y `Canvas`. Los desarrolladores disponen de **32 plantillas** para lanzamientos en 3D, demostraciones de CLI y Shorts. Renderiza en 1080p en tu equipo con **Claude Code**, **Codex**, **Antigravity** o **Cursor**.",
+    studioSub: "Desde Vox, Kurzgesagt y Fern hasta 3Blue1Brown, LEMMiNO y Branch Education, explora **133 plantillas deterministas** en `Three.js`, `WebGL` y `Canvas`. Los desarrolladores disponen de **33 plantillas** para lanzamientos en 3D, demostraciones de CLI y Shorts. Renderiza en 1080p en tu equipo con **Claude Code**, **Codex**, **Antigravity** o **Cursor**.",
     watchWithSound: "▶ Ver con sonido y probar 100+ estilos en vivo ↗",
-    nav: ["Ver Todos los Estilos ↗", "Inicio Rápido", "132 Estilos", "FAQ", "Hoja de Ruta", "Comunidad"],
+    nav: ["Ver Todos los Estilos ↗", "Inicio Rápido", "133 Estilos", "FAQ", "Hoja de Ruta", "Comunidad"],
     guideNav: "Guía en X",
     featuredHeading: "## Estilos Virales de YouTube, Recreados en Código",
     featuredQuote: "La estética 3D y motion graphics de los mayores canales explicativos de YouTube — renderizada 100% en Three.js y Canvas. Haz clic en cualquier tarjeta para previsualizar en vivo y copiar el prompt:",
@@ -773,7 +845,7 @@ const EXTRA_README_LOCALES = {
     createPrompt: `Usando explainer-video, crea un video 16:9 de 25 segundos en el estilo wealth-scale-skyscraper comparando $1M vs $1B en altura física, con narración, subtítulos y salida MP4 1080p.`,
     promptLaunchLabel: "Lanzamiento 3D de producto o proyecto:",
     launchCreatePrompt: `Usando explainer-video, lee los puntos clave de mi proyecto y dirige un video 3D de lanzamiento de 20 segundos en 16:9 con el estilo saas-spatial-tour o macbook-3d-showcase en MP4 1080p.`,
-    catalogHeading: "## Catálogo Completo — 132 Estilos en 8 Colecciones",
+    catalogHeading: "## Catálogo Completo — 133 Estilos en 8 Colecciones",
     catalogIntro: "Cada plantilla se adapta de forma nativa a **`16:9`** y **`9:16`** — haz clic en cualquier colección para desplegar las vistas previas:",
     faqHeading: "## Preguntas Frecuentes (FAQ)",
     roadmapHeading: "## Hoja de Ruta",
@@ -792,56 +864,68 @@ for (const [loc, over] of Object.entries(EXTRA_README_LOCALES)) {
   README_PACKS[loc] = { ...README_PACKS.en, ...over };
 }
 
+const RENOISE_MCP_URL_HTML = "https://renoise.ai/mcp?utm_medium=github&amp;utm_source=explainer-video-chen-202612";
 const RENOISE_EXPLAINER_URL_HTML = "https://renoise.ai/?utm_medium=github&amp;utm_source=explainer-video-chen-202612";
+const OPENSPEAKER_EXPLAINER_URL_HTML = "https://openspeaker.ai/?r=403259&amp;s=explainer";
 
 const SPONSOR_PACKS = {
   en: {
     sponsorHeading: "Sponsors",
     sponsorSupportCta: "Support this project ↗",
-    sponsorRenoiseHtml: `<p>Realistic footage, AI presenters or product ads? Drop in a reference or idea: top AI video models, one subscription, consistent characters.</p><p>Cutting Room auto-edits captions and sound in minutes on Web, mobile, or Claude Code / Codex via MCP — with 1080p video from $0.033/s.</p><p>🔥 <strong>Advanced annual 79% off for a limited time — under $1.40/day, unlimited popular models for new members.</strong> <a href="${RENOISE_EXPLAINER_URL_HTML}">Unlock Unlimited + 79% Off&nbsp;→</a></p>`,
+    sponsorRenoiseUrlHtml: RENOISE_MCP_URL_HTML,
+    sponsorRenoiseHtml: `<p>Make AI videos without leaving Claude Code or Codex. Connect Renoise MCP, describe your idea, and get footage, voiceover and music from top AI models.</p><p>Storyboarding and model selection are built in, no API key needed. Paid plans can also cut clips and add captions and music right from your agent.</p><p>🎁 Connect for the first time and get 20 free credits. <a href="${RENOISE_MCP_URL_HTML}"><strong>Connect Renoise MCP →</strong></a></p>`,
+    sponsorOpenSpeakerHtml: `<p>OpenSpeaker is an affordable multi-provider AI voiceover &amp; audio API built for creators and AI agents — access ElevenLabs, MiniMax, Fish Audio, Vbee, and Edge voices through one unified API or MCP server (Claude Code / Codex / Cursor), with built-in SRT transcript alignment.</p><p>Pay as you go with no monthly subscription required — <strong>starting at $5 for 1,000,000 credits</strong>. <a href="${OPENSPEAKER_EXPLAINER_URL_HTML}">Get Started with OpenSpeaker&nbsp;→</a></p>`,
   },
   "zh-CN": {
     sponsorHeading: "项目赞助",
     sponsorSupportCta: "支持本项目 ↗",
     sponsorRenoiseHtml: `<p>想要真人实拍感画面、数字人口播或带货短片？把参考视频或需求丢给 Renoise AI，一个订阅调遍全球顶流视频大模型，超长单镜一次生成，角色全程一致。</p><p>Cutting Room 自动剪气口、配字幕音效，几小时的活几分钟搞定；网页、App 及 Claude Code、Codex（MCP）都能直接做，1080p 视频低至 ¥0.22/秒。</p><p>🔥 <strong>Advanced 年付首年限时 2.1 折，每天不到 ¥10，新会员热门模型不限量生成。</strong> <a href="${RENOISE_EXPLAINER_URL_HTML}">解锁无限生成 + 2.1 折&nbsp;→</a></p>`,
+    sponsorOpenSpeakerHtml: `<p>OpenSpeaker 是专为创作者与 AI Agent 打造的高性价比多引擎配音与音频平台——通过一套统一 API 或 MCP 服务（支持 Claude Code / Codex / Cursor），即可调用 ElevenLabs、MiniMax、Fish Audio、Vbee 与 Edge 音色库，并原生输出对齐好的 SRT 字幕。</p><p>按量付费、无需绑定月费订阅，<strong>低至 $5 起享 1,000,000 积分</strong>。<a href="${OPENSPEAKER_EXPLAINER_URL_HTML}">立即体验 OpenSpeaker&nbsp;→</a></p>`,
   },
   ja: {
     sponsorHeading: "スポンサー",
     sponsorSupportCta: "このプロジェクトを支援する ↗",
     sponsorRenoiseHtml: `<p>実写風映像、AIプレゼンター、商品広告が必要ですか？参考動画やアイデアを Renoise AI に入れるだけで、世界の主要動画AIモデルを1つの契約で利用でき、長尺ワンカットも一貫したキャラクターで生成できます。</p><p>Cutting Room が無音カット・字幕・効果音を数分で自動編集。Web・アプリ・Claude Code / Codex（MCP）に対応し、1080p 動画は秒単価 $0.033〜。</p><p>🔥 <strong>Advanced 年間プランが期間限定 79% OFF — 1日 $1.40 未満、新規会員は人気モデルが無制限生成。</strong> <a href="${RENOISE_EXPLAINER_URL_HTML}">無制限生成 + 79% OFF を解除&nbsp;→</a></p>`,
+    sponsorOpenSpeakerHtml: `<p>OpenSpeaker はクリエイターや AI エージェント向けの高コスパなマルチプロバイダー AI 音声・オーディオ API です。単一の統合 API または MCP サーバー（Claude Code / Codex / Cursor 対応）から ElevenLabs、MiniMax、Fish Audio、Vbee、Edge の音声ライブラリを利用でき、SRT 字幕のタイムスタンプ同期も標準搭載しています。</p><p>月額サブスク不要の従量課金制で、<strong>$5 で 1,000,000 クレジットから利用可能</strong>。<a href="${OPENSPEAKER_EXPLAINER_URL_HTML}">OpenSpeaker を始める&nbsp;→</a></p>`,
   },
   ko: {
     sponsorHeading: "스폰서",
     sponsorSupportCta: "이 프로젝트 후원하기 ↗",
     sponsorRenoiseHtml: `<p>실사 영상, AI 아바타 토킹 영상이나 제품 광고가 필요하신가요? 참고 영상이나 아이디어를 Renoise AI에 넣으면 하나의 구독으로 글로벌 최상위 AI 영상 모델을 호출하고, 롱테이크 원샷과 일관된 캐릭터를 생성합니다.</p><p>Cutting Room이 호흡 컷 편집, 자막과 효과음을 몇 분 만에 자동 완성합니다. 웹·모바일 및 Claude Code / Codex(MCP)를 지원하며 1080p 영상은 초당 $0.033부터 시작합니다.</p><p>🔥 <strong>Advanced 연간 플랜 기간 한정 79% 할인 — 하루 $1.40 미만, 신규 회원 인기 모델 무제한 생성.</strong> <a href="${RENOISE_EXPLAINER_URL_HTML}">무제한 생성 + 79% 할인 받기&nbsp;→</a></p>`,
+    sponsorOpenSpeakerHtml: `<p>OpenSpeaker는 크리에이터와 AI 에이전트를 위한 합리적인 멀티 프로바이더 AI 보이스오버·오디오 API입니다. 단일 통합 API 또는 MCP 서버(Claude Code / Codex / Cursor 지원)로 ElevenLabs, MiniMax, Fish Audio, Vbee, Edge 음성을 호출하고 타임스탬프가 정렬된 SRT 자막을 기본 출력합니다.</p><p>월 구독 없이 쓴 만큼만 내는 종량제로, <strong>$5에 1,000,000 크레딧부터 시작</strong>할 수 있습니다. <a href="${OPENSPEAKER_EXPLAINER_URL_HTML}">OpenSpeaker 시작하기&nbsp;→</a></p>`,
   },
   fr: {
     sponsorHeading: "Sponsors",
     sponsorSupportCta: "Soutenir ce projet ↗",
     sponsorRenoiseHtml: `<p>Plans réalistes, présentateurs IA ou pubs produit ? Déposez une référence ou une idée dans Renoise AI : les meilleurs modèles vidéo IA dans un seul abonnement, avec des personnages cohérents.</p><p>Cutting Room monte automatiquement les sous-titres et le son en quelques minutes sur le web, mobile ou Claude Code / Codex via MCP — vidéo 1080p dès 0,033 $/s.</p><p>🔥 <strong>Forfait annuel Advanced à -79 % pour une durée limitée — moins de 1,40 $/jour, modèles populaires en illimité pour les nouveaux membres.</strong> <a href="${RENOISE_EXPLAINER_URL_HTML}">Débloquer l’illimité + -79 %&nbsp;→</a></p>`,
+    sponsorOpenSpeakerHtml: `<p>OpenSpeaker est une API voix off et audio IA multi-fournisseurs abordable conçue pour les créateurs et les agents IA — accédez aux voix ElevenLabs, MiniMax, Fish Audio, Vbee et Edge via une API unifiée ou un serveur MCP (Claude Code / Codex / Cursor), avec alignement SRT intégré.</p><p>Paiement à l’usage sans abonnement mensuel — <strong>à partir de 5 $ pour 1,000,000 de crédits</strong>. <a href="${OPENSPEAKER_EXPLAINER_URL_HTML}">Découvrir OpenSpeaker&nbsp;→</a></p>`,
   },
   "pt-BR": {
     sponsorHeading: "Patrocinadores",
     sponsorSupportCta: "Apoie este projeto ↗",
     sponsorRenoiseHtml: `<p>Cenas realistas, apresentadores de IA ou anúncios de produtos? Envie uma referência ou ideia ao Renoise AI: os melhores modelos de vídeo IA em uma única assinatura, com personagens consistentes.</p><p>O Cutting Room edita legendas e som automaticamente em minutos na web, no celular ou no Claude Code / Codex via MCP — vídeo 1080p a partir de US$ 0,033/s.</p><p>🔥 <strong>Plano anual Advanced com 79% OFF por tempo limitado — menos de US$ 1,40/dia e modelos populares ilimitados para novos membros.</strong> <a href="${RENOISE_EXPLAINER_URL_HTML}">Liberar Ilimitado + 79% OFF&nbsp;→</a></p>`,
+    sponsorOpenSpeakerHtml: `<p>OpenSpeaker é uma API acessível de locução e áudio com IA multiproveedora feita para criadores e agentes de IA — acesse vozes da ElevenLabs, MiniMax, Fish Audio, Vbee e Edge por uma única API ou servidor MCP (Claude Code / Codex / Cursor), com alinhamento de legendas SRT integrado.</p><p>Pague conforme o uso, sem assinatura mensal — <strong>a partir de $5 para 1,000,000 de créditos</strong>. <a href="${OPENSPEAKER_EXPLAINER_URL_HTML}">Começar com OpenSpeaker&nbsp;→</a></p>`,
   },
   tr: {
     sponsorHeading: "Sponsorlar",
     sponsorSupportCta: "Bu projeyi destekleyin ↗",
     sponsorRenoiseHtml: `<p>Gerçekçi görüntüler, yapay zekâ sunucular veya ürün reklamları mı lazım? Bir referans ya da fikir bırakın: en iyi yapay zekâ video modelleri tek abonelikte, tutarlı karakterlerle Renoise AI’da.</p><p>Cutting Room altyazı ve sesi web, mobil veya MCP ile Claude Code / Codex üzerinde dakikalar içinde otomatik kurgular — 1080p video saniyesi 0,033 $’dan başlar.</p><p>🔥 <strong>Advanced yıllık planda sınırlı süre %79 indirim — günde 1,40 $’ın altında, yeni üyelere popüler modellerde sınırsız üretim.</strong> <a href="${RENOISE_EXPLAINER_URL_HTML}">Sınırsız Üretim + %79 İndirimi Aç&nbsp;→</a></p>`,
+    sponsorOpenSpeakerHtml: `<p>OpenSpeaker, içerik üreticileri ve yapay zekâ ajanları için geliştirilmiş uygun maliyetli çok sağlayıcılı bir yapay zekâ seslendirme ve ses API’sidir — tek bir birleşik API veya MCP sunucusu (Claude Code / Codex / Cursor) üzerinden ElevenLabs, MiniMax, Fish Audio, Vbee ve Edge seslerine yerleşik SRT altyazı hizalamasıyla erişin.</p><p>Aylık abonelik olmadan kullandıkça ödeyin — <strong>1,000,000 kredi için $5’dan başlayan fiyatlarla</strong>. <a href="${OPENSPEAKER_EXPLAINER_URL_HTML}">OpenSpeaker ile Başlayın&nbsp;→</a></p>`,
   },
   id: {
     sponsorHeading: "Sponsor",
     sponsorSupportCta: "Dukung proyek ini ↗",
     sponsorRenoiseHtml: `<p>Rekaman realistis, presenter AI, atau iklan produk? Masukkan referensi atau ide ke Renoise AI: model video AI papan atas dalam satu langganan dengan karakter yang konsisten.</p><p>Cutting Room mengedit takarir dan suara secara otomatis dalam hitungan menit di Web, seluler, atau Claude Code / Codex via MCP — video 1080p mulai $0,033/detik.</p><p>🔥 <strong>Paket tahunan Advanced diskon 79% untuk waktu terbatas — di bawah $1,40/hari, model populer tanpa batas untuk anggota baru.</strong> <a href="${RENOISE_EXPLAINER_URL_HTML}">Buka Unlimited + Diskon 79%&nbsp;→</a></p>`,
+    sponsorOpenSpeakerHtml: `<p>OpenSpeaker adalah API sulih suara &amp; audio AI multipenyedia yang terjangkau untuk kreator dan agen AI — akses suara ElevenLabs, MiniMax, Fish Audio, Vbee, dan Edge melalui satu API terpadu atau server MCP (Claude Code / Codex / Cursor), lengkap dengan penyelarasan takarir SRT bawaan.</p><p>Bayar sesuai pemakaian tanpa langganan bulanan — <strong>mulai dari $5 untuk 1,000,000 kredit</strong>. <a href="${OPENSPEAKER_EXPLAINER_URL_HTML}">Mulai dengan OpenSpeaker&nbsp;→</a></p>`,
   },
   es: {
     sponsorHeading: "Patrocinadores",
     sponsorSupportCta: "Apoya este proyecto ↗",
     sponsorRenoiseHtml: `<p>¿Metraje realista, presentadores con IA o anuncios de producto? Sube una referencia o idea a Renoise AI: los mejores modelos de video con IA en una sola suscripción y personajes consistentes.</p><p>Cutting Room edita subtítulos y sonido automáticamente en minutos en web, móvil o Claude Code / Codex vía MCP — video 1080p desde $0.033/s.</p><p>🔥 <strong>Plan anual Advanced con 79% de descuento por tiempo limitado — menos de $1.40/día y modelos populares ilimitados para nuevos miembros.</strong> <a href="${RENOISE_EXPLAINER_URL_HTML}">Desbloquear Ilimitado + 79% DTO&nbsp;→</a></p>`,
+    sponsorOpenSpeakerHtml: `<p>OpenSpeaker es una API asequible de locución y audio con IA multiproveedor creada para creadores y agentes de IA — accede a voces de ElevenLabs, MiniMax, Fish Audio, Vbee y Edge mediante una API unificada o servidor MCP (Claude Code / Codex / Cursor), con alineación de subtítulos SRT integrada.</p><p>Pago por uso sin suscripción mensual — <strong>desde $5 por 1,000,000 de créditos</strong>. <a href="${OPENSPEAKER_EXPLAINER_URL_HTML}">Empezar con OpenSpeaker&nbsp;→</a></p>`,
   },
 };
 
 for (const [loc, sp] of Object.entries(SPONSOR_PACKS)) {
-  if (README_PACKS[loc]) Object.assign(README_PACKS[loc], sp);
+  if (README_PACKS[loc]) Object.assign(README_PACKS[loc], { sponsorRenoiseUrlHtml: RENOISE_EXPLAINER_URL_HTML, ...sp });
 }

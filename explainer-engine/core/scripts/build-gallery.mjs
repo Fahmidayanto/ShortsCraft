@@ -18,10 +18,30 @@ const SITE_URL = "https://doorlessai.github.io/explainer-video/";
 function copyDirRecursive(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
   for (const ent of fs.readdirSync(src, { withFileTypes: true })) {
+    if (ent.name.startsWith(".") || ent.isSymbolicLink()) continue;
     const s = path.join(src, ent.name);
     const d = path.join(dest, ent.name);
     if (ent.isDirectory()) copyDirRecursive(s, d);
-    else fs.copyFileSync(s, d);
+    else if (ent.isFile()) fs.copyFileSync(s, d);
+  }
+}
+
+// Only the entry point and the explicit public asset tree belong on Pages.
+export function copyGalleryDemo(srcDemoDir, outStyleDir) {
+  if (!fs.lstatSync(srcDemoDir, { throwIfNoEntry: false })?.isDirectory()) return;
+  fs.mkdirSync(outStyleDir, { recursive: true });
+  const assets = path.join(srcDemoDir, "assets");
+  if (fs.lstatSync(assets, { throwIfNoEntry: false })?.isDirectory()) {
+    copyDirRecursive(assets, path.join(outStyleDir, "assets"));
+  }
+  const srcHtml = path.join(srcDemoDir, "index.html");
+  if (fs.lstatSync(srcHtml, { throwIfNoEntry: false })?.isFile()) {
+    let html = fs.readFileSync(srcHtml, "utf-8");
+    html = html
+      .replace(/from\s+(["'])\/core\/runtime\//g, "from $1../../runtime/")
+      .replace(/(["'])\/node_modules\/three\/build\/three\.module\.js\1/g, "$1../../vendor/three.module.js$1")
+      .replace(/(["'])\/node_modules\/three\/examples\/jsm\//g, "$1../../vendor/jsm/");
+    fs.writeFileSync(path.join(outStyleDir, "index.html"), html, "utf-8");
   }
 }
 
@@ -30,11 +50,20 @@ function collectUsedThreeJsmFiles() {
   const jsmRoot = path.join(REPO_ROOT, "node_modules/three/examples/jsm");
   if (!fs.existsSync(jsmRoot)) return [];
   const used = new Set();
+  const sourceFiles = [];
   for (const dir of fs.readdirSync(stylesDir)) {
     const htmlPath = path.join(stylesDir, dir, "demo/index.html");
-    if (!fs.existsSync(htmlPath)) continue;
-    const txt = fs.readFileSync(htmlPath, "utf-8");
-    for (const m of txt.matchAll(/\/node_modules\/three\/examples\/jsm\/([^"']+)/g)) {
+    if (fs.existsSync(htmlPath)) sourceFiles.push(htmlPath);
+  }
+  const runtimeDir = path.join(REPO_ROOT, "core/runtime");
+  if (fs.existsSync(runtimeDir)) {
+    for (const file of fs.readdirSync(runtimeDir)) {
+      if (file.endsWith(".js")) sourceFiles.push(path.join(runtimeDir, file));
+    }
+  }
+  for (const srcPath of sourceFiles) {
+    const txt = fs.readFileSync(srcPath, "utf-8");
+    for (const m of txt.matchAll(/\/node_modules\/three\/examples\/jsm\/([^"']+\.js)/g)) {
       used.add(m[1]);
     }
   }
@@ -64,18 +93,42 @@ export function buildGallerySite() {
   fs.writeFileSync(path.join(DOCS_DIR, ".nojekyll"), "", "utf-8");
 
   // 1. Copy runtime & Three.js + JSM addons into docs/runtime and docs/vendor
-  copyDirRecursive(path.join(REPO_ROOT, "core/runtime"), path.join(DOCS_DIR, "runtime"));
-  fs.mkdirSync(path.join(DOCS_DIR, "vendor"), { recursive: true });
+  const runtimeOut = path.join(DOCS_DIR, "runtime");
+  const vendorOut = path.join(DOCS_DIR, "vendor");
+  // Prune generated outputs so removed source modules (e.g. stale JSM deps) don't linger.
+  fs.rmSync(runtimeOut, { recursive: true, force: true });
+  fs.rmSync(vendorOut, { recursive: true, force: true });
+  fs.mkdirSync(runtimeOut, { recursive: true });
+  fs.mkdirSync(vendorOut, { recursive: true });
+  copyDirRecursive(path.join(REPO_ROOT, "core/runtime"), runtimeOut);
   for (const f of ["three.module.js", "three.core.js"]) {
     const src = path.join(REPO_ROOT, "node_modules/three/build", f);
-    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(DOCS_DIR, "vendor", f));
+    if (fs.existsSync(src)) fs.copyFileSync(src, path.join(vendorOut, f));
+  }
+  const threeLicense = path.join(REPO_ROOT, "node_modules/three/LICENSE");
+  if (fs.existsSync(threeLicense)) {
+    fs.copyFileSync(threeLicense, path.join(vendorOut, "LICENSE-THREE.txt"));
   }
   const jsmFiles = collectUsedThreeJsmFiles();
   for (const rel of jsmFiles) {
     const src = path.join(REPO_ROOT, "node_modules/three/examples/jsm", rel);
-    const dst = path.join(DOCS_DIR, "vendor/jsm", rel);
+    const dst = path.join(vendorOut, "jsm", rel);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.copyFileSync(src, dst);
+  }
+  // Draco decoder runtime for GLB assets (decoder path is rewritten to ../vendor/jsm/libs/draco/).
+  if (jsmFiles.includes("loaders/DRACOLoader.js")) {
+    const dracoSrc = path.join(REPO_ROOT, "node_modules/three/examples/jsm/libs/draco");
+    const dracoDst = path.join(vendorOut, "jsm/libs/draco");
+    fs.mkdirSync(dracoDst, { recursive: true });
+    for (const f of ["draco_decoder.js", "draco_decoder.wasm", "draco_wasm_wrapper.js"]) {
+      const src = path.join(dracoSrc, f);
+      if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dracoDst, f));
+    }
+    // License/notice materials for the vendored Draco decoder (Apache-2.0).
+    const dracoReadme = path.join(dracoSrc, "README.md");
+    if (fs.existsSync(dracoReadme)) fs.copyFileSync(dracoReadme, path.join(dracoDst, "README.md"));
+    fs.copyFileSync(path.join(__dirname, "licenses/Apache-2.0.txt"), path.join(dracoDst, "LICENSE"));
   }
 
   for (const rtName of fs.readdirSync(path.join(DOCS_DIR, "runtime"))) {
@@ -96,19 +149,10 @@ export function buildGallerySite() {
   fs.mkdirSync(demosOut, { recursive: true });
 
   const enrichedStyles = styles.map((s) => {
-    const srcHtml = path.join(REPO_ROOT, "styles", s.id, "demo/index.html");
+    const srcDemoDir = path.join(REPO_ROOT, "styles", s.id, "demo");
     const srcStyleMd = path.join(REPO_ROOT, "styles", s.id, "STYLE.md");
     const outStyleDir = path.join(demosOut, s.id);
-    fs.mkdirSync(outStyleDir, { recursive: true });
-
-    if (fs.existsSync(srcHtml)) {
-      let html = fs.readFileSync(srcHtml, "utf-8");
-      html = html
-        .replace(/from\s+(["'])\/core\/runtime\//g, "from $1../../runtime/")
-        .replace(/(["'])\/node_modules\/three\/build\/three\.module\.js\1/g, "$1../../vendor/three.module.js$1")
-        .replace(/(["'])\/node_modules\/three\/examples\/jsm\//g, "$1../../vendor/jsm/");
-      fs.writeFileSync(path.join(outStyleDir, "index.html"), html, "utf-8");
-    }
+    copyGalleryDemo(srcDemoDir, outStyleDir);
 
     const styleMd = fs.existsSync(srcStyleMd) ? fs.readFileSync(srcStyleMd, "utf-8") : "";
     const hasCard = fs.existsSync(path.join(DOCS_DIR, "cards", `${s.id}.webp`));
@@ -140,13 +184,14 @@ export function buildGallerySite() {
   const sitemapUrls = [
     SITE_URL,
     ...LOCALES.filter((l) => l.code !== "en").map((l) => `${SITE_URL}?lang=${l.code}`),
+    ...["guides/", "guides/3d-explainer-with-code/", "zh/guides/3d-explainer-with-code/", "mcp/", "zh/mcp/"].map((path) => SITE_URL + path),
   ];
   const sitemapXml =
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
     sitemapUrls.map((u) => `  <url><loc>${u}</loc><lastmod>${today}</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>`).join("\n") +
     `\n</urlset>\n`;
   fs.writeFileSync(path.join(DOCS_DIR, "sitemap.xml"), sitemapXml, "utf-8");
-  fs.writeFileSync(path.join(DOCS_DIR, "robots.txt"), `User-agent: *\nAllow: /\nSitemap: ${SITE_URL}sitemap.xml\n`, "utf-8");
+  fs.writeFileSync(path.join(DOCS_DIR, "robots.txt"), `# Reference for the project. Only /robots.txt at the host root controls crawling.\nUser-agent: *\nAllow: /\nSitemap: ${SITE_URL}sitemap.xml\n`, "utf-8");
 
   // 5. Write catalog JS data
   const dataJs = `window.EXPLAINER_GALLERY_DATA = ${JSON.stringify({ stations, styles: enrichedStyles }, null, 2)};\n`;
@@ -262,7 +307,7 @@ ${hreflangs}
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", sans-serif;
       -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
-      overflow-x: hidden;
+      overflow-x: clip;
     }
     a { color: inherit; text-decoration: none; }
     button, input, select { font-family: inherit; }
@@ -1090,6 +1135,48 @@ ${hreflangs}
       text-decoration: underline;
       text-underline-offset: 3px;
     }
+    .thumb-link {display:flex;align-items:center;gap:8px;text-decoration:none;font-size:13px;font-weight:600;color:var(--fg);white-space:nowrap}
+    .thumb-link:hover {color:#dc8427}
+    .thumb-link[hidden]{display:none}
+    .thumb-link img {width:49px;aspect-ratio:16/9;object-fit:cover;border-radius:5px}
+    #works{scroll-margin-top:61px}
+    #works-mode{display:flex;align-items:center;gap:15px;flex:none}
+    #works-mode .result-count{padding:0}
+    .hero-section[hidden]{display:none}
+    body.covers .workspace{padding-top:32px}
+    body.covers .content-title{font-size:23px}
+    body.covers .content-head{align-items:center}
+    body.covers .content-sub{font-size:13px}
+    a.cover-tile{color:inherit;text-decoration:none;padding:0;background:none;border:none;box-shadow:none}
+    a.cover-tile .thumb{border-radius:12px;box-shadow:0 2px 8px #0001}
+    a.cover-tile .card-info{display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:9px;padding:11px 1px 3px;min-width:0}
+    .cover-tile .card-name{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px}
+    .cover-tile .edit-label{flex:none;font-size:12px;color:var(--fg-muted)}
+    .cover-tile:hover .edit-label{color:var(--fg)}
+    .cover-tile .thumb img{transition:transform .2s}
+    .cover-tile:hover .thumb img{transform:scale(1.035)}
+    #works main,.sidebar,.grid > *{min-width:0}
+    @media(max-width:740px){.content-head{gap:10px;margin-bottom:18px}body.covers .content-title{font-size:19px}body.covers .content-sub{display:none}#works-mode{gap:10px}body.covers .workspace{padding-top:18px;gap:14px}.dialog-controls{width:100%;justify-content:space-between}.dialog-bar{padding:10px}.dialog-id{display:none}.dialog-controls .seg-item{padding:0 6px}.footer>div{flex-wrap:wrap;overflow-wrap:anywhere}}
+    @media(max-width:370px){#works-mode .result-count{display:none}#m-cover img{width:34px!important}}
+    .dialog-footer .prompt-field {min-width:0}
+    @media(max-width:740px){#m-cover span,.brand .brand-tag{display:none}#m-cover img{width:50px}.nav-actions{gap:7px!important}.topbar{flex-wrap:wrap;gap:5px}}
+    .topbar{justify-content:flex-start;gap:clamp(28px,4vw,68px)}
+    #media-tabs{display:flex;align-items:stretch;gap:26px;height:100%}
+    .media-tab{position:relative;font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:7px;border:0;background:none;padding:0 3px;cursor:pointer;color:var(--fg-muted);white-space:nowrap;appearance:none;-webkit-appearance:none}
+    .media-tab svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round}
+    .media-tab.active,.media-tab:hover{color:var(--fg)}
+    .media-tab.active::after{content:"";position:absolute;bottom:0;left:0;right:0;height:3px;border-radius:4px 4px 0 0;background:#ffb525}
+    .nav-actions{margin-left:auto;gap:7px}
+    .nav-actions .gh-btn{position:relative;justify-content:center;width:35px;height:35px;padding:0;gap:0;color:var(--fg-secondary);background:transparent;flex:none}
+    .gh-btn svg{width:18px;height:18px}
+    .nav-actions .gh-btn:hover,.nav-actions .gh-btn:focus-visible{background:var(--seg-bg);color:var(--fg);opacity:1}
+    .gh-btn span{position:absolute;right:0;top:calc(100% + 5px);font-size:12px;line-height:1.4;white-space:nowrap;pointer-events:none;visibility:hidden;border-radius:7px;padding:6px 9px;background:var(--primary-bg);color:var(--primary-fg)}
+    .gh-btn:is(:hover,:focus-visible) span{visibility:visible}
+    .media-tab:focus-visible,.gh-btn:focus-visible,.cover-tile:focus-visible{outline:2px solid #df990b;outline-offset:2px}
+    @media(max-width:850px){.topbar{gap:18px;flex-wrap:nowrap}#media-tabs{gap:13px}.media-tab{font-size:13px}}
+    @media(max-width:715px){.brand>span:not(.brand-mark),.media-tab svg{display:none}.topbar{gap:12px;padding:0 12px}#media-tabs{gap:8px}.media-tab{padding:0 1px}.nav-actions{gap:3px!important}.nav-actions .gh-btn,.nav-actions .icon-btn{width:32px}.lang-select{max-width:86px;padding-left:7px;padding-right:20px;background-position:right 6px center}}
+    @media(max-width:440px){.topbar{gap:8px;padding:0 9px}.nav-actions .lang-select{width:63px;font-size:11px}.media-tab{font-size:12px}.nav-actions .gh-btn{width:29px}#media-tabs{gap:8px}}
+    @media(max-width:360px){.nav-actions .lang-select{width:43px;padding-right:3px;background-image:none}.nav-actions .gh-btn{width:26px}.topbar{padding:0 6px}.media-tab{font-size:11px}}
     .dialog-footer {
       padding: 12px 16px;
       border-top: 1px solid var(--border);
@@ -1122,30 +1209,112 @@ ${hreflangs}
       cursor: pointer;
       white-space: nowrap;
     }
+
+    /* Replaceable model card and its instruction panel */
+    .model-example .card-summary { color: var(--fg-secondary); }
+    .model-example .model-badge, .glb-time {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .model-badge { color: #79e2f3; background: #48dffe0b; border-color: #48dffe30; }
+    [data-theme="light"] .model-badge { color: #075f72; background: #e8f8fc; border-color: #bde5eb; }
+    .glb-time { color: var(--fg-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .model-example:hover, .model-example:focus-visible { border-color: #48dffe70; }
+    .model-example .thumb .motion { position: absolute; inset: 0; opacity: 0; transition: opacity .2s ease; }
+    @media (hover:hover) and (prefers-reduced-motion:no-preference) {
+      .model-example:hover .motion { opacity: 1; }
+    }
+    #model-help:not([hidden]) {
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+      padding: 14px 18px;
+      font-size: 13px;
+      line-height: 1.65;
+      color: var(--fg-secondary);
+      border-top: 1px solid var(--border);
+    }
+    #model-help b { font-size: 14px; color: var(--fg); flex-shrink: 0; }
+    #model-help code { color: #79e2f3; }
+    [data-theme="light"] #model-help code { color: #075f72; }
+    .glb-open .primary-btn { background: #ffdf65; color: #15120a; font-weight: 650; }
+    .glb-open .primary-btn:hover { background: #ffe781; }
+    .glb-open .stage-box { min-height: 0; }
+    .glb-open #m-frame {
+      position: absolute;
+      inset: 0;
+      transform-origin: top left;
+      width: calc(100% / var(--player-scale, 1));
+      height: calc(100% / var(--player-scale, 1));
+      transform: scale(var(--player-scale, 1));
+    }
+    .glb-open .dialog-footer { background: var(--card); border-top: 0; padding: 0 18px 17px; }
+    .glb-open .prompt-field {
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 18px;
+      color: var(--fg-secondary);
+      background: var(--bg-subtle);
+      padding-block: 9px;
+      resize: none;
+      field-sizing: content;
+      height: auto;
+      min-height: 38px;
+      max-height: 120px;
+      overflow-wrap: anywhere;
+    }
+    @supports not (field-sizing: content) {
+      .glb-open .prompt-field { height: 58px; }
+    }
+    @media (max-width:740px) {
+      .glb-open { padding: 9px; }
+      .glb-open .dialog { max-height: 94svh; height: auto; overflow-y: auto; }
+      .glb-open .dialog-bar { position: relative; flex-shrink: 0; padding: 15px; gap: 10px; }
+      .glb-open .dialog-meta { width: 100%; padding-right: 34px; }
+      .glb-open #m-close { position: absolute; right: 10px; top: 10px; }
+      .glb-open .stage-box { flex: 0 0 auto; aspect-ratio: 16/9; }
+      .glb-open .dialog:has(#m-9.active) .stage-box {
+        height: clamp(210px,calc(93svh - 341px),51svh);
+        aspect-ratio: auto;
+      }
+      .glb-open #m-cover span { display: inline; }
+      #model-help:not([hidden]) { display: grid; gap: 4px; padding: 13px 15px; }
+      .glb-open .dialog-footer { display: grid; grid-template-columns: minmax(0,1fr); padding: 0 15px 15px; }
+      .glb-open .prompt-field { line-height: 19px; min-height: 77px; }
+      @supports not (field-sizing: content) {
+        .glb-open .prompt-field { height: 115px; }
+      }
+    }
   </style>
+  <link rel="stylesheet" href="./thumbnails/gallery.css?v=8">
 </head>
 <body>
   <div class="topbar-wrap">
     <header class="topbar">
-      <a class="brand" href="./">
+      <a class="brand" href="./index.html" aria-label="Explainer Video">
         <span class="brand-mark">
           <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 2.8a1 1 0 0 1 1.52-.85l8 5.2a1 1 0 0 1 0 1.7l-8 5.2A1 1 0 0 1 4.5 13.2V2.8Z"/></svg>
         </span>
         <span>Explainer Video</span>
         <span class="brand-tag">MIT · ${styleCount}</span>
       </a>
+      <nav id="media-tabs">
+            <button class="media-tab" type="button" id="go-video"><svg viewBox="0 0 20 20"><rect x="1.8" y="3.25" width="16.4" height="13.5" rx="3"/><path d="M8 7l5 3-5 3z" fill="currentColor"/></svg><span>Videos</span></button>
+            <button class="media-tab" type="button" id="go-thumb"><svg viewBox="0 0 20 20"><rect x="1.8" y="3.25" width="16.4" height="13.5" rx="3"/><path d="M2 14l5-5 4 4 3-3 4 4"/><circle cx="13.5" cy="7" r="1"/></svg><span>Thumbnails</span></button>
+          </nav>
       <div class="nav-actions">
         <select class="lang-select" id="lang-select" aria-label="Language"></select>
         <button class="icon-btn" id="theme-btn" type="button" aria-label="Toggle theme">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
         </button>
-        <a class="gh-btn" href="https://t.me/explainerskill" target="_blank" rel="noopener">
+        <a class="gh-btn" aria-label="Telegram community" href="https://t.me/explainerskill" target="_blank" rel="noopener">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg>
           <span>Community</span>
         </a>
-        <a class="gh-btn" href="https://github.com/doorlessai/explainer-video" target="_blank" rel="noopener">
+        <a class="gh-btn" aria-label="GitHub" href="https://github.com/doorlessai/explainer-video" target="_blank" rel="noopener">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.09 3.29 9.4 7.86 10.92.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
-          <span>Star on GitHub</span>
+          <span>GitHub</span>
         </a>
       </div>
     </header>
@@ -1187,7 +1356,7 @@ ${hreflangs}
 
       <div class="hero-stage-card">
         <div class="hero-stage-viewport" id="hero-viewport">
-          <video id="hero-video" src="./trailer/launch-trailer-16x9.mp4" poster="./og-cover.png" preload="auto" autoplay muted loop playsinline></video>
+          <video id="hero-video" src="./trailer/launch-trailer-16x9.mp4" poster="./og-cover.png" preload="metadata" muted loop playsinline></video>
           <iframe id="hero-iframe" title="Featured Live 3D Stage"></iframe>
           <button class="sound-pill" id="hero-sound" type="button">
             <span id="hero-sound-label">Sound On</span>
@@ -1204,7 +1373,7 @@ ${hreflangs}
     </div>
   </section>
 
-  <div class="workspace">
+  <div class="workspace" id="works">
     <aside class="sidebar">
       <div class="search-box">
         <svg class="search-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
@@ -1223,7 +1392,13 @@ ${hreflangs}
           <h2 class="content-title" id="grid-title"></h2>
           <span class="content-sub" id="grid-sub"></span>
         </div>
-        <span class="result-count" id="grid-count"></span>
+        <div id="works-mode">
+          <span class="result-count" id="grid-count"></span>
+          <div class="cover-density" id="cover-density" role="group" hidden>
+            <button type="button" id="cover-compact"><svg aria-hidden="true" viewBox="0 0 18 18"><path d="M1 1h4v4H1zM7 1h4v4H7zM13 1h4v4h-4zM1 7h4v4H1zM7 7h4v4H7zM13 7h4v4h-4zM1 13h4v4H1zM7 13h4v4H7zM13 13h4v4h-4z"/></svg></button>
+            <button type="button" id="cover-large"><svg aria-hidden="true" viewBox="0 0 18 18"><path d="M1 1h7v7H1zM10 1h7v7h-7zM1 10h7v7H1zM10 10h7v7h-7z"/></svg></button>
+          </div>
+        </div>
       </div>
       <div class="grid" id="grid"></div>
     </main>
@@ -1232,6 +1407,7 @@ ${hreflangs}
   <footer class="footer">
     <span>Explainer Video · MIT Open Source · $0 API Cost</span>
     <div style="display:flex;gap:18px;">
+      <a id="guides" style="color:var(--fg-secondary)" href="guides/">Guides</a>
       <a href="https://x.com/AveryRunsAI/status/2129862667384897708" target="_blank" rel="noopener">X Guide ↗</a>
       <a href="https://x.com/AveryRunsAI" target="_blank" rel="noopener">@AveryRunsAI on X ↗</a>
       <a href="https://t.me/explainerskill" target="_blank" rel="noopener">Telegram Community ↗</a>
@@ -1239,6 +1415,53 @@ ${hreflangs}
       <a href="https://github.com/doorlessai/explainer-video" target="_blank" rel="noopener">github.com/doorlessai/explainer-video ↗</a>
     </div>
   </footer>
+
+  <dialog id="cover-preview" aria-labelledby="cover-name" aria-describedby="cover-material">
+    <div class="cover-bar">
+      <h2 id="cover-name" aria-live="polite"></h2>
+      <button type="button" id="cover-prev"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m12 5-5 5 5 5"/></svg></button>
+      <span id="cover-position"></span>
+      <button type="button" id="cover-next"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></svg></button>
+      <button type="button" id="cover-close" autofocus><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 5 10 10M5 15 15 5"/></svg></button>
+    </div>
+    <div class="cover-body"><div class="cover-example">
+    <img id="cover-image" alt="" width="1280" height="720">
+    <img id="cover-mock" hidden alt="">
+    <div class="cover-foot">
+      <div><strong id="cover-format"></strong><p id="cover-material"></p></div>
+      <div class="cover-cta">
+        <button type="button" id="cover-compare" hidden></button>
+        <a id="cover-download" download><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4"/></svg><span></span></a>
+        <button type="button" id="cover-use" aria-expanded="false" aria-controls="cover-brief"></button>
+      </div>
+    </div>
+    </div>
+    <section id="cover-brief" hidden aria-labelledby="brief-title">
+      <h3 id="brief-title"></h3>
+      <div class="cover-track"><button type="button" id="cover-skill" aria-pressed="true"></button><button type="button" id="cover-local" aria-pressed="false"></button></div>
+      <div id="cover-task">
+      <p id="brief-help"></p>
+      <label><span id="brief-subject"></span><input type="text" id="cover-topic" maxlength="160" autocomplete="off"></label>
+      <label><span id="brief-evidence"></span><textarea id="cover-fact" maxlength="450" rows="2"></textarea></label>
+      </div>
+      <div id="cover-typeset" hidden>
+        <p id="cover-hint"></p>
+        <input type="file" id="cover-upload" accept="image/jpeg,image/png,image/webp" hidden>
+        <button type="button" id="cover-choose"></button>
+        <button type="button" id="cover-plate" hidden></button>
+        <button type="button" id="cover-try" hidden></button>
+        <div id="cover-plates" hidden></div>
+        <label><span id="cover-caption"></span><input type="text" id="cover-hook" maxlength="64" autocomplete="off"></label>
+        <select id="cover-hooks" hidden></select>
+        <label id="cover-anchor"><span></span><select id="cover-place"><option value="0"></option><option value="1"></option><option value="6"></option><option value="10"></option></select></label>
+      </div>
+      <div class="cover-size"><button type="button" aria-pressed="true">16:9</button><button type="button" aria-pressed="false">9:16</button></div>
+      <details id="cover-instruction"><summary></summary><textarea readonly rows="7" id="cover-text"></textarea></details>
+      <button id="cover-copy" type="button"></button>
+      <button id="cover-export" type="button" hidden disabled></button>
+      <p id="cover-result" role="status"></p>
+    </section></div>
+  </dialog>
 
   <div class="backdrop" id="modal-bg">
     <div class="dialog">
@@ -1248,6 +1471,7 @@ ${hreflangs}
           <span class="dialog-id" id="m-slug"></span>
         </div>
         <div class="dialog-controls">
+          <a id="m-cover" class="thumb-link" hidden><img alt=""><span></span></a>
           <div class="segmented">
             <button class="seg-item" id="m-16" type="button">16:9</button>
             <button class="seg-item" id="m-9" type="button">9:16</button>
@@ -1265,13 +1489,20 @@ ${hreflangs}
         <pre class="stage-spec" id="m-spec-view"></pre>
       </div>
       <section class="dialog-benchmark" id="m-benchmark" hidden></section>
+      <aside id="model-help" hidden><b></b><span></span></aside>
       <div class="dialog-footer">
+        <textarea class="prompt-field" id="model-prompt" rows="1" spellcheck="false" hidden></textarea>
         <input class="prompt-field" id="m-prompt" type="text" spellcheck="false" />
         <button class="primary-btn" id="m-copy" type="button">Copy prompt</button>
       </div>
     </div>
   </div>
 
+  <script src="./thumbnails/cases.js?v=7"></script>
+  <script src="./thumbnails/recipes.js?v=8"></script>
+  <script src="./thumbnails/engine.js?v=8"></script>
+  <script src="./thumbnails/tryout.js?v=8"></script>
+  <script src="./thumbnails/gallery.js?v=8"></script>
   <script src="./styles-data.js"></script>
   <script>
     const DATA = window.EXPLAINER_GALLERY_DATA || { stations: [], styles: [] };
@@ -1318,6 +1549,7 @@ ${hreflangs}
       lang: resolveInitialLang(),
       station: DATA.stations.find((st) => "#" + st.id === window.location.hash)?.id || "all",
       query: "",
+      showCovers: location.hash === "#thumbnails",
       quickTab: "agent",
       heroId: "trailer",
       customPayload: null,
@@ -1349,7 +1581,9 @@ ${hreflangs}
       if (document.getElementById("modal-bg").classList.contains("open")) updateModal();
     };
 
+    const MODEL_ID = "glb-3d-showcase";
     function promptFor(s, aspect = "16:9") {
+      if (s.id === MODEL_ID) return T().model.prompt.replace("{aspect}", aspect);
       const map = {
         "zh-CN": \`用 explainer-video 的 \${s.id}（\${s.titleZh}）风格做一支 \${aspect} 视频，主题：\${s.demoTitleZh}\`,
         ja: \`explainer-video の \${s.id}（\${s.titleEn}）スタイルで \${aspect} 動画を作成：\${s.demoTitleEn}\`,
@@ -1370,6 +1604,7 @@ ${hreflangs}
       const soundBtn = document.getElementById("hero-sound");
       const soundLbl = document.getElementById("hero-sound-label");
 
+      if (state.showCovers) { vid.pause(); frame.src = "about:blank"; return; }
       if (state.heroId === "trailer") {
         frame.style.display = "none";
         frame.src = "about:blank";
@@ -1437,9 +1672,33 @@ ${hreflangs}
       }
     }
 
+    const coversUI = createCoverViewer();
+    const coverIndex = new Map((window.ThumbCases || []).map(item => [item.slug,item]));
+    for (const id of ["go-video","go-thumb"]) {
+      document.getElementById(id).onclick = () => {
+        state.showCovers = id === "go-thumb";
+        try { history.replaceState(null,"",state.showCovers ? "#thumbnails" : "#videos"); } catch {}
+        render();
+        if (state.showCovers) window.scrollTo(0,0);
+        else document.getElementById("works").scrollIntoView();
+      };
+    }
     function render() {
+      const covers = state.showCovers;
       const t = T();
       const zh = isZh();
+      document.body.classList.toggle("covers",covers);
+      document.querySelector(".hero-section").hidden = covers;
+      coversUI.configure(covers, zh);
+      for (const [id,label,on] of [["go-video",zh?"视频模板":"Videos",!covers],["go-thumb",zh?"缩略图":"Thumbnails",covers]]) {
+        const b = document.getElementById(id);
+        b.querySelector("span").textContent = label;
+        b.classList.toggle("active",on);
+        b.setAttribute("aria-pressed",String(on));
+      }
+      const community = document.querySelector(".gh-btn");
+      community.setAttribute("aria-label",zh ? "Telegram 社区" : "Telegram community");
+      community.querySelector("span").textContent = community.getAttribute("aria-label");
       document.documentElement.lang = state.lang;
       langSelect.value = state.lang;
 
@@ -1488,6 +1747,13 @@ ${hreflangs}
       const stationLabel = (st) => t.stations?.[st.id] || (zh ? st.titleZh : st.titleEn);
       DATA.stations.forEach((st) => addFilter(st.id, stationLabel(st), st.styles.length));
 
+      // Keep the selected category visible in the horizontally scrolling mobile nav.
+      const activeLink = nav.querySelector(".active");
+      if (activeLink && nav.scrollWidth > nav.clientWidth) {
+        const offset = activeLink.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+        if (offset < 0 || offset + activeLink.offsetWidth > nav.clientWidth) nav.scrollLeft += offset - 12;
+      }
+
       const activeSt = DATA.stations.find((st) => st.id === state.station);
       let selection = DATA.styles;
       let title = t.allTitle;
@@ -1510,7 +1776,8 @@ ${hreflangs}
           const channel = s.benchmarkChannel;
           if (channel && [channel.name, channel.handle].some((v) => v.toLowerCase().includes(channelQuery))) return true;
           if (q.startsWith("@")) return false;
-          return [s.id, s.titleEn, s.titleZh, s.taglineEn, s.taglineZh, s.stationTitleEn, s.stationTitleZh, ...(s.tech || [])]
+          const item = coverIndex.get(s.id);
+          return [item?.no, item?.topic, ...(item?.hooks || []), s.id, s.titleEn, s.titleZh, s.taglineEn, s.taglineZh, s.stationTitleEn, s.stationTitleZh, ...(s.tech || [])]
             .join(" ")
             .toLowerCase()
             .includes(q);
@@ -1526,6 +1793,10 @@ ${hreflangs}
             const fb = b.featured ? (b.featuredRank || 50) : 999 + (b.order || 0);
             return fa - fb;
           }
+          if (!covers && !q && state.station === "01-product-launch") {
+            const priority = Number(b.id === MODEL_ID) - Number(a.id === MODEL_ID);
+            if (priority) return priority;
+          }
           return (a.order || 0) - (b.order || 0);
         });
 
@@ -1533,10 +1804,21 @@ ${hreflangs}
       document.getElementById("grid-sub").textContent = state.station === "featured" ? t.featuredSub : t.allSub;
       document.getElementById("grid-count").textContent = \`\${matched.length} \${t.countSuffix}\`;
 
+      if (covers) {
+        if (state.station === "all") document.getElementById("grid-title").textContent = zh ? "缩略图" : "Thumbnails";
+        document.getElementById("search").placeholder = zh ? "搜索主题、文案或编号" : "Search topics, hooks or IDs";
+        document.getElementById("grid-sub").textContent = zh ? "选一张喜欢的构图，换成你的视频主题，复制制作指令给 Skill。" : "Choose a composition and adapt it to your video with a prompt for the Skill.";
+      }
       const grid = document.getElementById("grid");
       grid.innerHTML = "";
 
+      const visibleCovers = [];
       matched.forEach((s) => {
+        const item = coverIndex.get(s.id);
+        if (covers && item) {
+          grid.appendChild(coversUI.tile(visibleCovers, item, zh ? item.topic : s.titleEn));
+          return;
+        }
         const card = document.createElement("article");
         card.className = "bezel-card";
         const imgHtml = s.hasCard
@@ -1568,7 +1850,37 @@ ${hreflangs}
           cover.textContent = zh ? s.demoTitleZh : s.demoTitleEn;
           cover.style.setProperty("--accent", s.palette[1]);
         }
-        if (s.benchmarkChannel) {
+        if (s.id === MODEL_ID) {
+          card.classList.add("model-example");
+          card.tabIndex = 0;
+          card.setAttribute("role", "button");
+          card.setAttribute("aria-label", (zh ? s.titleZh : s.titleEn) + " · " + t.model.badge);
+          card.onkeydown = event => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              card.click();
+            }
+          };
+          const motion = card.querySelector(".thumb img");
+          if (motion && item?.file) {
+            const poster = document.createElement("img");
+            poster.alt = "";
+            poster.loading = "lazy";
+            poster.src = "./thumbnails/" + item.file;
+            motion.classList.add("motion");
+            motion.before(poster);
+          }
+          const time = card.querySelector(".play-overlay .play-chip:last-child");
+          time.className = "glb-time";
+          time.insertAdjacentHTML("afterbegin", '<svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M2 .5 9 5 2 9.5Z"/></svg>');
+          card.querySelector(".card-row-1").append(time);
+          card.querySelector(".card-summary").textContent = t.model.summary;
+          const badge = document.createElement("span");
+          badge.className = "benchmark-badge model-badge";
+          badge.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M12 2 2.7 7v10L12 22l9.3-5V7zM2.7 7l9.3 5 9.3-5M12 12v10"/></svg>';
+          badge.append(t.model.badge);
+          card.querySelector(".card-info").append(badge);
+        } else if (s.benchmarkChannel) {
           const { url, handle, subscribersDisplay } = s.benchmarkChannel;
           const subs = subscribersDisplay ? " · " + subscribersDisplay : "";
           const badge = benchmarkLink(url, "▶ Inspired by " + handle + subs);
@@ -1586,6 +1898,21 @@ ${hreflangs}
       });
     }
 
+    const stageBox = document.querySelector(".stage-box");
+    // Keep all of the embedded player's controls in view on small screens.
+    new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      if (width) stageBox.style.setProperty("--player-scale", Math.min(1, width / 592));
+    }).observe(stageBox);
+
+    const modelPrompt = document.getElementById("model-prompt");
+    const standardPrompt = document.getElementById("m-prompt");
+    const copyButton = document.getElementById("m-copy");
+    let copySequence = 0;
+    function promptLabel() {
+      return !modelPrompt.hidden && isZh() ? "复制制作指令" : T().copyPrompt;
+    }
+
     function openTrailerModal() {
       state.isTrailerModal = true;
       state.activeStyle = {
@@ -1600,7 +1927,7 @@ ${hreflangs}
       const mp4Btn = document.getElementById("m-mp4");
       mp4Btn.style.display = "inline-block";
       state.modalMode = "mp4";
-      document.getElementById("m-prompt").value = T().agentCmd;
+      standardPrompt.value = T().agentCmd;
       document.getElementById("hero-video").pause();
       updateModal();
       document.getElementById("modal-bg").classList.add("open");
@@ -1612,7 +1939,6 @@ ${hreflangs}
       state.modalMode = "16:9";
       state.mp4Url = null;
       document.getElementById("m-mp4").style.display = "none";
-      document.getElementById("m-prompt").value = promptFor(style, "16:9");
       document.getElementById("hero-video").pause();
       updateModal();
       document.getElementById("modal-bg").classList.add("open");
@@ -1624,13 +1950,39 @@ ${hreflangs}
       const t = T();
       const zh = isZh();
       document.getElementById("m-title").textContent = zh ? s.titleZh : s.titleEn;
-      document.getElementById("m-slug").textContent = s.id;
+      const model = s.id === MODEL_ID;
+      document.getElementById("m-slug").textContent = model ? "" : s.id;
+      document.getElementById("modal-bg").classList.toggle("glb-open", model);
+      const help = document.getElementById("model-help");
+      help.hidden = !model;
+      modelPrompt.hidden = !model;
+      standardPrompt.hidden = model;
+      if (model) {
+        help.querySelector("b").textContent = t.model.heading;
+        const [before, after] = t.model.help.split(".glb");
+        const file = document.createElement("code");
+        file.textContent = ".glb";
+        help.querySelector("span").replaceChildren(before, file, after);
+        modelPrompt.setAttribute("aria-label", t.model.heading);
+      }
+      const thumb = (window.ThumbCases || []).find((item) => item.slug === s.id);
+      const cover = document.getElementById("m-cover");
+      cover.hidden = !thumb || state.isTrailerModal;
+      if (!cover.hidden) {
+        cover.href = "./thumbnails/" + thumb.file;
+        cover.setAttribute("aria-haspopup", "dialog");
+        cover.onclick = event => coversUI.open(event, [{item: thumb, title: zh ? thumb.topic : s.titleEn}], 0);
+        cover.querySelector("img").src = "./thumbnails/" + thumb.proof;
+        cover.querySelector("span").textContent = cover.title = zh ? "查看封面" : "View cover";
+        cover.setAttribute("aria-label",cover.title);
+      }
       renderBenchmark(s.benchmarkChannel);
       document.getElementById("m-16").classList.toggle("active", state.modalMode === "16:9");
       document.getElementById("m-9").classList.toggle("active", state.modalMode === "9:16");
       document.getElementById("m-mp4").classList.toggle("active", state.modalMode === "mp4");
       document.getElementById("m-spec").classList.toggle("active", state.modalMode === "spec");
-      document.getElementById("m-copy").textContent = t.copyPrompt;
+      copySequence++;
+      copyButton.textContent = promptLabel();
 
       const frame = document.getElementById("m-frame");
       const video = document.getElementById("m-video");
@@ -1665,7 +2017,7 @@ ${hreflangs}
             ? \`&payload=\${encodePayloadParam(state.customPayload)}\`
             : "";
           frame.src = \`./demos/\${s.id}/index.html?aspect=\${encodeURIComponent(asp)}\${pExtra}\`;
-          document.getElementById("m-prompt").value = promptFor(s, asp);
+          (model ? modelPrompt : standardPrompt).value = promptFor(s, asp);
         }
       }
     }
@@ -1721,10 +2073,19 @@ ${hreflangs}
     document.getElementById("m-mp4").onclick = () => { state.modalMode = "mp4"; updateModal(); };
     document.getElementById("m-spec").onclick = () => { state.modalMode = "spec"; updateModal(); };
 
-    document.getElementById("m-copy").onclick = (e) => {
-      navigator.clipboard.writeText(document.getElementById("m-prompt").value);
-      e.currentTarget.textContent = T().copied;
-      setTimeout(() => { e.currentTarget.textContent = T().copyPrompt; }, 1200);
+    copyButton.onclick = async () => {
+      const source = modelPrompt.hidden ? standardPrompt : modelPrompt;
+      const seq = ++copySequence;
+      try {
+        await navigator.clipboard.writeText(source.value);
+        if (seq === copySequence) copyButton.textContent = T().copied;
+      } catch {
+        if (seq !== copySequence) return;
+        source.focus();
+        source.select();
+        copyButton.textContent = T().model.manual;
+      }
+      setTimeout(() => { if (seq === copySequence) copyButton.textContent = promptLabel(); }, 1500);
     };
     document.getElementById("theme-btn").onclick = () => {
       const root = document.documentElement;
@@ -1735,7 +2096,8 @@ ${hreflangs}
       render();
     };
     window.addEventListener("keydown", (e) => {
-      if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+      if (coversUI.isOpen()) return;
+      if (e.key === "/" && !["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) {
         e.preventDefault();
         document.getElementById("search").focus();
       } else if (e.key === "Escape" && document.getElementById("modal-bg").classList.contains("open")) {
@@ -1744,6 +2106,25 @@ ${hreflangs}
     });
 
     render();
+    const params = new URLSearchParams(location.search);
+    const pickedCover = params.get("cover");
+    if (state.showCovers && pickedCover) {
+      const tile = Array.from(document.querySelectorAll(".cover-tile")).find(t => t.dataset.no === pickedCover);
+      if (tile) {
+        tile.click();
+        if (params.get("preview") !== "1") document.getElementById("cover-use").click();
+        if (pickedCover === "014" && params.get("demo") === "1") {
+          document.getElementById("cover-local").click();
+          document.getElementById("cover-try").click();
+        } else if (params.get("edit") === "1" && !document.getElementById("cover-plate").hidden) {
+          document.getElementById("cover-local").click();
+          document.getElementById("cover-plate").click();
+        }
+      }
+    }
+    if (location.hash === "#videos" || location.hash === "#01-product-launch") {
+      requestAnimationFrame(() => document.getElementById("works").scrollIntoView());
+    }
   </script>
 </body>
 </html>
