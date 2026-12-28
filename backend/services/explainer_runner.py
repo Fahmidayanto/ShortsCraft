@@ -1593,14 +1593,14 @@ async def run_explainer_job(job_id: str, params: Dict[str, Any], state: Dict[str
         set_phase("render", 55)
         final_mp4 = os.path.join(out_dir, "final.mp4")
         try:
-            render_scale = max(1.0, min(2.0, float(os.environ.get("EXPLAINER_RENDER_SCALE", "1.5") or 1.5)))
+            render_scale = max(1.0, min(2.0, float(os.environ.get("EXPLAINER_RENDER_SCALE", "1.0") or 1.0)))
         except (TypeError, ValueError):
-            render_scale = 1.5
+            render_scale = 1.0
         try:
             render_crf = max(14, min(28, int(os.environ.get("EXPLAINER_CRF", "18") or 18)))
         except (TypeError, ValueError):
             render_crf = 18
-        render_preset = str(os.environ.get("EXPLAINER_PRESET", "fast") or "fast").strip()
+        render_preset = str(os.environ.get("EXPLAINER_PRESET", "veryfast") or "veryfast").strip()
         render_args = [
             node, os.path.join(engine, "core", "render", "render-video.mjs"),
             scene_path,

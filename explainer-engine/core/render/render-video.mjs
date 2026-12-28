@@ -11,6 +11,19 @@ import { spawn, execFileSync } from "node:child_process";
 import { startStaticServer, REPO_ROOT, isDirectCliRun, resolvePythonBin } from "./server.mjs";
 import { launchHeadlessBrowser, resolveTargetUrl } from "./browser.mjs";
 
+function hasNvencEncoder() {
+  try {
+    const out = execFileSync("ffmpeg", ["-hide_banner", "-encoders"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 5000,
+    });
+    return /\bh264_nvenc\b/.test(out);
+  } catch {
+    return false;
+  }
+}
+
 export async function renderExplainer({
   target,
   aspect = "16:9",
@@ -157,20 +170,42 @@ export async function renderExplainer({
       const safeCrf = Math.max(14, Math.min(28, Number.isFinite(Number(crf)) ? Math.round(Number(crf)) : 18));
       const safePreset = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow"].includes(String(preset))
         ? String(preset)
-        : "fast";
-      ffArgs.push(
-        "-c:v",
-        "libx264",
-        "-preset",
-        safePreset,
-        "-crf",
-        String(safeCrf),
-        "-pix_fmt",
-        "yuv420p",
-        "-movflags",
-        "+faststart",
-        tmpSilent
-      );
+        : "veryfast";
+      const encPref = String(process.env.EXPLAINER_VIDEO_ENCODER || "auto").trim().toLowerCase();
+      const useNvenc = encPref !== "x264" && (encPref === "nvenc" || process.env.FFMPEG_HWACCEL === "cuda") && hasNvencEncoder();
+      console.error(`[render] encoder=${useNvenc ? "h264_nvenc" : "libx264"} scale=${scale} crf=${safeCrf}`);
+      if (useNvenc) {
+        const nvPreset = String(process.env.FFMPEG_NVENC_PRESET || "p4").trim() || "p4";
+        ffArgs.push(
+          "-c:v",
+          "h264_nvenc",
+          "-preset",
+          nvPreset,
+          "-cq",
+          String(safeCrf),
+          "-b:v",
+          "0",
+          "-pix_fmt",
+          "yuv420p",
+          "-movflags",
+          "+faststart",
+          tmpSilent
+        );
+      } else {
+        ffArgs.push(
+          "-c:v",
+          "libx264",
+          "-preset",
+          safePreset,
+          "-crf",
+          String(safeCrf),
+          "-pix_fmt",
+          "yuv420p",
+          "-movflags",
+          "+faststart",
+          tmpSilent
+        );
+      }
 
       await new Promise((resolve, reject) => {
         const ff = spawn("ffmpeg", ffArgs, { stdio: ["pipe", "ignore", "pipe"] });
