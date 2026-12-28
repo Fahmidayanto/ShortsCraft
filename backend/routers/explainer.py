@@ -208,6 +208,7 @@ async def explainer_cancel(job_id: str):
 
 @router.get("/agent-hook/latest", dependencies=[Depends(_verify_hook_token)])
 async def explainer_agent_hook_latest():
+    runner.touch_explainer_watcher_heartbeat()
     data = runner.read_latest_explainer_hook()
     if not data:
         raise HTTPException(status_code=404, detail="No explainer hook waiting")
@@ -223,6 +224,7 @@ async def explainer_agent_hook_latest():
 async def explainer_agent_hook_claim(job_id: str, body: Optional[ExplainerClaimRequest] = None):
     job_dir = _explainer_job_dir(job_id)
     req = body or ExplainerClaimRequest()
+    runner.touch_explainer_watcher_heartbeat(claimed_by=req.claimed_by)
     already_overridden = runner._has_explainer_override(job_dir)
     if not already_overridden:
         os.makedirs(job_dir, exist_ok=True)

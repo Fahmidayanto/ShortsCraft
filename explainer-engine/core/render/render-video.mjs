@@ -18,6 +18,8 @@ export async function renderExplainer({
   duration = null,
   startTime = 0,
   scale = 1,
+  crf = 18,
+  preset = "fast",
   outMp4 = null,
   outWebp = null,
   webpFps = 15,
@@ -148,13 +150,17 @@ export async function renderExplainer({
       if (viewW % 2 !== 0 || viewH % 2 !== 0) {
         ffArgs.push("-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2");
       }
+      const safeCrf = Math.max(14, Math.min(28, Number.isFinite(Number(crf)) ? Math.round(Number(crf)) : 18));
+      const safePreset = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow"].includes(String(preset))
+        ? String(preset)
+        : "fast";
       ffArgs.push(
         "-c:v",
         "libx264",
         "-preset",
-        "fast",
+        safePreset,
         "-crf",
-        "18",
+        String(safeCrf),
         "-pix_fmt",
         "yuv420p",
         "-movflags",
@@ -276,6 +282,8 @@ Options:
   --fps <number>          Video frame rate (default: 30)
   --duration <sec>        Override render duration in seconds
   --scale <number>        Viewport scale factor (default: 1)
+  --crf <number>          H.264 CRF quality 14-28 (default: 18)
+  --preset <name>         FFmpeg x264 preset (default: fast)
   --out <path.mp4>        Output MP4 file path
   --webp <path.webp>      Output looping animated WebP preview path
   --webp-width <px>       Animated WebP width (default: 640)
@@ -302,6 +310,8 @@ Options:
     fps: Number(getOpt("--fps", "30")),
     duration: getOpt("--duration") ? Number(getOpt("--duration")) : null,
     scale: Number(getOpt("--scale", "1")),
+    crf: Number(getOpt("--crf", "18")),
+    preset: getOpt("--preset", "fast"),
     outMp4,
     outWebp,
     webpWidth: Number(getOpt("--webp-width", "640")),

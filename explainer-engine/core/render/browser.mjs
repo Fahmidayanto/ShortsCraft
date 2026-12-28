@@ -51,25 +51,49 @@ export function findChromeExecutable() {
   return null;
 }
 
+function buildBrowserArgs(angleBackend = "") {
+  const args = [
+    "--no-sandbox",
+    "--disable-dev-shm-usage",
+    "--enable-webgl",
+    "--ignore-gpu-blocklist",
+    "--use-gl=angle",
+    "--font-render-hinting=none",
+    "--hide-scrollbars",
+    "--mute-audio",
+  ];
+  if (angleBackend === "swiftshader") {
+    args.push("--use-angle=swiftshader-webgl", "--enable-unsafe-swiftshader");
+  } else if (angleBackend === "egl") {
+    args.push("--use-angle=gl-egl");
+  }
+  return args;
+}
+
 export async function launchHeadlessBrowser() {
   const executablePath = findChromeExecutable();
+  const rawGl = (process.env.EXPLAINER_GL || process.env.MOTION_WEBGL_ANGLE || "").trim().toLowerCase();
+  const preferred = rawGl.includes("swiftshader")
+    ? "swiftshader"
+    : (rawGl === "egl" || rawGl === "angle-egl" ? "egl" : "");
   const launchOpts = {
     headless: true,
-    args: [
-      "--no-sandbox",
-      "--disable-dev-shm-usage",
-      "--enable-webgl",
-      "--ignore-gpu-blocklist",
-      "--use-gl=angle",
-      "--font-render-hinting=none",
-      "--hide-scrollbars",
-      "--mute-audio",
-    ],
+    args: buildBrowserArgs(preferred),
   };
   if (executablePath) {
     launchOpts.executablePath = executablePath;
   }
-  return chromium.launch(launchOpts);
+  try {
+    console.error(`[browser] WebGL mode=${preferred || "default"}`);
+    return await chromium.launch(launchOpts);
+  } catch (err) {
+    if (preferred === "swiftshader") throw err;
+    console.error(`[browser] EGL/default launch failed (${err.message}); retrying with swiftshader`);
+    return chromium.launch({
+      ...launchOpts,
+      args: buildBrowserArgs("swiftshader"),
+    });
+  }
 }
 
 export function resolveTargetUrl(input, baseUrl, repoRoot) {

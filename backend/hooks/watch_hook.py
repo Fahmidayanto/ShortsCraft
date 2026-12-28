@@ -72,6 +72,12 @@ def _print_illustration_skill_brief(is_explainer: bool = False) -> None:
             os.path.basename(os.path.dirname(ref)) for ref in EXPLAINER_EXTRA_SKILL_REFS
         )
         print(f"   Explainer Pack: {explainer_names}, cinetic-studio (scene joins + visual argument)", flush=True)
+        print(
+            "   3D Quality    : use createPhysicalWorld() + PhysicalMaterials (ACESFilmic + PCFSoftShadowMap "
+            "+ getProceduralGrainTexture); for hero 3D assets use loadGLB('/core/runtime/glb-loader.js') "
+            "with deterministic model.setTime(t) + model.registerBounds(stage, camera).",
+            flush=True,
+        )
     print(f"   Quality Rule  : {ILLUSTRATION_SKILL_REFS[-2]}", flush=True)
     print(f"   Story Instinct: {ILLUSTRATION_SKILL_REFS[-1]}", flush=True)
     print(
@@ -158,6 +164,11 @@ def get_latest_explainer_hook_info(remote_target=None, output_root=None):
         return None
 
     root = output_root or _explainer_hook_root()
+    try:
+        from services import explainer_runner
+        explainer_runner.touch_explainer_watcher_heartbeat()
+    except Exception:
+        pass
     pointer_path = os.path.join(root, EXPLAINER_LATEST_HOOK_FILE)
     if not os.path.isfile(pointer_path):
         return None

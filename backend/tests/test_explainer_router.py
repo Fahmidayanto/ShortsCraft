@@ -205,13 +205,51 @@ class ExplainerAgentHookTests(unittest.TestCase):
 
     def test_wait_for_override_returns_immediately_or_none_on_zero_timeout(self):
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertIsNone(asyncio.run(explainer_runner.wait_for_explainer_override("job_wait_test", tmp, 0)))
-            explainer_runner.save_explainer_override(
-                tmp, "Ready", [{"heading": "One", "text": "Body", "voiceover": "Body."}]
-            )
-            override = asyncio.run(explainer_runner.wait_for_explainer_override("job_wait_test", tmp, 0))
-            self.assertIsNotNone(override)
-            self.assertEqual(override["title"], "Ready")
+            with patch.dict(os.environ, {"OUTPUT_DIR": tmp}):
+                self.assertIsNone(asyncio.run(explainer_runner.wait_for_explainer_override("job_wait_test", tmp, 0)))
+                explainer_runner.save_explainer_override(
+                    tmp, "Ready", [{"heading": "One", "text": "Body", "voiceover": "Body."}]
+                )
+                override = asyncio.run(explainer_runner.wait_for_explainer_override("job_wait_test", tmp, 0))
+                self.assertIsNotNone(override)
+                self.assertEqual(override["title"], "Ready")
+
+    def test_wait_for_override_waits_while_watcher_alive_without_timeout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict(os.environ, {"OUTPUT_DIR": tmp}):
+                explainer_runner.touch_explainer_watcher_heartbeat("antigravity")
+                self.assertTrue(explainer_runner.is_explainer_watcher_alive())
+
+                async def _run():
+                    task = asyncio.create_task(
+                        explainer_runner.wait_for_explainer_override("job_alive_test", tmp, 0)
+                    )
+                    await asyncio.sleep(0.15)
+                    self.assertFalse(task.done(), "Should stay waiting while watcher heartbeat is active")
+                    explainer_runner.save_explainer_override(
+                        tmp, "FromWatcher", [{"heading": "H", "text": "T", "voiceover": "T."}]
+                    )
+                    return await asyncio.wait_for(task, timeout=2.0)
+
+                result = asyncio.run(_run())
+                self.assertIsNotNone(result)
+                self.assertEqual(result["title"], "FromWatcher")
+
+    def test_style_sfx_events_follow_style_demo_and_scene_override(self):
+        cues = explainer_runner.extract_style_sfx_cues("vox-halftone")
+        self.assertIn("paper_flip", cues)
+        self.assertIn("marker", cues)
+        scenes = [
+            {"start": 0.0, "end": 5.0},
+            {"start": 5.0, "end": 10.0},
+            {"start": 10.0, "end": 15.0, "sfx": "chime"},
+            {"start": 15.0, "end": 20.0},
+        ]
+        events = explainer_runner.build_style_sfx_events(scenes, "vox-halftone")
+        self.assertEqual(len(events), 3)
+        self.assertEqual(events[0]["sfx"], cues[0])
+        self.assertEqual(events[1]["sfx"], "chime")
+        self.assertEqual(events[2]["sfx"], cues[2 % len(cues)])
 
     def test_watch_hook_detects_local_explainer_hook_and_skips_overridden(self):
         from hooks import watch_hook

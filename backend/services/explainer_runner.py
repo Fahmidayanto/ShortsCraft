@@ -669,6 +669,7 @@ def build_injected_scene_html(
     language: str,
     duration: float,
     captions: Optional[List[Dict[str, Any]]] = None,
+    strip_demo_labels: bool = True,
 ) -> str:
     """Use the style's own Three.js/Canvas demo and inject the topic payload."""
     style_id = str(style.get("id") or "")
@@ -722,7 +723,9 @@ def build_injected_scene_html(
   const scenes = (Array.isArray(PAYLOAD.scenes) && PAYLOAD.scenes.length)
     ? PAYLOAD.scenes
     : [{{ heading: PAYLOAD.title, text: PAYLOAD.title, voiceover: PAYLOAD.title }}];
+  const STRIP_DEMO_LABELS = {"true" if strip_demo_labels else "false"};
   const keepRoles = new Set(["unit", "scale", "source", "date", "formula", "geography", "location", "axis", "tick", "symbol", "coordinates"]);
+  const demoDropRoles = new Set(["source", "credit", "date", "location", "geography", "coordinates"]);
   const numericRe = /^[\\s\\d.,:%+\\-\\/×x*#()]+$/;
 
   const hasTimedScenes = scenes.some((s) => typeof s.start === "number" && typeof s.end === "number");
@@ -761,10 +764,12 @@ def build_injected_scene_html(
 
   function mapText(raw, opts) {{
     const str = String(raw == null ? "" : raw);
-    if (!str.trim() || numericRe.test(str)) return str;
-    const scene = currentScene() || scenes[0];
+    if (!str.trim()) return str;
     const role = String((opts && opts.role) || "").toLowerCase();
-    if (keepRoles.has(role)) return str;
+    if (STRIP_DEMO_LABELS && demoDropRoles.has(role)) return "";
+    if (numericRe.test(str)) return STRIP_DEMO_LABELS ? "" : str;
+    const scene = currentScene() || scenes[0];
+    if (keepRoles.has(role)) return STRIP_DEMO_LABELS ? "" : str;
     if (str === demoTitle) return PAYLOAD.title;
     let out;
     if (role.includes("title") || role.includes("headline") || role.includes("chapter") || role.includes("keyword") || role.includes("stamp") || role.includes("term") || role.includes("name") || role.includes("subject")) {{
@@ -858,6 +863,8 @@ EXPLAINER_AGENT_READY_FILE = "explainer_agent_ready.json"
 EXPLAINER_OVERRIDE_FILE = "explainer_agent_override.json"
 EXPLAINER_LOCK_FILE = "explainer_review.lock"
 EXPLAINER_LATEST_HOOK_FILE = "latest_explainer_hook.json"
+EXPLAINER_WATCHER_HEARTBEAT_FILE = "explainer_watcher_heartbeat.json"
+EXPLAINER_WATCHER_STALE_SECS = 25.0
 
 
 def _explainer_output_root() -> str:
@@ -909,6 +916,52 @@ def detect_style_runtime_modules(style_id: str) -> List[str]:
             if spec not in modules:
                 modules.append(spec)
     return modules
+
+
+def extract_style_sfx_cues(style_id: str) -> List[str]:
+    """Extract ordered unique SFX cue names declared in a style's demo/index.html."""
+    clean = str(style_id or "").strip()
+    if not clean or "/" in clean or "\\" in clean or ".." in clean:
+        return []
+    demo_path = os.path.join(engine_dir(), "styles", clean, "demo", "index.html")
+    if not os.path.isfile(demo_path):
+        return []
+    try:
+        with open(demo_path, "r", encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+    except Exception:
+        return []
+    m_start = re.search(r"events\s*:\s*\[", text)
+    if not m_start:
+        return []
+    pos = m_start.end()
+    depth = 1
+    while pos < len(text) and depth > 0:
+        ch = text[pos]
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+        pos += 1
+    block = text[m_start.end():pos - 1]
+    cues: List[str] = []
+    # Match both { t: 1.0, sfx: "click" } and [1.0, "paper_flip"] forms
+    for m in re.finditer(r"""["']?sfx["']?\s*:\s*["']([a-z0-9_]+)["']|\[\s*[\d.]+\s*,\s*["']([a-z0-9_]+)["']\s*\]""", block):
+        cue = (m.group(1) or m.group(2) or "").strip()
+        if cue and cue not in cues:
+            cues.append(cue)
+    return cues
+
+
+def build_style_sfx_events(timed_scenes: List[Dict[str, Any]], style_id: str) -> List[Dict[str, Any]]:
+    """Map scene transitions to style-matched SFX cues for the 3-tier SFX engine."""
+    style_cues = extract_style_sfx_cues(style_id) or ["whoosh"]
+    events: List[Dict[str, Any]] = []
+    for idx, sc in enumerate(timed_scenes[1:]):
+        explicit = str(sc.get("sfx") or "").strip().lower()
+        cue = explicit if explicit else style_cues[idx % len(style_cues)]
+        events.append({"t": round(float(sc.get("start", 0.0)), 2), "sfx": cue})
+    return events
 
 
 BUNDLED_FONT_FACES = [
@@ -1025,6 +1078,30 @@ def _has_explainer_override(out_dir: str) -> bool:
         return False
 
 
+def touch_explainer_watcher_heartbeat(claimed_by: str = "antigravity") -> str:
+    """Record that the Antigravity watcher is alive and polling."""
+    hb_path = os.path.join(_explainer_output_root(), EXPLAINER_WATCHER_HEARTBEAT_FILE)
+    _atomic_write_json(hb_path, {
+        "claimed_by": str(claimed_by or "antigravity"),
+        "timestamp": time.time(),
+    })
+    return hb_path
+
+
+def is_explainer_watcher_alive(stale_secs: float = EXPLAINER_WATCHER_STALE_SECS) -> bool:
+    """Return True if the watcher checked in recently (liveness, not a job timeout)."""
+    hb_path = os.path.join(_explainer_output_root(), EXPLAINER_WATCHER_HEARTBEAT_FILE)
+    if not os.path.isfile(hb_path):
+        return False
+    try:
+        with open(hb_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        ts = float(data.get("timestamp") or 0.0)
+        return (time.time() - ts) <= max(1.0, float(stale_secs))
+    except Exception:
+        return False
+
+
 def claim_explainer_review(
     out_dir: str, claimed_by: str = "antigravity", ttl_seconds: float = 300.0
 ) -> str:
@@ -1079,7 +1156,11 @@ def _clean_override_scenes(raw_scenes: Any) -> List[Dict[str, str]]:
         text = str(sc.get("text") or sc.get("caption") or "").strip()[:220]
         vo = str(sc.get("voiceover") or sc.get("narration") or text or heading).strip()[:400]
         if heading or text or vo:
-            cleaned.append({"heading": heading or text[:40] or vo[:40], "text": text or vo[:160], "voiceover": vo or text or heading})
+            item = {"heading": heading or text[:40] or vo[:40], "text": text or vo[:160], "voiceover": vo or text or heading}
+            sfx = str(sc.get("sfx") or "").strip().lower()[:40]
+            if sfx:
+                item["sfx"] = sfx
+            cleaned.append(item)
     return cleaned
 
 
@@ -1108,9 +1189,9 @@ def save_explainer_override(
 
 
 async def wait_for_explainer_override(
-    job_id: str, out_dir: str, wait_secs: float
+    job_id: str, out_dir: str, wait_secs: float = 0.0
 ) -> Optional[Dict[str, Any]]:
-    """Wait for the agent override file, respecting cancel and review lock."""
+    """Wait for the agent override with no timeout while watcher or claim is active."""
     def _read_override() -> Optional[Dict[str, Any]]:
         ov_path = os.path.join(out_dir, EXPLAINER_OVERRIDE_FILE)
         if not os.path.isfile(ov_path):
@@ -1127,23 +1208,15 @@ async def wait_for_explainer_override(
     existing = _read_override()
     if existing:
         return existing
-    wait_secs = float(wait_secs or 0.0)
-    if wait_secs <= 0:
-        return None
 
-    start = time.monotonic()
-    deadline = start + wait_secs
-    hard_deadline = start + max(wait_secs, 300.0)
-    lock_end: Optional[float] = None
+    # Stay on the hook indefinitely while the watcher is polling or the job is claimed.
+    # Only fall back when neither is active (or stop immediately on cancel).
     while True:
         _check_cancel(job_id)
         existing = _read_override()
         if existing:
             return existing
-        now = time.monotonic()
-        if is_explainer_review_active(out_dir):
-            lock_end = hard_deadline
-        if now >= deadline and not (lock_end and now < lock_end and is_explainer_review_active(out_dir)):
+        if not is_explainer_review_active(out_dir) and not is_explainer_watcher_alive():
             return None
         await asyncio.sleep(0.5)
 
@@ -1320,25 +1393,22 @@ async def run_explainer_job(job_id: str, params: Dict[str, Any], state: Dict[str
             log(f"[script] reference url resolved via repo-ingest: {source_url}")
 
         if not user_scenes:
-            wait_secs = 0.0
-            try:
-                wait_secs = float(os.environ.get("EXPLAINER_AGENT_WAIT_SECONDS", "90") or 0)
-            except (TypeError, ValueError):
-                wait_secs = 90.0
-            if wait_secs > 0:
-                emit_explainer_hook(job_id, out_dir, {
-                    "topic": topic,
-                    "style_id": style_id,
-                    "style_meta": style,
-                    "aspect": aspect,
-                    "duration_sec": duration,
-                    "language": language,
-                    "source_url": source_url,
-                    "reference": reference,
-                })
-                state["hook_emitted"] = True
-                log(f"📡 [EXPLAINER HOOK] Waiting up to {int(wait_secs)}s for Antigravity Agent (fallback: Groq)...")
-                override = await wait_for_explainer_override(job_id, out_dir, wait_secs)
+            emit_explainer_hook(job_id, out_dir, {
+                "topic": topic,
+                "style_id": style_id,
+                "style_meta": style,
+                "aspect": aspect,
+                "duration_sec": duration,
+                "language": language,
+                "source_url": source_url,
+                "reference": reference,
+            })
+            state["hook_emitted"] = True
+            if is_explainer_watcher_alive() or is_explainer_review_active(out_dir):
+                log("[EXPLAINER HOOK] Watcher active — waiting for Antigravity agent until submitted (no timeout).")
+                override = await wait_for_explainer_override(job_id, out_dir)
+            else:
+                override = None
 
         if override:
             title = str(override.get("title") or topic or "Explainer").strip()[:90]
@@ -1347,7 +1417,7 @@ async def run_explainer_job(job_id: str, params: Dict[str, Any], state: Dict[str
             log(f"🎯 [EXPLAINER HOOK] Using Antigravity agent override ({len(scenes)} scenes)")
         else:
             if not user_scenes:
-                log("⏱️ [EXPLAINER HOOK] No agent override; falling back to Groq scriptwriter.")
+                log("[EXPLAINER HOOK] No active agent watcher; falling back to Groq scriptwriter.")
             script = generate_script(
                 topic=topic,
                 style_id=style_id,
@@ -1431,10 +1501,7 @@ async def run_explainer_job(job_id: str, params: Dict[str, Any], state: Dict[str
         mix_wav = os.path.join(out_dir, "mix.wav")
         sfx_wav = os.path.join(out_dir, "sfx_track.wav")
         smart_sfx_ok = False
-        events = [
-            {"t": round(float(s.get("start", 0.0)), 2), "sfx": "whoosh"}
-            for s in timed_scenes[1:]
-        ]
+        events = build_style_sfx_events(timed_scenes, style_id)
         events_path = os.path.join(out_dir, "events.json")
         try:
             from services import sfx_engine
@@ -1486,11 +1553,23 @@ async def run_explainer_job(job_id: str, params: Dict[str, Any], state: Dict[str
 
         set_phase("render", 55)
         final_mp4 = os.path.join(out_dir, "final.mp4")
+        try:
+            render_scale = max(1.0, min(2.0, float(os.environ.get("EXPLAINER_RENDER_SCALE", "1.5") or 1.5)))
+        except (TypeError, ValueError):
+            render_scale = 1.5
+        try:
+            render_crf = max(14, min(28, int(os.environ.get("EXPLAINER_CRF", "18") or 18)))
+        except (TypeError, ValueError):
+            render_crf = 18
+        render_preset = str(os.environ.get("EXPLAINER_PRESET", "fast") or "fast").strip()
         render_args = [
             node, os.path.join(engine, "core", "render", "render-video.mjs"),
             scene_path,
             "--aspect", aspect,
             "--fps", "30",
+            "--scale", str(render_scale),
+            "--crf", str(render_crf),
+            "--preset", render_preset,
             "--duration", str(duration),
             "--out", final_mp4,
         ]
