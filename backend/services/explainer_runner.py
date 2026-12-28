@@ -89,7 +89,7 @@ def build_scene_timeline(
         cumulative += weights[i - 1]
         frac = cumulative / total_weight
         if words:
-            wi = min(len(words) - 1, max(0, int(round(frac * len(words)))))
+            wi = min(len(words) - 1, max(0, int(round(cumulative * len(words) / total_weight))))
             t = voice_offset + float(words[wi].get("start", 0.0) or 0.0)
         elif cues:
             ci = min(len(cues) - 1, max(0, int(round(frac * len(cues)))))
@@ -118,7 +118,28 @@ def build_scene_timeline(
             continue
         if not text or c_end <= c_start:
             continue
-        caption_list.append({"start": round(c_start, 3), "end": round(c_end, 3), "text": text[:120]})
+        # Clip cue cleanly inside scene boundaries so a subtitle never bleeds across two scenes.
+        cue_words = text.split()
+        total_dur = max(0.001, c_end - c_start)
+        overlaps = [
+            sc for sc in timed
+            if sc["end"] > c_start + 0.01 and sc["start"] < c_end - 0.01
+        ]
+        if len(overlaps) <= 1 or len(cue_words) < 2:
+            caption_list.append({"start": round(c_start, 3), "end": round(c_end, 3), "text": text[:120]})
+            continue
+        for sc in overlaps:
+            seg_start = max(c_start, sc["start"])
+            seg_end = min(c_end, sc["end"])
+            if seg_end <= seg_start + 0.05:
+                continue
+            w0 = int(round(((seg_start - c_start) / total_dur) * len(cue_words)))
+            w1 = int(round(((seg_end - c_start) / total_dur) * len(cue_words)))
+            w0 = max(0, min(len(cue_words), w0))
+            w1 = max(w0, min(len(cue_words), w1))
+            seg_text = " ".join(cue_words[w0:w1]).strip()
+            if seg_text:
+                caption_list.append({"start": round(seg_start, 3), "end": round(seg_end, 3), "text": seg_text[:120]})
 
     video_duration = round(audio_end + 0.7, 2)
     return timed, video_duration, caption_list
@@ -1018,6 +1039,14 @@ def emit_explainer_hook(job_id: str, out_dir: str, payload: Dict[str, Any]) -> s
             "ACESFilmicToneMapping",
             "loadGLB",
         ],
+    })
+    enriched.setdefault("scene_quality_contract", {
+        "sync": "Render ALL scenes using window.EXPLAINER_SCENES[i].start/end and set window.__EXPLAINER_USES_TIMELINE__=true; never drop the final scene.",
+        "rivers": "Use a flat ribbon/water plane seated inside the valley contour (NEVER a cylindrical TubeGeometry pipe or sawtooth trench).",
+        "cities": "Every city/district pin MUST show surrounding buildings, streets, trees, and windows (no bare cone/pin on empty hills).",
+        "architecture": "Bridges need deck + pylons/cables + railings (never a yellow pipe); boats need pointed bow + canopy; buildings need windows + rooftops.",
+        "labels": "Measure text width before drawing strip fillRect (prevent overflow), reveal strip only once glyphs fit (no '11 K' / 'SATU KO' clips), and avoid duplicate place tags.",
+        "globe": "Always render continents, coastlines, and city lights (never a bare graticule sphere).",
     })
     ready_payload = {
         "job_id": job_id,

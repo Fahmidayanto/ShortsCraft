@@ -149,6 +149,8 @@ class ExplainerAgentHookTests(unittest.TestCase):
                 self.assertEqual(data["topic"], "Compound interest")
                 self.assertEqual(data["style_id"], "vox-halftone")
                 self.assertEqual(data["style_meta"]["name"], "Editorial Halftone")
+                self.assertIn("required_runtime", data)
+                self.assertIn("scene_quality_contract", data)
                 self.assertFalse(data["claimed"])
                 self.assertFalse(data["override_exists"])
 
@@ -250,6 +252,23 @@ class ExplainerAgentHookTests(unittest.TestCase):
         self.assertEqual(events[0]["sfx"], cues[0])
         self.assertEqual(events[1]["sfx"], "chime")
         self.assertEqual(events[2]["sfx"], cues[2 % len(cues)])
+
+    def test_scene_timeline_clips_cross_boundary_caption_cues(self):
+        scenes = [
+            {"heading": "S1", "voiceover": "satu dua tiga empat"},
+            {"heading": "S2", "voiceover": "lima enam tujuh delapan"},
+        ]
+        captions = {
+            "cues": [
+                {"start": 0.0, "end": 4.0, "text": "satu dua tiga empat lima enam tujuh delapan"},
+            ]
+        }
+        timed, _, cues = explainer_runner.build_scene_timeline(scenes, captions, 4.0, voice_offset=0.0)
+        self.assertEqual(len(timed), 2)
+        self.assertGreaterEqual(len(cues), 2)
+        boundary = timed[0]["end"]
+        for cue in cues:
+            self.assertFalse(cue["start"] < boundary - 0.05 and cue["end"] > boundary + 0.05)
 
     def test_watch_hook_detects_local_explainer_hook_and_skips_overridden(self):
         from hooks import watch_hook

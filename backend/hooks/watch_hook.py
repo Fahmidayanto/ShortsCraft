@@ -93,12 +93,13 @@ def _print_illustration_skill_brief(is_explainer: bool = False) -> None:
             flush=True,
         )
         print(
-            "   Strict QA Bar : (1) sync scene switches to window.EXPLAINER_SCENES start/end from TTS "
-            "(NEVER hardcode seconds or freeze >2.5s); (2) NO bare graticule globes — always draw continents, "
-            "coastlines & city lights; (3) NO flat box stacks — add paper/halftone grain, hatching, bevels, "
-            "windows, stairs, trees, ripples & contact shadows; (4) compute every leader endpoint from the "
-            "actual object anchor (never empty water) and never show an empty yellow strip before its text; "
-            "(5) keep continuous camera drift/pulse through the ending hold.",
+            "   Strict QA Bar : (1) sync ALL scenes to window.EXPLAINER_SCENES start/end with "
+            "window.__EXPLAINER_USES_TIMELINE__=true (NEVER drop the last scene or freeze >2.5s); "
+            "(2) rivers MUST be flat valley ribbon planes (NO cylindrical pipe TubeGeometry / sawtooth edges); "
+            "(3) city pins MUST show surrounding buildings/streets/trees/windows (NO bare pins on empty hills); "
+            "(4) bridges need deck+cables+railings, boats need bow+canopy, buildings need windows+rooftops, "
+            "globes need continents+city lights; (5) measureText BEFORE strip fillRect (no overflow/partial clip) "
+            "and NO duplicate place labels.",
             flush=True,
         )
     print(f"   Quality Rule  : {ILLUSTRATION_SKILL_REFS[-2]}", flush=True)
