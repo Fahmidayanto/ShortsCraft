@@ -1003,6 +1003,22 @@ def emit_explainer_hook(job_id: str, out_dir: str, payload: Dict[str, Any]) -> s
         enriched["style_guide"] = load_style_guide(style_id)
     if style_id and "runtime_modules" not in enriched:
         enriched["runtime_modules"] = detect_style_runtime_modules(style_id)
+    enriched.setdefault("required_runtime", {
+        "script_type": "module",
+        "imports": [
+            "three",
+            "/core/runtime/stage.js",
+            "/core/runtime/physical-world.js",
+            "/core/runtime/glb-loader.js",
+        ],
+        "features": [
+            "ExplainerStage",
+            "createPhysicalWorld",
+            "PCFSoftShadowMap",
+            "ACESFilmicToneMapping",
+            "loadGLB",
+        ],
+    })
     ready_payload = {
         "job_id": job_id,
         **enriched,

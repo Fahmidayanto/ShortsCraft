@@ -273,8 +273,14 @@ async def explainer_agent_hook_submit(job_id: str, body: SubmitExplainerRequest)
                 "ExplainerStage" in custom_html
                 or re.search(r"\bthree\b|three\.module", custom_html, re.IGNORECASE)
             )
+            uses_physical_3d = bool(
+                "createPhysicalWorld" in custom_html
+                or "PCFSoftShadowMap" in custom_html
+                or "loadGLB" in custom_html
+            )
             print(
-                f"[EXPLAINER HOOK] custom_scene_html uses_runtime={str(uses_runtime).lower()}",
+                f"[EXPLAINER HOOK] custom_scene_html uses_runtime={str(uses_runtime).lower()} "
+                f"uses_physical_3d={str(uses_physical_3d).lower()}",
                 flush=True,
             )
 
@@ -285,10 +291,16 @@ async def explainer_agent_hook_submit(job_id: str, body: SubmitExplainerRequest)
         custom_scene_html=custom_html,
         source=body.source,
     )
-    return {
+    resp = {
         "ok": True,
         "job_id": job_id,
         "scene_count": len(cleaned),
         "has_custom_html": has_custom_html,
         "uses_runtime": uses_runtime,
     }
+    if has_custom_html and not uses_runtime:
+        resp["runtime_warning"] = (
+            "custom_scene_html does not use type='module' + three + /core/runtime/stage.js "
+            "(createPhysicalWorld / PCFSoftShadowMap / loadGLB)."
+        )
+    return resp
