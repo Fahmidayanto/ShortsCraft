@@ -1222,16 +1222,33 @@ async def wait_for_explainer_override(
 
 
 def inject_custom_scene_captions(
-    html: str, duration: float, captions: Optional[List[Dict[str, Any]]] = None
+    html: str,
+    duration: float,
+    captions: Optional[List[Dict[str, Any]]] = None,
+    scenes: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
-    """Keep an agent-authored scene HTML deterministic and captioned."""
+    """Keep an agent-authored scene HTML deterministic, timeline-synced, and captioned."""
     captions_json = json.dumps(captions or [], ensure_ascii=False).replace("</", "<\\/")
+    scenes_json = json.dumps([
+        {
+            "heading": s.get("heading", ""),
+            "text": s.get("text", ""),
+            "voiceover": s.get("voiceover", ""),
+            "start": s.get("start"),
+            "end": s.get("end"),
+        }
+        for s in (scenes or [])
+    ], ensure_ascii=False).replace("</", "<\\/")
     inject = f"""
 <script type="module">
 (function () {{
   const DUR = {round(float(duration), 2)};
   const CAPTIONS = {captions_json};
-  window.DUR = window.DUR || DUR;
+  const SCENES = {scenes_json};
+  window.EXPLAINER_DURATION = DUR;
+  window.EXPLAINER_SCENES = SCENES;
+  const nativeDur = Number(window.DUR) || DUR;
+  window.DUR = DUR;
   const capEl = document.createElement("div");
   capEl.id = "explainer-custom-captions";
   capEl.style.cssText = [
@@ -1256,8 +1273,12 @@ def inject_custom_scene_captions(
     if (typeof window.seekTo !== "function" || window.seekTo.__captioned) return Boolean(window.OPENER || window.STAGE || window.READY !== undefined);
     const orig = window.seekTo;
     window.seekTo = function (t) {{
-      const res = orig(t);
-      updateCaption(Math.max(0, Math.min(DUR, Number(t) || 0)));
+      const clamped = Math.max(0, Math.min(DUR, Number(t) || 0));
+      const mapped = (nativeDur > 0 && Math.abs(nativeDur - DUR) > 0.5 && !window.__EXPLAINER_USES_TIMELINE__)
+        ? (clamped * nativeDur) / Math.max(DUR, 0.01)
+        : clamped;
+      const res = orig(mapped);
+      updateCaption(clamped);
       return res;
     }};
     window.seekTo.__captioned = true;
@@ -1475,8 +1496,10 @@ async def run_explainer_job(job_id: str, params: Dict[str, Any], state: Dict[str
         _check_cancel(job_id)
 
         if custom_scene_html:
-            scene_html = inject_custom_scene_captions(custom_scene_html, duration, caption_list)
-            log("[script] using agent custom_scene_html")
+            scene_html = inject_custom_scene_captions(
+                custom_scene_html, duration, caption_list, scenes=timed_scenes
+            )
+            log("[script] using agent custom_scene_html (timeline-synced)")
         else:
             scene_html = build_injected_scene_html(
                 state["title"], timed_scenes, style, aspect, language, duration, captions=caption_list

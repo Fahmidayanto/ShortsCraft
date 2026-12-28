@@ -52,6 +52,14 @@ ILLUSTRATION_SKILL_REFS = (
 EXPLAINER_EXTRA_SKILL_REFS = (
     ".agents/skills/explainer-video/SKILL.md",
     ".agents/skills/animated-infographic/SKILL.md",
+    ".agents/skills/threejs/SKILL.md",
+    ".agents/skills/threejs-builder/SKILL.md",
+    ".agents/skills/motion/SKILL.md",
+    ".agents/skills/motion-design/SKILL.md",
+    ".agents/skills/gsap-core/SKILL.md",
+    ".agents/skills/gsap-timeline/SKILL.md",
+    ".agents/skills/gsap-animations/SKILL.md",
+    ".agents/skills/animate/SKILL.md",
 )
 
 
@@ -76,6 +84,21 @@ def _print_illustration_skill_brief(is_explainer: bool = False) -> None:
             "   3D Quality    : use createPhysicalWorld() + PhysicalMaterials (ACESFilmic + PCFSoftShadowMap "
             "+ getProceduralGrainTexture); for hero 3D assets use loadGLB('/core/runtime/glb-loader.js') "
             "with deterministic model.setTime(t) + model.registerBounds(stage, camera).",
+            flush=True,
+        )
+        print(
+            "   Motion Stack  : combine Three.js (3D/terrain/globe), GSAP timelines (deterministic seek), "
+            "Motion easing/springs, and Remotion-grade composition discipline (safe areas, layered depth, "
+            "staggered reveals, smooth cross-cuts).",
+            flush=True,
+        )
+        print(
+            "   Strict QA Bar : (1) sync scene switches to window.EXPLAINER_SCENES start/end from TTS "
+            "(NEVER hardcode seconds or freeze >2.5s); (2) NO bare graticule globes — always draw continents, "
+            "coastlines & city lights; (3) NO flat box stacks — add paper/halftone grain, hatching, bevels, "
+            "windows, stairs, trees, ripples & contact shadows; (4) compute every leader endpoint from the "
+            "actual object anchor (never empty water) and never show an empty yellow strip before its text; "
+            "(5) keep continuous camera drift/pulse through the ending hold.",
             flush=True,
         )
     print(f"   Quality Rule  : {ILLUSTRATION_SKILL_REFS[-2]}", flush=True)
