@@ -72,10 +72,10 @@ function buildBrowserArgs(angleBackend = "") {
 
 export async function launchHeadlessBrowser() {
   const executablePath = findChromeExecutable();
-  const rawGl = (process.env.EXPLAINER_GL || process.env.MOTION_WEBGL_ANGLE || "").trim().toLowerCase();
+  const rawGl = (process.env.EXPLAINER_GL || process.env.MOTION_WEBGL_ANGLE || "swiftshader").trim().toLowerCase();
   const preferred = rawGl.includes("swiftshader")
     ? "swiftshader"
-    : (rawGl === "egl" || rawGl === "angle-egl" ? "egl" : "");
+    : (rawGl === "angle-egl" ? "egl" : "swiftshader");
   const launchOpts = {
     headless: true,
     args: buildBrowserArgs(preferred),
